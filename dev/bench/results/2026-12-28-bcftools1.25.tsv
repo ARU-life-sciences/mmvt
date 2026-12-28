@@ -1,0 +1,15 @@
+# job 816412, node-10-2-4 (16 cores), 2026-12-28; bcftools 1.25 (htslib 1.25, built from the release tarball), mmvt 0.1.0 at 73a9a69
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 145 sequences, 548,639,645 bp, plain FASTA
+# input: examples/bench_vcf --records 10000000 --seed 1: 10,014,197 records (1,270,218 realigned), 2 samples, 836 MB plain, 241 MB BGZF (byte counts)
+# medians of 3 runs (runs varied by up to 40% on the shared node; times.tsv has each); peak RSS from /usr/bin/time counts the memory-mapped reference
+# mem.sh: anonymous / file-backed peak: bcftools 6 / 2 MB; mmvt -j1 9 / 533 MB; -j7 BGZF 164 / 534 MB; -j7 plain 65 / 534 MB
+# every output identical to bcftools' (decompressed md5), and the Writer's own normalised output too
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+bcftools, BGZF in, plain out	31.52	30.88	9
+bcftools --threads 8, BGZF in and out	36.63	66.17	17
+bcftools, plain in and out	23.19	23.16	9
+mmvt -j 1, BGZF in, plain out	5.97	8.38	541
+mmvt -j 4, BGZF in and out	4.00	26.42	634
+mmvt -j 8, BGZF in and out	2.43	26.78	702
+mmvt -j 16, BGZF in and out	2.36	26.77	749
+mmvt -j 8, plain in and out	2.88	11.46	605

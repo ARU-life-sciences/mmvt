@@ -2,8 +2,9 @@
 
 mmvt is a command-line tool and Rust library that writes VCF 4.3 and normalises variants against a
 reference FASTA. It left-aligns and trims indels and checks REF as `bcftools norm -f` (bcftools 1.25)
-does, and its output is bcftools', byte for byte. It is 4 times faster than bcftools on one thread
-and 10 to 12 times faster on eight. What its writer writes, `bcftools view` gives back unchanged.
+does, and its output is bcftools', byte for byte. It is 4 to 5 times faster than bcftools on one
+thread and 8 to 15 times faster on eight. What its writer writes, `bcftools view` gives back
+unchanged.
 
 ## Install
 
@@ -84,25 +85,26 @@ left out, time and peak memory. Warnings name the first records concerned. Error
 
 ## Performance
 
-Normalising 10,014,197 random records (2 samples; 785 MB VCF, 225 MB BGZF) against the
+Normalising 10,014,197 random records (2 samples; 836 MB VCF, 241 MB BGZF) against the
 *Abraxas grossulariata* assembly GCA_976010855.1 (549 Mb), 1,270,218 of them realigned:
 
 | Run | Threads | Wall time | CPU time |
 |---|---|---|---|
-| bcftools 1.24, BGZF in, plain out | 1 | 24.9 s | 24.8 s |
-| bcftools 1.24, BGZF in and out | `--threads 8` | 26.6 s | 53.9 s |
-| bcftools 1.24, plain in and out | 1 | 23.7 s | 23.7 s |
-| mmvt, BGZF in, plain out | 1 | 6.0 s | 8.6 s |
-| mmvt, BGZF in and out | 4 | 3.8 s | 26.2 s |
-| mmvt, BGZF in and out | 8 | 2.7 s | 29.1 s |
-| mmvt, BGZF in and out | 16 | 2.3 s | 29.8 s |
-| mmvt, plain in and out | 8 | 2.0 s | 9.6 s |
+| bcftools 1.25, BGZF in, plain out | 1 | 31.5 s | 30.9 s |
+| bcftools 1.25, BGZF in and out | `--threads 8` | 36.6 s | 66.2 s |
+| bcftools 1.25, plain in and out | 1 | 23.2 s | 23.2 s |
+| mmvt, BGZF in, plain out | 1 | 6.0 s | 8.4 s |
+| mmvt, BGZF in and out | 4 | 4.0 s | 26.4 s |
+| mmvt, BGZF in and out | 8 | 2.4 s | 26.8 s |
+| mmvt, BGZF in and out | 16 | 2.4 s | 26.8 s |
+| mmvt, plain in and out | 8 | 2.9 s | 11.5 s |
 
-Medians of 3 runs in one 16-core job (`dev/bench/run.sh`). Every mmvt output, and the writer's own
-normalised output, was identical to bcftools' byte for byte; on generated genomes and VCFs
-(`dev/golden/run.sh`, against bcftools 1.25), 142,070 checks over 2,000 seeds found no
-difference. On one thread mmvt used 8 MB of anonymous memory (bcftools 6 MB), and on seven 66 MB
-(plain) to 160 MB (BGZF). It also memory-maps the reference: 530 MB here, in the page cache.
+Medians of 3 runs in one 16-core job (`dev/bench/run.sh`); runs varied by up to 40% on the shared
+node. Every mmvt output, and the writer's own normalised output, was identical to bcftools' byte
+for byte. On generated genomes and VCFs (`dev/golden/run.sh`), 142,070 checks over 2,000 seeds
+found no difference. On one thread mmvt used 9 MB of anonymous memory (bcftools 6 MB), and on
+seven 65 MB (plain) to 164 MB (BGZF). It also memory-maps the reference: 533 MB here, in the page
+cache.
 
 ## Limitations
 
