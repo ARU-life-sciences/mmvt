@@ -87,16 +87,16 @@ fn edge_cases_with_a_10_bp_site_window() {
 #[test]
 fn allele_case_from_the_reference() {
     // -c c: REF base by base as the reference, ALTs as its first base
-    same_as_bcftools("edge", "in.vcf", "expected.e.c.vcf", (E, AlleleCase::Fasta), 1000);
-    same_as_bcftools("edge", "bad.vcf", "expected.bad.xc.vcf", (X, AlleleCase::Fasta), 1000);
-    same_as_bcftools("gen5", "in.vcf", "expected.e.c.vcf", (E, AlleleCase::Fasta), 1000);
+    same_as_bcftools("edge", "in.vcf", "expected.e.case-ref.vcf", (E, AlleleCase::Fasta), 1000);
+    same_as_bcftools("edge", "bad.vcf", "expected.bad.x.case-ref.vcf", (X, AlleleCase::Fasta), 1000);
+    same_as_bcftools("gen5", "in.vcf", "expected.e.case-ref.vcf", (E, AlleleCase::Fasta), 1000);
 }
 
 #[test]
 fn allele_case_upper() {
     // -c C: every base uppercase, but not a breakend's mate name
-    same_as_bcftools("edge", "in.vcf", "expected.e.C.vcf", (E, AlleleCase::Upper), 1000);
-    same_as_bcftools("edge", "bad.vcf", "expected.bad.wC.vcf", (W, AlleleCase::Upper), 1000);
+    same_as_bcftools("edge", "in.vcf", "expected.e.case-upper.vcf", (E, AlleleCase::Upper), 1000);
+    same_as_bcftools("edge", "bad.vcf", "expected.bad.w.case-upper.vcf", (W, AlleleCase::Upper), 1000);
 }
 
 #[test]

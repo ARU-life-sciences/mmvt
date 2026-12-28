@@ -45,6 +45,7 @@ check() { # NAME COMMAND...: the check passes when COMMAND succeeds
 same() { cmp -s "$1" "$2"; }
 both() { [ $(($1 == 0)) -eq $(($2 == 0)) ]; }
 
+# output files are named after -c, with C as U (macOS file names ignore case)
 for seed in $(seq "$first" "$last"); do
     w=$(mktemp -d "$base/mmvt-golden-$seed.XXXX")
     keep=0
@@ -60,18 +61,18 @@ for seed in $(seq "$first" "$last"); do
         bcftools view --no-version raw.vcf >view.vcf 2>view.err
         check "$mode writer = bcftools view" same raw.vcf view.vcf
         for c in e w x wx c C wc xC; do
-            bcftools norm -f ref.fa --no-version -c $c raw.vcf >b.$c.vcf 2>b.$c.err
+            bcftools norm -f ref.fa --no-version -c $c raw.vcf >b.${c//C/U}.vcf 2>b.${c//C/U}.err
             bs=$?
-            "$MMVT" norm -q -f ref.fa --no-provenance -c $c -j 1 raw.vcf >m.$c.vcf 2>m.$c.err
+            "$MMVT" norm -q -f ref.fa --no-provenance -c $c -j 1 raw.vcf >m.${c//C/U}.vcf 2>m.${c//C/U}.err
             ms=$?
             check "$mode -c $c exit status (bcftools $bs, mmvt $ms)" both $bs $ms
             if [ $bs -eq 0 ] && [ $ms -eq 0 ]; then
-                check "$mode -c $c" same b.$c.vcf m.$c.vcf
-                "$MMVT" norm -q -f ref.fa --no-provenance -c $c -j 4 --chunk-bytes 4096 raw.vcf >m4.$c.vcf 2>/dev/null
-                check "$mode -c $c -j 4" same b.$c.vcf m4.$c.vcf
+                check "$mode -c $c" same b.${c//C/U}.vcf m.${c//C/U}.vcf
+                "$MMVT" norm -q -f ref.fa --no-provenance -c $c -j 4 --chunk-bytes 4096 raw.vcf >m4.${c//C/U}.vcf 2>/dev/null
+                check "$mode -c $c -j 4" same b.${c//C/U}.vcf m4.${c//C/U}.vcf
                 # the realigned and case-changed counts are bcftools'
-                bt=$(sed -n 's/^Lines .*:\t\([0-9]*\)\/[0-9]*\/[0-9]*\/\([0-9]*\)\/.*/\1 \2/p' b.$c.err)
-                bt="$bt $(sed -n 's/^Records with case changed:\t//p' b.$c.err)"
+                bt=$(sed -n 's/^Lines .*:\t\([0-9]*\)\/[0-9]*\/[0-9]*\/\([0-9]*\)\/.*/\1 \2/p' b.${c//C/U}.err)
+                bt="$bt $(sed -n 's/^Records with case changed:\t//p' b.${c//C/U}.err)"
                 ml=$("$MMVT" norm -f ref.fa --no-provenance -c $c raw.vcf 2>&1 >/dev/null | grep ' records, ')
                 mt=$(sed -n 's/.* \([0-9,]*\) records, \([0-9,]*\) realigned.*/\1 \2/p' <<<"$ml" | tr -d ,)
                 mc=$(sed -n 's/.*, \([0-9,]*\) with letter case changed.*/\1/p' <<<"$ml" | tr -d ,)
@@ -81,7 +82,7 @@ for seed in $(seq "$first" "$last"); do
         done
         c=e
         [ $mode = bad ] && c=w
-        check "$mode writer with reference = norm -c $c" same b.$c.vcf norm.vcf
+        check "$mode writer with reference = norm -c $c" same b.${c//C/U}.vcf norm.vcf
         for win in 0 10 50; do
             bcftools norm -f ref.fa --no-version -c $c -w $win raw.vcf >bw.vcf 2>/dev/null
             "$MMVT" norm -q -f ref.fa --no-provenance -c $c -w $win -j 3 --chunk-bytes 4096 raw.vcf >mw.vcf 2>/dev/null
@@ -90,7 +91,7 @@ for seed in $(seq "$first" "$last"); do
         bcftools view --no-version -Oz -o raw.vcf.gz raw.vcf
         "$MMVT" norm -q -f ref.fa --no-provenance -c $c -j 2 raw.vcf.gz -o out.vcf.gz
         gzip -dc out.vcf.gz >out.vcf
-        check "$mode BGZF in and out" same out.vcf b.$c.vcf
+        check "$mode BGZF in and out" same out.vcf b.${c//C/U}.vcf
         # bcftools writes some records out of order (moved further than the
         # site window, or a <DEL> of unknown length moved to position 1),
         # and so does mmvt; sorted output must index
@@ -98,7 +99,7 @@ for seed in $(seq "$first" "$last"); do
             check "$mode bcftools indexes the BGZF output" bcftools index -f -t out.vcf.gz
         fi
         gzip -c raw.vcf | "$MMVT" norm -q -f ref.fa --no-provenance -c $c >stdin.vcf 2>/dev/null
-        check "$mode gzip on stdin" same stdin.vcf b.$c.vcf
+        check "$mode gzip on stdin" same stdin.vcf b.${c//C/U}.vcf
         "$MMVT" norm -q -f ref.fa -c $c raw.vcf -o prov.vcf 2>/dev/null
         bcftools view --no-version prov.vcf >prov.view.vcf 2>/dev/null
         check "$mode provenance line kept by bcftools" same prov.vcf prov.view.vcf
