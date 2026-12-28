@@ -1,0 +1,62 @@
+[package]
+name = "mmvt"
+version = "0.1.0"
+authors = ["Max Brown <max.carter-brown@aru.ac.uk>"]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Writes VCF 4.3 and normalises variants against a reference, as bcftools norm -f does, byte for byte."
+keywords = ["vcf", "variants", "bcftools", "genomics", "bioinformatics"]
+categories = ["command-line-utilities", "science"]
+documentation = "https://docs.rs/mmvt"
+repository = "https://github.com/ARU-life-sciences/mmvt"
+readme = "README.md"
+# all that goes to crates.io, whatever else is in the working tree
+include = ["/src", "/tests", "/build.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/CHANGELOG.md", "/DESIGN.md"]
+
+[dependencies]
+anyhow = "1.0.94"
+clap = { version = "4.5.23", features = ["derive", "cargo", "wrap_help"], optional = true }
+itoa = "1.0"
+memchr = "2.7"
+# the reference (mmft::Indexed: plain or BGZF FASTA, at random) and reading
+# compressed input (plain, gzip, BGZF, zstd; sniffed)
+mmft = { version = "0.9.0", default-features = false }
+# the family's provenance record (##mm= line), run log on stderr, and the
+# parallel BGZF writer
+mm-io = { version = "0.2.1", features = ["bgzf"] }
+
+[build-dependencies]
+# the git commit, for the provenance record
+mm-io = "0.2.1"
+
+[features]
+default = ["cli", "zstd"]
+# the mmvt command (the library alone needs none of this)
+cli = ["dep:clap", "mm-io/clap"]
+# reading zstd input (libzstd, built from C)
+zstd = ["mmft/zstd"]
+
+[[bin]]
+name = "mmvt"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[package.metadata.docs.rs]
+no-default-features = true
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = "line-tables-only"
+
+# release speed, but panics unwind (so the fuzzers can catch and count
+# them) and overflow checks and debug assertions are on
+[profile.fuzz]
+inherits = "release"
+panic = "unwind"
+overflow-checks = true
+debug-assertions = true
+lto = "thin"
+codegen-units = 16

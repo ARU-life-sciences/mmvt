@@ -1,0 +1,35 @@
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=120>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##INFO=<ID=SVTYPE,Number=1,Type=String,Description="SV type">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=DUP,Description="Duplication">
+##ALT=<ID=INV,Description="Inversion">
+##ALT=<ID=*,Description="Any other allele">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+chr1	1	del_repeat_to_start	CAC	C	30	PASS	.	GT	0/1
+chr1	1	dup_svlen_missing_to_pos1	C	<DUP>	30	PASS	SVLEN=.;SVTYPE=DUP	GT	0/1
+chr1	1	del_unsized_to_pos1	C	<DEL>	30	PASS	SVTYPE=DEL	GT	0/1
+chr1	2	ins_at_start	A	AC	30	PASS	.	GT	0/1
+chr1	9	homopolymer_ins	G	GT	30	PASS	.	GT	0/1
+chr1	23	iupac_R_read_as_A	A	G	30	PASS	.	GT	0/1
+chr1	29	softmasked_padding	A	ATacg	30	PASS	.	GT	0/1
+chr1	41	del_with_END	gtT	g	30	PASS	END=43	GT	0/1
+chr1	50	sym_del	A	<DEL>	30	PASS	END=55;SVTYPE=DEL	GT	0/1
+chr1	50	sym_dup	A	<DUP>	30	PASS	SVLEN=4;SVTYPE=DUP	GT	0/1
+chr1	64	star_unchanged	C	T,*	30	PASS	.	GT	0/1
+chr1	66	bnd_unchanged	A	A]chr1:10]	30	PASS	SVTYPE=BND	GT	0/1
+chr1	67	inv_unchanged	T	<INV>	30	PASS	END=80;SVTYPE=INV	GT	0/1
+chr1	70	ref_only_trimmed	A	.	30	PASS	.	GT	0/1
+chr1	74	del_in_AA	AC	A	30	PASS	.	GT	0/1
+chr1	80	lowercase_moved	ACAG	A	30	PASS	.	GT	0/1
+chr1	81	lowercase_unchanged	c	cg	30	PASS	.	GT	0/1
+chr1	85	gvcf	A	C,<*>	30	PASS	END=88	GT:LEN	0/1:4
+chr1	90	multiallelic_trim	TG	T,TGG	30	PASS	.	GT	0/1
+chr1	96	mnp_like_complex	C	TT	30	PASS	.	GT	0/1
+chr1	102	snp_padded	C	G	30	PASS	.	GT	0/1
+chr1	111	del_AT_repeat_end	AT	A	30	PASS	.	GT	0/1
