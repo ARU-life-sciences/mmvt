@@ -1,0 +1,24 @@
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=120>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##INFO=<ID=SVTYPE,Number=1,Type=String,Description="SV type">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=DUP,Description="Duplication">
+##ALT=<ID=INV,Description="Inversion">
+##ALT=<ID=*,Description="Any other allele">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+chr1	1	del_repeat_to_start	CAC	C	30	PASS	.	GT	0/1
+chr1	2	ins_at_start	A	AC	30	PASS	.	GT	0/1
+chr1	9	homopolymer_ins	G	GT	30	PASS	.	GT	0/1
+chr1	23	bad_N_at_R	N	G	30	PASS	.	GT	0/1
+chr1	23	iupac_R_read_as_A	A	G	30	PASS	.	GT	0/1
+chr1	29	softmasked_padding	A	ATACG	30	PASS	.	GT	0/1
+chr1	30	bad_mismatch	A	G	30	PASS	.	GT	0/1
+chr1	40	bad_iupac_alt	C	Y	30	PASS	.	GT	0/1
+chr1	45	bad_dup_alt	T	T	30	PASS	.	GT	0/1
+chr1	64	star_unchanged	C	T,*	30	PASS	.	GT	0/1
+chr1	118	bad_past_end	GCAA	G	30	PASS	.	GT	0/1

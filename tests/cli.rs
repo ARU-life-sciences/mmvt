@@ -27,7 +27,7 @@ fn text(b: &[u8]) -> String {
 fn help_and_version() {
     let o = mmvt().arg("--help").output().unwrap();
     assert!(o.status.success());
-    assert!(text(&o.stdout).contains("bcftools 1.24"));
+    assert!(text(&o.stdout).contains("bcftools 1.25"));
     let o = mmvt().arg("--version").output().unwrap();
     assert!(text(&o.stdout).starts_with("mmvt "));
     let o = mmvt().args(["norm", "--help"]).output().unwrap();

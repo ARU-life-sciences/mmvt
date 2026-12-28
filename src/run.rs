@@ -2,7 +2,7 @@
 //! reference, on several threads, output byte for byte as `bcftools norm -f
 //! REF --no-version` writes it.
 
-use crate::norm::{CheckRef, Facts, Normaliser, Outcome, Stats};
+use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats};
 use crate::sort::SiteBuffer;
 use crate::text::{VcfText, lines};
 use crate::writer::{Sink, Summary, is_bgzf_name};
@@ -17,6 +17,8 @@ use std::sync::Arc;
 pub struct NormOpts {
     /// what a bad REF does (`-c`)
     pub check_ref: CheckRef,
+    /// the letter case of the alleles written (`-c c`, `-c C`)
+    pub allele_case: AlleleCase,
     /// bcftools norm's `--site-win`
     pub site_window: i64,
     /// threads: reading, normalising and compressing
@@ -35,6 +37,7 @@ impl Default for NormOpts {
     fn default() -> Self {
         NormOpts {
             check_ref: CheckRef::Exit,
+            allele_case: AlleleCase::Keep,
             site_window: 1000,
             threads: 1,
             bgzf: None,
@@ -86,7 +89,8 @@ pub fn normalise_file(input: &Path, reference: Arc<Indexed>, output: &Path, opts
     }
     out.write_all(&vcf.columns)?;
 
-    let first = Normaliser::new(reference, facts, opts.check_ref)?;
+    let mut first = Normaliser::new(reference, facts, opts.check_ref)?;
+    first.set_allele_case(opts.allele_case);
     let mut workers = Vec::with_capacity(threads);
     for _ in 1..threads {
         workers.push(Worker { norm: first.fork()?, scratch: Vec::new() });

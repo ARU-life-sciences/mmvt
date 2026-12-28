@@ -52,10 +52,10 @@ pub mod text;
 pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
-pub use norm::{CheckRef, Facts, Normaliser, Outcome, Stats, Step};
+pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
 pub use record::Record;
 pub use run::{NormOpts, normalise_file};
 pub use writer::{Summary, Writer, WriterOpts};
 
 /// The bcftools version whose `norm -f` output mmvt reproduces.
-pub const BCFTOOLS_VERSION: &str = "1.24";
+pub const BCFTOOLS_VERSION: &str = "1.25";

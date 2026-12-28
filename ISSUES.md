@@ -19,9 +19,10 @@ not run): rebuild develop and rerun the repro before posting. Post with
 `gh issue comment 2216 -R samtools/bcftools --body-file BODY.md`, BODY.md being the text between
 the rules below.
 
-**What mmvt does:** writes what bcftools writes, to stay byte-identical, counts such records
-(`Stats::unsized_sv`) and warns: `N <DEL>/<DUP> records of unknown length (no END or SVLEN, or
-SVLEN=.) were moved to the start of their sequence, as bcftools moves them; give them END or SVLEN`.
+**What mmvt does:** follows bcftools 1.25: writes what bcftools writes, to stay byte-identical,
+counts such records (`Stats::unsized_sv`) and warns: `N <DEL> records of unknown length (no END or
+SVLEN) were moved to the start of their sequence, as bcftools 1.25 moves them; give them END or
+SVLEN`. The case is a fixture, `del_unsized_to_pos1` in `tests/data/edge`.
 
 ---
 

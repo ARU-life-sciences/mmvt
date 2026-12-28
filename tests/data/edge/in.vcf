@@ -1,6 +1,7 @@
 ##fileformat=VCFv4.3
 ##FILTER=<ID=PASS,Description="All filters passed">
 ##contig=<ID=chr1,length=120>
+##contig=<ID=chr2,length=410>
 ##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
 ##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
 ##INFO=<ID=SVTYPE,Number=1,Type=String,Description="SV type">
@@ -19,7 +20,7 @@ chr1	34	softmasked_padding	T	TACGT	30	PASS	.	GT	0/1
 chr1	44	del_with_END	TTT	T	30	PASS	END=46	GT	0/1
 chr1	50	sym_del	A	<DEL>	30	PASS	END=55;SVTYPE=DEL	GT	0/1
 chr1	52	sym_dup	G	<DUP>	30	PASS	SVLEN=4;SVTYPE=DUP	GT	0/1
-chr1	60	dup_svlen_missing_to_pos1	G	<DUP>	30	PASS	SVLEN=.;SVTYPE=DUP	GT	0/1
+chr1	60	dup_svlen_missing_kept	G	<DUP>	30	PASS	SVLEN=.;SVTYPE=DUP	GT	0/1
 chr1	62	del_unsized_to_pos1	T	<DEL>	30	PASS	SVTYPE=DEL	GT	0/1
 chr1	64	star_unchanged	C	T,*	30	PASS	.	GT	0/1
 chr1	66	bnd_unchanged	A	A]chr1:10]	30	PASS	SVTYPE=BND	GT	0/1
@@ -33,3 +34,19 @@ chr1	89	multiallelic_trim	GTGA	GTA,GTGGA	30	PASS	.	GT	0/1
 chr1	95	mnp_like_complex	ACA	ATTA	30	PASS	.	GT	0/1
 chr1	101	snp_padded	CCGG	CGGG	30	PASS	.	GT	0/1
 chr1	111	del_AT_repeat_end	AT	A	30	PASS	.	GT	0/1
+chr2	200	sym_del_long_shift	A	<DEL>	30	PASS	END=204;SVTYPE=DEL	GT	0/1
+chr2	250	dup_by_END_long_shift	A	<DUP>	30	PASS	END=254;SVTYPE=DUP	GT	0/1
+chr2	260	dup_tandem_svlen	A	<DUP:TANDEM>	30	PASS	SVLEN=4;SVTYPE=DUP	GT	0/1
+chr2	270	non_ref_unchanged	A	<NON_REF>	30	PASS	.	GT	0/1
+chr2	308	long_repeat_del	ACA	A	30	PASS	.	GT	0/1
+chr2	310	long_repeat_ins_lower	A	Aca	30	PASS	.	GT	0/1
+chr2	312	lower_snp	t	c	30	PASS	.	GT	0/1
+chr2	314	single_bnd_right	A	A.	30	PASS	.	GT	0/1
+chr2	316	single_bnd_left	C	.C	30	PASS	.	GT	0/1
+chr2	318	bnd_and_seq_alt	T	TT,T]chr1:10]	30	PASS	SVTYPE=BND	GT	0/1
+chr2	320	seq_and_sym_alts	G	C,<DEL>	30	PASS	END=323	GT	0/1
+chr2	322	mate_name_lower	C	c[chr1:5[	30	PASS	SVTYPE=BND	GT	0/1
+chr2	325	mixed_case_complex	AgCT	AcT	30	PASS	.	GT	0/1
+chr2	333	lowercase_ref_ins	a	aTT	30	PASS	.	GT	0/1
+chr2	375	sym_del_lowercase	a	<DEL>	30	PASS	END=379;SVTYPE=DEL	GT	0/1
+chr2	385	lower_repeat_del	ACA	A	30	PASS	.	GT	0/1

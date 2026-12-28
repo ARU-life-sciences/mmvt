@@ -3,7 +3,7 @@
 //! plain text or BGZF (mm-io's parallel writer).
 
 use crate::header::Header;
-use crate::norm::{CheckRef, Normaliser, Outcome, Stats};
+use crate::norm::{AlleleCase, CheckRef, Normaliser, Outcome, Stats};
 use crate::record::Record;
 use crate::sort::SiteBuffer;
 use anyhow::{Context, Result, bail};
@@ -19,6 +19,8 @@ pub struct WriterOpts {
     pub reference: Option<Arc<Indexed>>,
     /// what a REF that does not match the reference does
     pub check_ref: CheckRef,
+    /// the letter case of the alleles written (`-c c`, `-c C`)
+    pub allele_case: AlleleCase,
     /// bcftools norm's `--site-win`: how far records may move and still be
     /// put back in order
     pub site_window: i64,
@@ -35,6 +37,7 @@ impl Default for WriterOpts {
         WriterOpts {
             reference: None,
             check_ref: CheckRef::Exit,
+            allele_case: AlleleCase::Keep,
             site_window: 1000,
             bgzf: None,
             level: mmio::bgzf::DEFAULT_LEVEL,
@@ -166,7 +169,9 @@ impl Writer {
         let norm = match &opts.reference {
             Some(r) => {
                 check_lengths(&header, r)?;
-                Some(Normaliser::new(Arc::clone(r), header.facts(), opts.check_ref)?)
+                let mut n = Normaliser::new(Arc::clone(r), header.facts(), opts.check_ref)?;
+                n.set_allele_case(opts.allele_case);
+                Some(n)
             }
             None => None,
         };

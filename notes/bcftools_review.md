@@ -1,13 +1,13 @@
 # bcftools norm: findings while reproducing it in mmvt
 
-mmvt reproduces `bcftools norm -f` 1.24 byte for byte. These are the bcftools behaviours found
-while porting `vcfnorm.c` (1.24, tag commit fb9f0f78) and checking against 1.25 (tag commit
-09795cc2). Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
+mmvt reproduces `bcftools norm -f` 1.25 byte for byte. These are the bcftools behaviours found
+while porting `vcfnorm.c`: first 1.24 (tag commit fb9f0f78), then 1.25 (tag commit 09795cc2),
+which mmvt now follows. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
 
 | ID | finding | category | severity | evidence | mmvt |
 |---|---|---|---|---|---|
 | BCF-01 | a `<DEL>` with neither END nor SVLEN is moved to position 1 of its sequence (1.24, 1.25; develop by code) | bug: wrong output | medium | Confirmed | reproduces it, counts it (`Stats::unsized_sv`), warns |
-| BCF-02 | a `<DUP>` with `SVLEN=.` is moved to position 1 (1.24 only; fixed in 1.25 by 106d06eb) | bug: wrong output | medium | Confirmed | reproduces it (1.24 is the oracle), warns |
+| BCF-02 | a `<DUP>` with `SVLEN=.` is moved to position 1 (1.24 only; fixed in 1.25 by 106d06eb) | bug: wrong output | medium | Confirmed | follows 1.25: leaves it (edge record `dup_svlen_missing_kept`) |
 
 ## BCF-01
 
@@ -35,13 +35,16 @@ negative, so the `<DUP>` goes down the `<DEL>` path with `rlen` = 1 and ends at 
 BCF-01. 1.25 takes `sv_len = line->rlen - 1` instead (106d06eb), which is 0 here, so the record is
 left as it is. No report needed.
 
-## bcftools 1.25 changes that affect mmvt's contract
+## bcftools 1.25 changes that mmvt ported
 
-Not bugs, but 1.25 writes different output from 1.24 for some input (mmvt follows 1.24):
+Not bugs, but 1.25 writes different output from 1.24 for some input (mmvt follows 1.25; the list
+of what mmvt copies is in docs/divergences.md):
 - a new left shift (`realign_left_shift`, from davmlaw's linear-time realignment) that pads only one
   base, and keeps the input's letter case unless `-c c` or `-c C` is given;
 - multiallelic records with any symbolic ALT (gVCF `C,<*>` too) are left as they are, as are
   records with any breakend ALT;
 - `<DUP>` takes its length from `rlen`, so a `<DUP>` with END but no SVLEN is realigned;
-- AC and AN are recalculated from GT when records change (`--no-update` to turn off), and stderr
-  gains a `Records with case changed:` line.
+- stderr gains a `Records with case changed:` line (mmvt's summary: `N with letter case changed`);
+- AC and AN are recalculated from GT (`--no-update` to turn off), but only when records are merged
+  (`-m +`, `merge_biallelics_to_multiallelic`) or REF is fixed (`-c s`, `fix_ref`), neither of
+  which mmvt offers; plain `norm -f` leaves them.

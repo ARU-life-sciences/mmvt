@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use mmio::log::{detail, fmt, step, warn};
-use mmvt::{CheckRef, NormOpts};
+use mmvt::{AlleleCase, CheckRef, NormOpts};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,10 +14,10 @@ or to -o FILE (`.gz` or `.bgz` writes BGZF, on all threads). The reference is FA
 BGZF, with or without a .fai (one is built in memory if there is none). Exit status: 0 done,
 1 an error (part of the output may already be out: use it only after a 0), 2 a wrong command line.
 
-mmvt norm writes what bcftools 1.24 writes, byte for byte, given input that htslib writes
+mmvt norm writes what bcftools 1.25 writes, byte for byte, given input that htslib writes
 unchanged (as mmvt's own writer does, or as `bcftools view` leaves it). These two are the same:
-  bcftools norm -f REF --no-version [-c e|w|x|wx] [-w N] [-O v|z] [-o OUT] F
-  mmvt norm -f REF --no-provenance [-c e|w|x|wx] [-w N] [-O v|z] [-o OUT] F
+  bcftools norm -f REF --no-version [-c e|w|x|wx][c|C] [-w N] [-O v|z] [-o OUT] F
+  mmvt norm -f REF --no-provenance [-c e|w|x|wx][c|C] [-w N] [-O v|z] [-o OUT] F
 mmvt changes only POS, REF, ALT and INFO/END of the records it realigns and copies every other
 byte. bcftools reformats every line through htslib, so on other input the two can differ in
 formatting (float digits, header lines).
@@ -34,7 +34,7 @@ Index the output with `mmbt index` or `tabix -p vcf`.";
 #[command(
     name = "mmvt",
     version,
-    long_version = concat!(env!("CARGO_PKG_VERSION"), " (normalisation matches bcftools 1.24)"),
+    long_version = concat!(env!("CARGO_PKG_VERSION"), " (normalisation matches bcftools 1.25)"),
     about = "Writes VCF and normalises variants against the reference, as bcftools norm -f does, byte for byte",
     long_about = "mmvt: writes VCF 4.3 and normalises variants against the reference (left-aligned, trimmed,\nREF checked), as bcftools norm -f does, byte for byte.",
     after_help = AFTER_HELP,
@@ -64,10 +64,11 @@ Examples:
 
 What changes, as bcftools norm -f: indels are shifted left through repeats and trimmed to one
 anchor base; MNPs and complex alleles lose bases shared by all alleles at either end; <DEL>
-alleles are realigned using the bases they delete, <DUP> ones using SVLEN; INFO/END follows a
-moved record. Breakends, '*' and other symbolic alleles are left as they are. Records that move
-are put back in order within --site-win bases; one moved further is written out of order (as by
-bcftools), and mmvt warns.";
+alleles are realigned using the bases they delete, <DUP> ones using the bases they duplicate
+(from END or SVLEN); INFO/END follows a moved record. Breakends (single ones too), '*', other
+symbolic alleles and a symbolic ALT among several ALTs are left as they are. Alleles keep their
+letter case unless -c c or -c C asks otherwise. Records that move are put back in order within
+--site-win bases; one moved further is written out of order (as by bcftools), and mmvt warns.";
 
 #[derive(clap::Args)]
 struct NormArgs {
@@ -86,8 +87,10 @@ struct NormArgs {
     output_type: Option<String>,
     /// A REF that does not match the reference, or alleles with other than
     /// ACGTN: e stops with an error; w warns and keeps the record as it is;
-    /// x leaves the record out (wx: both)
-    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|wx", default_value = "e")]
+    /// x leaves the record out (wx: both). Add c to write REF in the
+    /// reference's case (ALTs in the case of its first base), or C for
+    /// uppercase (as bcftools 1.25)
+    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|wx|c|C", default_value = "e")]
     check_ref: String,
     /// How far (bp) a record may move left and still be put back in order
     #[arg(short = 'w', long = "site-win", value_name = "INT", default_value_t = 1000)]
@@ -139,14 +142,32 @@ impl NormArgs {
     }
 }
 
-/// bcftools' reading of `-c`: e wins; otherwise w and x combine; s (fix
-/// REF) is not supported; none of them means e.
-fn parse_check_ref(s: &str) -> Result<CheckRef> {
-    if s.contains('s') {
-        bail!("-c {s}: setting REF from the reference (bcftools' -c s) is not supported; use e, w, x or wx");
+/// bcftools 1.25's reading of `-c`: the letters e, w, x and s (s, fix REF,
+/// is not supported here), and c or C for the allele case; e wins over w
+/// and x; none of e, w and x means e.
+fn parse_check_ref(s: &str) -> Result<(CheckRef, AlleleCase)> {
+    if s.is_empty() {
+        bail!("-c needs one or more of e, w, x, c and C");
     }
-    let (warn, exclude) = (s.contains('w'), s.contains('x'));
-    Ok(if s.contains('e') || !(warn || exclude) { CheckRef::Exit } else { CheckRef::Lenient { warn, exclude } })
+    let (mut exit, mut warn, mut exclude, mut case) = (false, false, false, AlleleCase::Keep);
+    for ch in s.chars() {
+        match ch {
+            'e' => exit = true,
+            'w' => warn = true,
+            'x' => exclude = true,
+            's' => bail!("-c {s}: setting REF from the reference (bcftools' -c s) is not supported; use e, w, x or wx"),
+            'c' | 'C' => {
+                let mode = if ch == 'c' { AlleleCase::Fasta } else { AlleleCase::Upper };
+                if case != AlleleCase::Keep && case != mode {
+                    bail!("-c {s}: c and C cannot be combined");
+                }
+                case = mode;
+            }
+            _ => bail!("-c {s}: '{ch}' is not one of e, w, x, c and C"),
+        }
+    }
+    let check = if exit || !(warn || exclude) { CheckRef::Exit } else { CheckRef::Lenient { warn, exclude } };
+    Ok((check, case))
 }
 
 fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
@@ -164,7 +185,7 @@ fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
 fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let threads = a.threads();
     let (bgzf, level) = a.output_type()?;
-    let check_ref = parse_check_ref(&a.check_ref)?;
+    let (check_ref, allele_case) = parse_check_ref(&a.check_ref)?;
     if a.site_win < 0 {
         bail!("--site-win {} must be 0 or more", a.site_win);
     }
@@ -173,6 +194,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let out = a.output();
     let opts = NormOpts {
         check_ref,
+        allele_case,
         site_window: a.site_win,
         threads,
         bgzf,
@@ -183,9 +205,10 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let s = mmvt::normalise_file(a.input(), reference, out, &opts)?;
     let n = &s.norm;
     step!(
-        "{} records, {} realigned{}{}",
+        "{} records, {} realigned{}{}{}",
         fmt::count(n.total),
         fmt::count(n.changed),
+        if n.case_changed > 0 { format!(", {} with letter case changed", fmt::count(n.case_changed)) } else { String::new() },
         if n.excluded > 0 { format!(", {} left out (-c x)", fmt::count(n.excluded)) } else { String::new() },
         if n.symbolic + n.spanning > 0 {
             format!(", {} breakend, symbolic or '*' left as they are", fmt::count(n.symbolic + n.spanning))
@@ -216,8 +239,8 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     }
     if n.unsized_sv > 0 {
         warn!(
-            "{} <DEL>/<DUP> records of unknown length (no END or SVLEN, or SVLEN=.) were moved to the start of \
-             their sequence, as bcftools 1.24 moves them; give them END or SVLEN",
+            "{} <DEL> records of unknown length (no END or SVLEN) were moved to the start of their sequence, \
+             as bcftools 1.25 moves them; give them END or SVLEN",
             fmt::count(n.unsized_sv)
         );
     }
@@ -307,12 +330,19 @@ mod tests {
 
     #[test]
     fn check_ref_is_read_as_bcftools_reads_it() {
-        assert_eq!(parse_check_ref("e").unwrap(), CheckRef::Exit);
-        assert_eq!(parse_check_ref("we").unwrap(), CheckRef::Exit);
-        assert_eq!(parse_check_ref("w").unwrap(), CheckRef::Lenient { warn: true, exclude: false });
-        assert_eq!(parse_check_ref("x").unwrap(), CheckRef::Lenient { warn: false, exclude: true });
-        assert_eq!(parse_check_ref("wx").unwrap(), CheckRef::Lenient { warn: true, exclude: true });
-        assert_eq!(parse_check_ref("q").unwrap(), CheckRef::Exit);
+        let p = |s| parse_check_ref(s).unwrap();
+        let keep = AlleleCase::Keep;
+        assert_eq!(p("e"), (CheckRef::Exit, keep));
+        assert_eq!(p("we"), (CheckRef::Exit, keep));
+        assert_eq!(p("w"), (CheckRef::Lenient { warn: true, exclude: false }, keep));
+        assert_eq!(p("x"), (CheckRef::Lenient { warn: false, exclude: true }, keep));
+        assert_eq!(p("wx"), (CheckRef::Lenient { warn: true, exclude: true }, keep));
+        assert_eq!(p("c"), (CheckRef::Exit, AlleleCase::Fasta));
+        assert_eq!(p("wC"), (CheckRef::Lenient { warn: true, exclude: false }, AlleleCase::Upper));
+        assert_eq!(p("cc"), (CheckRef::Exit, AlleleCase::Fasta));
+        assert!(parse_check_ref("cC").is_err());
+        assert!(parse_check_ref("q").is_err());
+        assert!(parse_check_ref("").is_err());
         assert!(parse_check_ref("s").is_err());
     }
 

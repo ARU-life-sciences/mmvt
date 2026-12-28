@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# mmvt norm against bcftools 1.24 norm on a real genome and N random records
+# mmvt norm against bcftools 1.25 norm on a real genome and N random records
 # (examples/bench_vcf.rs), in one job on one node: 3 runs of each, medians
 # of wall time and peak memory; the outputs compared byte for byte.
 #
 # usage: dev/bench/run.sh GENOME.fa[.gz] WORKDIR [RECORDS]
+#   BCFTOOLS: bcftools 1.25 [bcftools on PATH]
 #   MMVT, BENCH: the binaries [target/release/mmvt, target/release/examples/bench_vcf]
 # Writes WORKDIR/times.tsv (every run) and WORKDIR/summary.tsv (medians).
 set -euo pipefail
@@ -14,11 +15,10 @@ BENCH=${BENCH:-$repo/target/release/examples/bench_vcf}
 genome=$1
 work=$2
 records=${3:-10000000}
-source /etc/profile.d/modules.sh
-module load badger/bcftools/1.24 >/dev/null 2>&1
+BCFTOOLS=${BCFTOOLS:-bcftools}
 mkdir -p "$work"
 cd "$work"
-echo "host $(hostname), $(nproc) cores, $(bcftools --version | head -1), $("$MMVT" --version)"
+echo "host $(hostname), $(nproc) cores, $("$BCFTOOLS" --version | head -1), $("$MMVT" --version)"
 
 if [ ! -s ref.fa.fai ]; then
     gzip -dcf "$genome" >ref.fa
@@ -40,7 +40,7 @@ run() { # LABEL COMMAND...
         /usr/bin/time -f "$label\t$rep\t%e\t%M\t%U\t%S" -a -o times.tsv "$@" 2>/dev/null
     done
 }
-B="bcftools norm -f ref.fa --no-version"
+B="$BCFTOOLS norm -f ref.fa --no-version"
 M="$MMVT norm -q -f ref.fa --no-provenance"
 run "bcftools, BGZF in, plain out" $B in.vcf.gz -Ov -o b.vcf
 run "bcftools --threads 8, BGZF in and out" $B --threads 8 in.vcf.gz -Oz -o b8.vcf.gz

@@ -1,15 +1,17 @@
 //! Normalising records against the reference: left-aligning and trimming
-//! indels and checking REF, as `bcftools norm -f REF` does (bcftools 1.24,
-//! htslib 1.24), so the output matches it byte for byte.
+//! indels and checking REF, as `bcftools norm -f REF` does (bcftools 1.25,
+//! htslib 1.25), so the output matches it byte for byte.
 //!
-//! The code follows bcftools' `realign()` and `realign_left()` step by step
-//! (vcfnorm.c), with htslib's `faidx` clipping, its variant-type rules
-//! (`bcf_set_variant_type`, for breakends) and its record length
-//! (`get_rlen`, from END, SVLEN and FORMAT/LEN). Their quirks are kept, for
-//! example: bases padded in from a soft-masked reference stay lowercase;
+//! The code follows bcftools' `realign()`, `realign_left()` and
+//! `realign_left_shift()` step by step (vcfnorm.c), with htslib's `faidx`
+//! clipping, its variant-type rules (`bcf_set_variant_type`, for breakends
+//! and `*`) and its record length (`get_rlen`, from END, SVLEN and
+//! FORMAT/LEN). Their quirks are kept, for example: alleles keep the letter
+//! case they came with, and bases taken from a soft-masked reference stay
+//! lowercase, unless `-c c` or `-c C` asks otherwise ([`AlleleCase`]);
 //! `<DEL>` alleles are realigned by expanding REF over the deleted bases,
-//! and `<DUP>` by SVLEN; a REF-only record keeps only the first base of REF.
-//! DESIGN.md lists them.
+//! `<DUP>` ones by the bases they duplicate; a REF-only record keeps only the
+//! first base of REF. docs/divergences.md lists them.
 //!
 //! It works on VCF text lines, so records from [`crate::Record`] and lines
 //! read from a file go through the same code. Only CHROM, POS, REF, ALT
@@ -108,6 +110,21 @@ pub enum CheckRef {
     Lenient { warn: bool, exclude: bool },
 }
 
+/// The letter case of the alleles written (bcftools 1.25's `-c c` and
+/// `-c C`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AlleleCase {
+    /// as normalisation leaves them (the default): the input's case, with
+    /// any bases taken from the reference in the reference's case
+    #[default]
+    Keep,
+    /// REF in the reference's case, base by base, and every ALT in the case
+    /// of the reference's first REF base (`-c c`)
+    Fasta,
+    /// every base uppercase (`-c C`)
+    Upper,
+}
+
 /// What happened to a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -141,15 +158,19 @@ pub struct Stats {
     pub non_acgtn: u64,
     /// an ALT equal to REF
     pub dup_allele: u64,
-    /// breakends and symbolic alleles other than `<DEL...>`/`<DUP...>`
-    /// (left as they are)
+    /// records left as they are for their alleles: breakends, symbolic
+    /// alleles other than sized `<DEL...>`/`<DUP...>`, and a symbolic ALT
+    /// among several ALTs
     pub symbolic: u64,
     /// records with a `*` allele (left as they are)
     pub spanning: u64,
-    /// `<DEL>`/`<DUP>` records of unknown length (no END or SVLEN, or
-    /// SVLEN=.), which bcftools 1.24 moves to the start of their sequence
-    /// (and so does mmvt, to match it)
+    /// `<DEL>` records of unknown length (neither END nor SVLEN), which
+    /// bcftools 1.25 moves to the start of their sequence (and so does mmvt,
+    /// to match it)
     pub unsized_sv: u64,
+    /// records whose alleles changed letter case under `-c c` or `-c C`
+    /// (bcftools' "Records with case changed")
+    pub case_changed: u64,
 }
 
 impl std::ops::AddAssign for Stats {
@@ -163,12 +184,15 @@ impl std::ops::AddAssign for Stats {
         self.symbolic += o.symbolic;
         self.spanning += o.spanning;
         self.unsized_sv += o.unsized_sv;
+        self.case_changed += o.case_changed;
     }
 }
 
-/// bcftools norm's `aln_win`: bases fetched at a time when an allele is
-/// padded on the left.
+/// bcftools norm's `aln_win`: how many reference bases are fetched at first
+/// when the alleles are shifted left (doubling up to [`MAX_BLK`]).
 const ALN_WIN: i64 = 100;
+/// The most bases fetched at a time when shifting left.
+const MAX_BLK: i64 = 65536;
 
 /// Normalises VCF lines against a reference; one per thread
 /// ([`Normaliser::fork`]). See the [module docs](self).
@@ -177,6 +201,7 @@ pub struct Normaliser {
     fetch: Fetcher,
     facts: Facts,
     check: CheckRef,
+    case: AlleleCase,
     /// the last CHROM looked up, and its entry
     last_chrom: Vec<u8>,
     last_entry: usize,
@@ -203,6 +228,7 @@ impl Normaliser {
             fetch,
             facts,
             check,
+            case: AlleleCase::Keep,
             last_chrom: Vec::new(),
             last_entry: usize::MAX,
             als: Vec::new(),
@@ -216,7 +242,15 @@ impl Normaliser {
     /// Another normaliser over the same reference and settings, for
     /// another thread (its stats start at zero).
     pub fn fork(&self) -> Result<Normaliser> {
-        Normaliser::new(Arc::clone(&self.idx), self.facts, self.check)
+        let mut n = Normaliser::new(Arc::clone(&self.idx), self.facts, self.check)?;
+        n.case = self.case;
+        Ok(n)
+    }
+
+    /// Sets the letter case of the alleles written (`-c c`, `-c C`); the
+    /// default is [`AlleleCase::Keep`].
+    pub fn set_allele_case(&mut self, case: AlleleCase) {
+        self.case = case;
     }
 
     /// The reference.
@@ -246,13 +280,67 @@ impl Normaliser {
             anyhow!("{}: POS '{}' is not a number", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos))
         })?;
         let pos0 = pos1 - 1;
-        let step = self.realign(&c, pos0, out).with_context(|| {
-            format!("{}:{}", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos))
-        })?;
+        let ctx = || format!("{}:{}", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos));
+        let mut step = self.realign(&c, pos0, out).with_context(ctx)?;
         if step.outcome == Outcome::Excluded {
             self.stats.excluded += 1;
+        } else if self.case != AlleleCase::Keep {
+            // bcftools sets the case of every record it writes
+            if step.outcome == Outcome::Unchanged {
+                out.clear();
+                out.extend_from_slice(line);
+            }
+            if self.apply_case(out, step.pos0).with_context(ctx)? {
+                self.stats.case_changed += 1;
+                step.outcome = Outcome::Changed;
+            }
         }
         Ok(step)
+    }
+
+    /// bcftools 1.25's `set_allele_case`: the letter case `-c c` or `-c C`
+    /// asks for, set in place in the line `buf` (its record at `pos0`, 0-based).
+    /// True if a letter changed.
+    fn apply_case(&mut self, buf: &mut [u8], pos0: i64) -> Result<bool> {
+        let mut t = [0usize; 5];
+        let mut it = memchr::memchr_iter(b'\t', buf);
+        for slot in t.iter_mut() {
+            *slot = it.next().unwrap_or(buf.len());
+        }
+        let (rb, re, ab, ae) = (t[2] + 1, t[3], t[3] + 1, t[4]);
+        if re < rb || ae < ab {
+            bail!("a VCF line has at least 8 tab-separated columns");
+        }
+        match self.case {
+            AlleleCase::Keep => Ok(false),
+            AlleleCase::Upper => {
+                let r = set_sequence_case(&mut buf[rb..re], false);
+                Ok(set_alt_case(&mut buf[ab..ae], false) | r)
+            }
+            AlleleCase::Fasta => {
+                // REF base by base as the reference has it; ALTs as its first base
+                if !is_sequence_allele(&buf[rb..re]) {
+                    return Ok(false);
+                }
+                let ei = self.entry(&buf[..t[0]])?;
+                let e = &self.idx.fai.entries[ei];
+                let len = re - rb;
+                faidx(&mut self.fetch, e, pos0, pos0 + len as i64 - 1, &mut self.refbuf)?;
+                if self.refbuf.len() != len {
+                    bail!("REF runs past the end of the sequence, so -c c can't set its case");
+                }
+                let mut changed = false;
+                for (b, f) in buf[rb..re].iter_mut().zip(&self.refbuf) {
+                    let n = if f.is_ascii_lowercase() { b.to_ascii_lowercase() } else { b.to_ascii_uppercase() };
+                    if *b != n {
+                        *b = n;
+                        changed = true;
+                    }
+                }
+                let lower = self.refbuf[0].is_ascii_lowercase();
+                Ok(set_alt_case(&mut buf[ab..ae], lower) | changed)
+            }
+        }
     }
 
     /// A bad REF or ALT: an error, a warning or an exclusion, as `-c` says.
@@ -269,7 +357,7 @@ impl Normaliser {
         }
     }
 
-    /// bcftools' `realign()`.
+    /// bcftools 1.25's `realign()`.
     fn realign(&mut self, c: &Cols, pos0: i64, out: &mut Vec<u8>) -> Result<Step> {
         let unchanged = Step { outcome: Outcome::Unchanged, pos0 };
         let ei = self.entry(c.chrom)?;
@@ -280,7 +368,6 @@ impl Normaliser {
         // sanity check REF
         let e = &self.idx.fai.entries[ei];
         faidx(&mut self.fetch, e, pos0, pos0 + refa.len() as i64 - 1, &mut self.refbuf)?;
-        seq_to_upper(&mut self.refbuf);
         replace_iupac(&mut self.refbuf);
         let mut nref = self.refbuf.len() as i64;
         if has_non_acgtn(refa) {
@@ -319,18 +406,28 @@ impl Normaliser {
             }
             return Ok(unchanged);
         }
-        // alleles: REF and the ALTs
+        // records whose alleles can't be realigned together are left as they
+        // are: any breakend (single ones too), any `*`, and a symbolic ALT
+        // among several ALTs (gVCF's <*> too)
         let n = 2 + memchr::memchr_iter(b',', c.alt).count();
-        // breakends are left as they are
-        let mut types = 0;
+        let (mut types, mut any_sym) = (0, false);
         for a in c.alt.split(|&b| b == b',') {
             types |= variant_type(refa, a);
+            any_sym |= a.first() == Some(&b'<');
         }
-        if types == VCF_BND {
+        if types & VCF_BND != 0 {
             self.stats.symbolic += 1;
             return Ok(unchanged);
         }
-        // a copy of each allele for trimming
+        if types & VCF_OVERLAP != 0 {
+            self.stats.spanning += 1;
+            return Ok(unchanged);
+        }
+        if n > 2 && any_sym {
+            self.stats.symbolic += 1;
+            return Ok(unchanged);
+        }
+        // a copy of each allele for trimming, in the case it has
         while self.als.len() < n {
             self.als.push(Vec::new());
         }
@@ -344,11 +441,12 @@ impl Normaliser {
                 bail!("an allele is empty");
             }
             if a[0] == b'<' {
-                // symbolic: only <DEL...> and <DUP...> are realigned
+                // symbolic: only <DEL...> and <DUP...> are realigned, by the
+                // record's length on the reference (from END or SVLEN)
                 let sv_len: i64 = if a.starts_with(b"<DEL") {
                     -*rlen.get_or_insert_with(|| record_len(&self.facts, c, pos0))
                 } else if a.starts_with(b"<DUP") {
-                    svlen_one(&self.facts, c.info)
+                    *rlen.get_or_insert_with(|| record_len(&self.facts, c, pos0)) - 1
                 } else {
                     0
                 };
@@ -359,14 +457,11 @@ impl Normaliser {
                 self.als[i].clear();
                 let e = &self.idx.fai.entries[ei];
                 if sv_len < 0 {
-                    // a deletion: REF is expanded over the deleted bases. The
-                    // record's length is used, not SVLEN, as bcftools does,
-                    // also for a <DUP> with a negative or missing SVLEN
+                    // a deletion: REF is expanded over the deleted bases
                     let rl = *rlen.get_or_insert_with(|| record_len(&self.facts, c, pos0));
                     if nref < rl {
                         reflen = rl;
                         faidx(&mut self.fetch, e, pos0, pos0 + reflen - 1, &mut self.refbuf)?;
-                        seq_to_upper(&mut self.refbuf);
                         replace_iupac(&mut self.refbuf);
                         nref = self.refbuf.len() as i64;
                         self.als[0].clear();
@@ -377,7 +472,6 @@ impl Normaliser {
                 } else {
                     // a duplication: ALT is REF and the duplicated bases
                     faidx(&mut self.fetch, e, pos0, pos0 + sv_len, &mut self.refbuf)?;
-                    seq_to_upper(&mut self.refbuf);
                     replace_iupac(&mut self.refbuf);
                     nref = self.refbuf.len() as i64;
                     self.als[i].extend_from_slice(&self.refbuf);
@@ -400,7 +494,6 @@ impl Normaliser {
             let al = &mut self.als[i];
             al.clear();
             al.extend_from_slice(a);
-            seq_to_upper(al);
             if i > 0 && self.als[i].len() == self.als[0].len() && self.als[i].eq_ignore_ascii_case(&self.als[0]) {
                 self.stats.dup_allele += 1;
                 return match self.check {
@@ -418,8 +511,8 @@ impl Normaliser {
                 };
             }
         }
-        // a symbolic allele of unknown length is now the same as REF: bcftools
-        // trims both all the way to the start of the sequence (a bug, kept)
+        // a <DEL> of unknown length is now the same as REF: bcftools shifts
+        // both all the way to the start of the sequence (a bug, kept)
         if (1..n).any(|i| self.sym[i] && self.als[i].eq_ignore_ascii_case(&self.als[0])) {
             self.stats.unsized_sv += 1;
         }
@@ -467,9 +560,9 @@ impl Normaliser {
     }
 }
 
-/// bcftools' `realign_left()`: trim identical bases from the right (padding
-/// with reference bases on the left whenever an allele runs out), then from
-/// the left. Returns the new 0-based position.
+/// bcftools 1.25's `realign_left()`: trim identical bases from the right;
+/// if that empties an allele, shift left ([`realign_left_shift`]), else trim
+/// identical bases from the left. Returns the new 0-based position.
 fn realign_left(fetch: &mut Fetcher, e: &Entry, als: &mut [Vec<u8>], refbuf: &mut Vec<u8>, pos0: i64) -> Result<i64> {
     let n = als.len();
     let mut new_pos = pos0;
@@ -499,19 +592,7 @@ fn realign_left(fetch: &mut Fetcher, e: &Entry, als: &mut [Vec<u8>], refbuf: &mu
             pad |= a.is_empty();
         }
         if pad {
-            // extend every allele to the left by ALN_WIN bases (fewer near
-            // the start); the extra bases are trimmed from the left below
-            let npad = new_pos.min(ALN_WIN);
-            faidx(fetch, e, new_pos - npad, new_pos - 1, refbuf)?;
-            replace_iupac(refbuf);
-            let npad_u = npad as usize;
-            if refbuf.len() < npad_u {
-                bail!("the reference is shorter than its index says");
-            }
-            for a in als.iter_mut() {
-                a.splice(0..0, refbuf[..npad_u].iter().copied());
-            }
-            new_pos -= npad;
+            return realign_left_shift(fetch, e, als, refbuf, new_pos);
         }
     }
     // trim from the left
@@ -542,6 +623,63 @@ fn realign_left(fetch: &mut Fetcher, e: &Entry, als: &mut [Vec<u8>], refbuf: &mu
     Ok(new_pos)
 }
 
+/// bcftools 1.25's `realign_left_shift()`, called once trimming identical
+/// bases from the right has emptied an allele (the alleles start at `pos`,
+/// 0-based). The alleles move left while the reference base before them is
+/// the last base of every allele, taking the moves so far as rotations
+/// (an empty allele matches any base); the reference is read in blocks of
+/// [`ALN_WIN`] bases, doubling up to [`MAX_BLK`]. Then each allele gets the
+/// anchor base, and the reference bases it moved over, in front. Returns the
+/// new 0-based position.
+fn realign_left_shift(fetch: &mut Fetcher, e: &Entry, als: &mut [Vec<u8>], refbuf: &mut Vec<u8>, pos: i64) -> Result<i64> {
+    let max_len = als.iter().map(Vec::len).max().unwrap_or(0) as i64;
+    let max_blk = ALN_WIN.max(MAX_BLK);
+    let (mut blk, mut shift) = (ALN_WIN, 0i64);
+    while pos - shift > 1 {
+        let end = pos - shift - 1;
+        let beg = (end - blk + 1).max(1);
+        faidx(fetch, e, beg, end, refbuf)?;
+        if refbuf.len() as i64 != end - beg + 1 {
+            bail!("the reference is shorter than its index says");
+        }
+        replace_iupac(refbuf);
+        let mut j = refbuf.len();
+        while j > 0 {
+            let base = refbuf[j - 1].to_ascii_uppercase();
+            let all = als.iter().all(|a| {
+                let n = a.len() as i64;
+                n == 0 || a[(n - 1 - shift % n) as usize].to_ascii_uppercase() == base
+            });
+            if !all {
+                break;
+            }
+            j -= 1;
+            shift += 1;
+        }
+        if j > 0 {
+            break;
+        }
+        // the whole block matched: fetch more next time
+        if blk < max_blk {
+            blk = if blk > max_blk / 2 { max_blk } else { 2 * blk };
+        }
+    }
+    let new_pos = pos - shift - 1;
+    let k = shift.min(max_len);
+    faidx(fetch, e, new_pos, new_pos + k, refbuf)?;
+    if refbuf.len() as i64 != k + 1 {
+        bail!("the reference is shorter than its index says");
+    }
+    replace_iupac(refbuf);
+    for a in als.iter_mut() {
+        let n = a.len();
+        let ki = (shift as usize).min(n);
+        a.truncate(n - ki);
+        a.splice(0..0, refbuf[..=ki].iter().copied());
+    }
+    Ok(new_pos)
+}
+
 /// htslib's `faidx_fetch_seq64(fai, name, beg, end)`: bases `beg..=end`
 /// (0-based), clipped to the sequence as htslib clips them.
 fn faidx(fetch: &mut Fetcher, e: &Entry, mut beg: i64, mut end: i64, out: &mut Vec<u8>) -> Result<()> {
@@ -566,19 +704,9 @@ fn faidx(fetch: &mut Fetcher, e: &Entry, mut beg: i64, mut end: i64, out: &mut V
     Ok(())
 }
 
-/// bcftools' `nt_to_upper` over a sequence (`seq_to_upper`): bytes from
-/// `a` up lose 32 (C's `char` is signed, so bytes from 128 are kept).
-fn seq_to_upper(s: &mut [u8]) {
-    for c in s {
-        if (97..128).contains(c) {
-            *c -= 32;
-        }
-    }
-}
-
-/// bcftools 1.24's `iupac2first`: A, C, G, T and N (either case) as they
-/// are, an IUPAC ambiguity code as the alphabetically first base it stands
-/// for (case kept), anything else 0.
+/// bcftools' `iupac2first` (1.24 and 1.25): A, C, G, T and N (either case)
+/// as they are, an IUPAC ambiguity code as the alphabetically first base it
+/// stands for (case kept), anything else 0.
 const fn iupac2first(c: u8) -> u8 {
     match c {
         b'A' | b'C' | b'G' | b'T' | b'N' | b'a' | b'c' | b'g' | b't' | b'n' => c,
@@ -592,9 +720,9 @@ const fn iupac2first(c: u8) -> u8 {
     }
 }
 
-/// bcftools 1.24's `replace_iupac_codes`: ambiguity codes become their
-/// first base (R is read as A); other bytes are kept. (bcftools 1.20 made
-/// every byte but ACGTN an N.)
+/// bcftools' `replace_iupac_codes` (1.24 and 1.25): ambiguity codes become
+/// their first base (R is read as A); other bytes are kept. (bcftools 1.20
+/// made every byte but ACGTN an N.)
 fn replace_iupac(s: &mut [u8]) {
     for c in s {
         let f = iupac2first(*c);
@@ -609,6 +737,50 @@ fn has_non_acgtn(s: &[u8]) -> bool {
     s.iter().any(|&c| iupac2first(c) != c)
 }
 
+/// bcftools 1.25's `is_sequence_allele`: not symbolic, `.`, `*` or a
+/// breakend.
+fn is_sequence_allele(a: &[u8]) -> bool {
+    !a.is_empty()
+        && a[0] != b'<'
+        && !((a[0] == b'.' || a[0] == b'*') && a.len() == 1)
+        && !a.contains(&b'[')
+        && !a.contains(&b']')
+}
+
+/// bcftools 1.25's `set_sequence_case`: every letter lower- or uppercase,
+/// except in a symbolic allele and in a breakend's mate name (between `[` or
+/// `]`). True if one changed.
+fn set_sequence_case(s: &mut [u8], lower: bool) -> bool {
+    if s.first() == Some(&b'<') {
+        return false;
+    }
+    let (mut changed, mut in_mate) = (false, false);
+    for c in s.iter_mut() {
+        if *c == b'[' || *c == b']' {
+            in_mate = !in_mate;
+            continue;
+        }
+        if in_mate {
+            continue;
+        }
+        let n = if lower { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() };
+        if *c != n {
+            *c = n;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// [`set_sequence_case`] on each allele of an ALT column.
+fn set_alt_case(alt: &mut [u8], lower: bool) -> bool {
+    let mut changed = false;
+    for a in alt.split_mut(|&b| b == b',') {
+        changed |= set_sequence_case(a, lower);
+    }
+    changed
+}
+
 // htslib's variant types (vcf.h)
 const VCF_REF: u32 = 0;
 const VCF_SNP: u32 = 1;
@@ -620,19 +792,24 @@ const VCF_OVERLAP: u32 = 32;
 const VCF_INS: u32 = 64;
 const VCF_DEL: u32 = 128;
 
-/// htslib 1.24's `bcf_set_variant_type`: the type of ALT `a` against REF
-/// `r`. Only whether every ALT is a breakend is used here.
+/// htslib 1.25's `bcf_set_variant_type`: the type of ALT `a` against REF
+/// `r`. Used here for breakends (single ones, `.A` and `A.`, too) and `*`.
 fn variant_type(r: &[u8], a: &[u8]) -> u32 {
     let g = |s: &[u8], i: usize| s.get(i).copied().unwrap_or(0);
     let up = |c: u8| c.to_ascii_uppercase();
-    if g(a, 0) == b'*' && g(a, 1) == 0 {
-        return VCF_OVERLAP;
-    }
-    if g(r, 1) == 0 && g(a, 1) == 0 {
-        if g(a, 0) == b'.' || g(r, 0) == g(a, 0) || g(a, 0) == b'X' {
+    if g(a, 1) == 0 {
+        if g(a, 0) == b'*' {
+            return VCF_OVERLAP;
+        }
+        if g(a, 0) == b'.' {
             return VCF_REF;
         }
-        return VCF_SNP;
+        if g(r, 1) == 0 {
+            if g(r, 0) == g(a, 0) || g(a, 0) == b'X' {
+                return VCF_REF;
+            }
+            return VCF_SNP;
+        }
     }
     if g(a, 0) == b'<' {
         if (g(a, 1) == b'X' || g(a, 1) == b'*') && g(a, 2) == b'>' {
@@ -643,7 +820,8 @@ fn variant_type(r: &[u8], a: &[u8]) -> u32 {
         }
         return VCF_OTHER;
     }
-    if g(a, 0) == b']' || g(a, 0) == b'[' {
+    let mate = |c: u8| c == b']' || c == b'[' || c == b'.';
+    if mate(g(a, 0)) {
         return VCF_BND;
     }
     let (mut ri, mut ai) = (0, 0);
@@ -652,15 +830,14 @@ fn variant_type(r: &[u8], a: &[u8]) -> u32 {
         ai += 1;
     }
     if g(a, ai) != 0 && g(r, ri) == 0 {
-        let last = a[a.len() - 1];
-        return if last == b']' || last == b'[' { VCF_BND } else { VCF_INDEL | VCF_INS };
+        return if mate(a[a.len() - 1]) { VCF_BND } else { VCF_INDEL | VCF_INS };
     } else if g(r, ri) != 0 && g(a, ai) == 0 {
         return VCF_INDEL | VCF_DEL;
     } else if g(r, ri) == 0 && g(a, ai) == 0 {
         return VCF_REF;
     }
     let (mut re, mut ae) = (r.len() - 1, a.len() - 1);
-    if a[ae] == b']' || a[ae] == b'[' {
+    if mate(a[ae]) {
         return VCF_BND;
     }
     while re > ri && ae > ai && up(r[re]) == up(a[ae]) {
@@ -689,7 +866,7 @@ fn svlen_on_ref(a: &[u8]) -> bool {
         && a[a.len() - 1] == b'>'
 }
 
-/// htslib 1.24's `get_rlen`: how much of the reference the record covers,
+/// htslib's `get_rlen` (1.24 and 1.25): how much of the reference the record covers,
 /// from REF, INFO/END, INFO/SVLEN (for `<DEL>`-like alleles) and FORMAT/LEN
 /// (for gVCF `<*>` alleles), whichever reaches furthest.
 fn record_len(f: &Facts, c: &Cols, pos0: i64) -> i64 {
@@ -747,18 +924,6 @@ fn record_len(f: &Facts, c: &Cols, pos0: i64) -> i64 {
     let end_fmtlen = pos0 + flen;
     let hpos = end.max(end_svlen).max(end_fmtlen);
     (hpos - pos0).max(len_ref)
-}
-
-/// `bcf_get_info_int32("SVLEN")` when it gives exactly one value: that
-/// value (a missing one is htslib's `bcf_int32_missing`), else 0.
-fn svlen_one(f: &Facts, info: &[u8]) -> i64 {
-    if !f.svlen_int {
-        return 0;
-    }
-    match info_value(info, b"SVLEN") {
-        Some(v) if memchr::memchr(b',', v).is_none() => parse_i64(v).unwrap_or(i32::MIN as i64),
-        _ => 0,
-    }
 }
 
 /// The largest FORMAT/LEN value over the samples (0 if none).
@@ -905,6 +1070,25 @@ mod tests {
         assert_eq!(variant_type(b"G", b"G]17:198982]"), VCF_BND);
         assert_eq!(variant_type(b"G", b"]13:123456]G"), VCF_BND);
         assert_eq!(variant_type(b"A", b"*"), VCF_OVERLAP);
+        assert_eq!(variant_type(b"AT", b"*"), VCF_OVERLAP);
+        assert_eq!(variant_type(b"AT", b"."), VCF_REF);
+        assert_eq!(variant_type(b"A", b".A"), VCF_BND);
+        assert_eq!(variant_type(b"A", b"A."), VCF_BND);
+        assert_eq!(variant_type(b"AC", b"AG."), VCF_BND);
+    }
+
+    #[test]
+    fn allele_case_spares_symbolic_ids_and_mate_names() {
+        let mut a = b"g]chr2:100]t".to_vec();
+        assert!(set_sequence_case(&mut a, false));
+        assert_eq!(a, b"G]chr2:100]T");
+        let mut s = b"<del>".to_vec();
+        assert!(!set_sequence_case(&mut s, false));
+        let mut alts = b"AC,<DEL>,T".to_vec();
+        assert!(set_alt_case(&mut alts, true));
+        assert_eq!(alts, b"ac,<DEL>,t");
+        assert!(is_sequence_allele(b"ACGT"));
+        assert!(!is_sequence_allele(b"*") && !is_sequence_allele(b"G]chr2:1]") && !is_sequence_allele(b"<DEL>"));
     }
 
     #[test]

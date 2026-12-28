@@ -7,29 +7,31 @@ ones are stratte's insertion events, apples/haplotype-windows and tidypopgen inp
 
 ## Decisions (2026-12-28)
 
-- Name **mmvt**. GitHub remote under **ARU-life-sciences** (not created yet). House layout:
+- Name **mmvt**. GitHub remote: **ARU-life-sciences/mmvt** (public). House layout:
   library first, the command behind the `cli` feature, edition 2024, MSRV 1.88, MIT, family CI.
 - **The contract.** What mmvt writes passes `bcftools view` unchanged. `mmvt norm` matches
-  `bcftools norm -f` byte for byte. The oracle is **bcftools 1.24**, not 1.20: they differ (IUPAC
-  codes, `<DUP>` realignment; see docs/divergences.md).
-- **1.24, not 1.25 (open question).** bcftools 1.25 (2026-10-27) changed `norm`: a new left
-  shift, letter case kept as given (`-c c`/`-c C` to change it), multiallelic records with a
-  symbolic ALT and records with a breakend left alone, `<DUP>` sized from END too, AC/AN
-  recalculated. 1.24 is the newest bcftools installed here, as the family follows installed
-  versions (mmft: samtools 1.20). Moving to 1.25 is a port of those changes plus new fixtures
-  (`notes/bcftools_review.md`).
+  `bcftools norm -f` byte for byte. The oracle is **bcftools 1.25** (decided 2026-12-28; first
+  written against 1.24, then ported). 1.25 changed `norm`: a new left shift, letter case kept as
+  given (`-c c`/`-c C` to change it), multiallelic records with a symbolic ALT and records with a
+  breakend left alone, `<DUP>` sized by `rlen` (END too). Its AC/AN recalculation only runs for
+  `-m` and `-c s`, which mmvt doesn't offer. There is no 1.25 module on the farm, so the harnesses
+  take the binary from `BCFTOOLS`. bcftools 1.20 differs from both (IUPAC codes, `<DUP>`; see
+  docs/divergences.md).
 - **Indexing is mmbt's.** mmbt adds `index -p vcf` (tabix's VCF preset, .tbi and .csi). mmvt v1
   writes BGZF and leaves the index to `mmbt index` or `tabix -p vcf`. Once mmbt has a public push
   API, the Writer can index while it writes.
 - **Reading VCF/BCF is later.** v1 reads VCF text only to normalise it; there is no record parser
   for users. BCF is refused.
-- **Bugs in bcftools are reproduced, and warned about.** The unsized `<DEL>`/`<DUP>` case
-  (docs/divergences.md) moves records to position 1; mmvt does the same and counts it.
+- **Bugs in bcftools are reproduced, and warned about.** An unsized `<DEL>`
+  (docs/divergences.md) is moved to position 1; mmvt does the same and counts it. The report for
+  upstream is drafted in `ISSUES.md` (not posted).
 
 ## How normalisation works
 
-`norm.rs` ports bcftools 1.24's `realign()` and `normalize_line()` (vcfnorm.c) with the htslib
-pieces they rely on: `bcf_set_variant_type`, `get_rlen` (vcf.c) and the IUPAC table. The port works
+`norm.rs` ports bcftools 1.25's `realign()`, `realign_left()`, `realign_left_shift()`,
+`set_allele_case()` and `normalize_line()` (vcfnorm.c) with the htslib pieces they rely on:
+`bcf_set_variant_type`, `get_rlen` (vcf.c) and the IUPAC table. The allele case (`-c c`/`-c C`)
+is set after realignment on every record written, in place in the output line. The port works
 on the text of a line, not on a parsed record:
 
 - `Cols::split` finds the column boundaries; only POS, REF, ALT and INFO are looked at.
@@ -65,12 +67,13 @@ The sort buffer runs on one thread, but it only moves byte ranges in pooled buff
 
 ## Testing
 
-- `tests/golden.rs`: bcftools 1.24 outputs kept in `tests/data` (`edge`: one record per edge case;
-  `gen5`, `gen2bad`: generated). Each runs at 1 and 3 threads with 4 KiB chunks. The writer must
+- `tests/golden.rs`: bcftools 1.25 outputs kept in `tests/data` (`edge`: one record per edge case,
+  under -c e, w, x, c and C; `gen5`, `gen2bad`: generated). Each runs at 1 and 3 threads with 4 KiB chunks. The writer must
   regenerate `gen5` and `gen2bad` byte for byte.
 - `tests/cli.rs`: exit codes, messages, stdin, BGZF output, the provenance line, a closed pipe.
 - `dev/golden/run.sh`: the farm-scale check against bcftools itself, on genomes and VCFs from
-  `tests/common/synth.rs` (repeats, N runs, IUPAC codes, soft masking, SVs, BND, gVCF, bad REF):
-  -c e/w/x/wx, -w 0/10/50/1000, 1 and 4 threads, BGZF in and out, stdin, and `bcftools view` of
-  the writer's output. Seeds 1 to 2000: 95,320 checks, 0 differences.
-- `dev/bench/run.sh`: timings against bcftools 1.24 on a real genome.
+  `tests/common/synth.rs` (repeats up to 400 bp, N runs, IUPAC codes, soft masking, SVs, single
+  and mate breakends, gVCF, lowercase alleles, bad REF): -c e/w/x/wx/c/C/wc/xC, -w 0/10/50/1000,
+  1 and 4 threads, BGZF in and out, stdin, and `bcftools view` of the writer's output.
+  Seeds 1 to 2000 against bcftools 1.25: 142,070 checks, 0 differences.
+- `dev/bench/run.sh`: timings against bcftools 1.25 on a real genome.

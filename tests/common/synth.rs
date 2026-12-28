@@ -1,17 +1,18 @@
 //! A seeded random reference and VCF, for the golden harness (dev/golden,
 //! through examples/gen_vcf.rs) and tests/golden.rs.
 //!
-//! Writes DIR/ref.fa (repeats, homopolymers, soft-masked stretches, N runs,
-//! IUPAC codes), DIR/raw.vcf (records as a caller might write them: indels
-//! anywhere in repeats, padded and complex alleles, MNPs, multiallelics,
-//! <DEL>/<DUP>/<INV>/<CNV> with END and SVLEN, breakends, `*`, REF-only
-//! records, gVCF `<*>` with FORMAT/LEN, lowercase alleles, records at the
-//! contig start; floats of every size in QUAL, INFO and FORMAT), written by
-//! mmvt's Writer without a reference, and DIR/norm.vcf, the same records
-//! written by the Writer with the reference (normalised). `--bad` adds
-//! records bcftools norm -c e refuses: REF mismatches, IUPAC in REF or ALT,
-//! ALT equal to REF, single breakends, records past the contig end;
-//! norm.vcf is then written as `-c w` would.
+//! Writes DIR/ref.fa (repeats, some longer than 100 bp, homopolymers,
+//! soft-masked stretches, N runs, IUPAC codes), DIR/raw.vcf (records as a
+//! caller might write them: indels anywhere in repeats, padded and complex
+//! alleles, MNPs, multiallelics, <DEL>/<DUP>/<INV>/<CNV> with END and SVLEN
+//! (or one of them), a symbolic ALT among several, breakends (single ones
+//! too, and next to a sequence ALT), `*`, REF-only records, gVCF `<*>` with
+//! FORMAT/LEN, lowercase alleles, records at the contig start; floats of
+//! every size in QUAL, INFO and FORMAT), written by mmvt's Writer without a
+//! reference, and DIR/norm.vcf, the same records written by the Writer with
+//! the reference (normalised). `--bad` adds records bcftools norm -c e
+//! refuses: REF mismatches, IUPAC in REF or ALT, ALT equal to REF, records
+//! past the contig end; norm.vcf is then written as `-c w` would.
 
 #![allow(dead_code)]
 
@@ -66,9 +67,13 @@ fn make_contig(r: &mut Rng, len: usize, long_repeat: bool) -> Vec<u8> {
                 s.extend(std::iter::repeat_n(b, n as usize));
             }
             6 | 7 => {
-                let u = r.range(2, 6);
+                // a tandem repeat; now and then one longer than bcftools'
+                // first 100 bp block when shifting left
+                let long = r.chance(0.08);
+                let u = if long { r.range(1, 4) } else { r.range(2, 6) };
                 let unit = r.bases(u);
-                for _ in 0..r.range(2, 12) {
+                let copies = if long { r.range(110 / u, 400 / u) } else { r.range(2, 12) };
+                for _ in 0..copies {
                     s.extend_from_slice(&unit);
                 }
             }
@@ -127,7 +132,7 @@ fn float(r: &mut Rng) -> f32 {
 }
 
 /// The reference base at `i`, as a caller writes it: uppercase (mostly),
-/// an IUPAC code as its first base, as bcftools 1.24 reads it (R as A).
+/// an IUPAC code as its first base, as bcftools reads it (R as A).
 fn refbase(c: u8, keep_case: bool) -> u8 {
     let b = match c.to_ascii_uppercase() {
         b'R' | b'W' | b'M' | b'D' | b'H' | b'V' => b'A',
@@ -352,6 +357,14 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
         74..=78 => {
             refa = at(i, i + 1);
             let n = r.range(2, 300).min((s.len() - p - 1) as u64) as i32;
+            if r.chance(0.1) {
+                // a sequence ALT before it: bcftools 1.25 leaves the record alone
+                let mut b = r.base();
+                while b == refa[0].to_ascii_uppercase() {
+                    b = r.base();
+                }
+                alts.push(vec![b]);
+            }
             alts.push(if r.chance(0.2) { b"<DEL:ME:ALU>".to_vec() } else { b"<DEL>".to_vec() });
             if r.chance(0.15) {
                 alts.push(b"<DUP>".to_vec());
@@ -370,12 +383,14 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
             refa = at(i, i + 1);
             let n = r.range(1, 200).min((s.len() - p - 1) as u64) as i32;
             alts.push(b"<DUP>".to_vec());
-            svlen = Some(match r.below(8) {
-                0 => None,
-                1 => Some(-n),
-                _ => Some(n),
-            });
-            if r.chance(0.5) {
+            svlen = match r.below(10) {
+                0 => Some(None),
+                1 => Some(Some(-n)),
+                // sized by END alone
+                2 => None,
+                _ => Some(Some(n)),
+            };
+            if svlen.is_none() || r.chance(0.5) {
                 end = Some(p as i32 + n);
             }
             svtype = Some(b"DUP");
@@ -396,12 +411,20 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
             let b = refa[0];
             let mate = r.pick(names);
             let q = r.range(1, 500);
-            let a = match r.below(4) {
+            let a = match r.below(6) {
                 0 => format!("{}]{mate}:{q}]", b as char),
                 1 => format!("]{mate}:{q}]{}", b as char),
                 2 => format!("{}[{mate}:{q}[", b as char),
-                _ => format!("[{mate}:{q}[{}", b as char),
+                3 => format!("[{mate}:{q}[{}", b as char),
+                // single breakends
+                4 => format!("{}.", b as char),
+                _ => format!(".{}", b as char),
             };
+            if r.chance(0.15) {
+                // and a sequence ALT: bcftools 1.25 leaves the record alone
+                let next = refseq(&s[i + 1..i + 7], false);
+                alts.push(mutate(r, &refa, &next));
+            }
             alts.push(a.into_bytes());
             svtype = Some(b"BND");
             bnd = true;

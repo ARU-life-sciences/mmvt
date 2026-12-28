@@ -1,7 +1,7 @@
 # mmvt
 
 mmvt is a command-line tool and Rust library that writes VCF 4.3 and normalises variants against a
-reference FASTA. It left-aligns and trims indels and checks REF as `bcftools norm -f` (bcftools 1.24)
+reference FASTA. It left-aligns and trims indels and checks REF as `bcftools norm -f` (bcftools 1.25)
 does, and its output is bcftools', byte for byte. It is 4 times faster than bcftools on one thread
 and 10 to 12 times faster on eight. What its writer writes, `bcftools view` gives back unchanged.
 
@@ -24,17 +24,19 @@ mmvt norm -f ref.fa -c x calls.vcf -o clean.vcf.gz       # leave records with a 
 tabix -p vcf calls.norm.vcf.gz                           # index it (or mmbt index)
 ```
 
-| mmvt | writes what this bcftools 1.24 command writes |
+| mmvt | writes what this bcftools 1.25 command writes |
 |---|---|
 | `mmvt norm -f REF F --no-provenance` | `bcftools norm -f REF --no-version F` |
 | `... -c e\|w\|x\|wx` | `... -c e\|w\|x\|wx` (default `e`: stop at a bad REF) |
+| `... -c c`, `-c C` (also `wc`, `xC`, ...) | the same (REF in the reference's case, or uppercase) |
 | `... -w N` | `... -w N` (how far a record may move and still be sorted back) |
 | `... -o OUT.vcf.gz`, `-O z` | `... -Oz -o OUT.vcf.gz` |
 
 What changes, as in bcftools: indels shift left through repeats and are trimmed to one anchor base.
 MNPs and complex alleles lose the bases all alleles share at either end. `<DEL>` alleles are
-realigned by the bases they delete, `<DUP>` ones by SVLEN. INFO/END follows a moved record.
-Breakends, `*` and other symbolic alleles are left as they are.
+realigned by the bases they delete, `<DUP>` ones by the bases they duplicate. INFO/END follows a
+moved record. Breakends (single ones too), `*`, other symbolic alleles and a symbolic ALT among
+several are left as they are. Alleles keep their letter case unless `-c c` or `-c C` is given.
 
 ### Library
 
@@ -71,12 +73,13 @@ VCF 4.3 text to stdout, or to `-o FILE`. A name ending `.gz` or `.bgz` writes BG
 `z9` sets the level). Coordinates are 1-based, as in every VCF.
 
 `mmvt norm` copies the header and every byte of each record except POS, REF, ALT and INFO/END of
-the records it realigns. A VCF written to a file carries a provenance line, `##mm={json}`, last
-among the `##` lines: tool, version, command line and input fingerprints. `--no-provenance` or
-`MM_NO_PROVENANCE=1` leaves it out.
+the records it realigns. Under `-c c` or `-c C` it also sets the letter case of alleles. A VCF
+written to a file carries a provenance line, `##mm={json}`, last among the `##` lines: tool,
+version, command line and input fingerprints. `--no-provenance` or `MM_NO_PROVENANCE=1` leaves it
+out.
 
-stderr has a start line, progress on runs over 2 s, and a summary: records, realigned, left out,
-time and peak memory. Warnings name the first records concerned. Errors come last, as
+stderr has a start line, progress on runs over 2 s, and a summary: records, realigned, case changed,
+left out, time and peak memory. Warnings name the first records concerned. Errors come last, as
 `mmvt: error: ...`. The exit status is 0 when done, 1 on an error and 2 for a wrong command line.
 
 ## Performance
@@ -97,9 +100,9 @@ Normalising 10,014,197 random records (2 samples; 785 MB VCF, 225 MB BGZF) again
 
 Medians of 3 runs in one 16-core job (`dev/bench/run.sh`). Every mmvt output, and the writer's own
 normalised output, was identical to bcftools' byte for byte; on generated genomes and VCFs
-(`dev/golden/run.sh`), 95,320 checks over 2,000 seeds found no difference. On one thread mmvt
-used 8 MB of anonymous memory (bcftools 6 MB), and on seven 66 MB (plain) to 160 MB (BGZF). It
-also memory-maps the reference: 530 MB here, in the page cache.
+(`dev/golden/run.sh`, against bcftools 1.25), 142,070 checks over 2,000 seeds found no
+difference. On one thread mmvt used 8 MB of anonymous memory (bcftools 6 MB), and on seven 66 MB
+(plain) to 160 MB (BGZF). It also memory-maps the reference: 530 MB here, in the page cache.
 
 ## Limitations
 
@@ -110,19 +113,19 @@ also memory-maps the reference: 530 MB here, in the page cache.
 - On VCF that htslib would reformat (different float digits, odd header lines), mmvt keeps the
   input's bytes where bcftools rewrites them.
 - Error messages differ from bcftools', and its exit status on an error is 1, not 255.
-- Like bcftools 1.24, a `<DUP>` with `SVLEN=.`, or a `<DEL>` with neither END nor SVLEN, is
-  moved to position 1 of its sequence. mmvt does the same, to match, and warns.
-  [docs/divergences.md](docs/divergences.md) has the details.
+- Like bcftools 1.25, a `<DEL>` with neither END nor SVLEN is moved to position 1 of its sequence.
+  mmvt does the same, to match, and warns. [docs/divergences.md](docs/divergences.md) has the
+  details.
 
 ## More
 
 - **Sorting.** Records that move are put back in order within `-w` bases (default 1000), as
   bcftools does. A record that moves further is written out of order, and mmvt warns with a count.
-- **IUPAC codes in the reference** are read as their first base (R as A, Y as C), as bcftools 1.24
+- **IUPAC codes in the reference** are read as their first base (R as A, Y as C), as bcftools
   reads them.
 - **Threads.** `-j` defaults to the cores an LSF job was given, else up to 8. Normalisation, BGZF reading and
   BGZF writing all use them; output order never depends on the thread count.
-- **Testing.** `cargo test` compares mmvt with bcftools 1.24 outputs kept in `tests/data`, one record
+- **Testing.** `cargo test` compares mmvt with bcftools 1.25 outputs kept in `tests/data`, one record
   per edge case. `dev/golden/run.sh` runs the same comparison on generated genomes and VCFs at scale,
   with bcftools.
 
