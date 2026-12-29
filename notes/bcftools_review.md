@@ -3,15 +3,18 @@
 mmvt reproduces `bcftools norm -f` 1.25 byte for byte. These are the bcftools behaviours found
 while porting `vcfnorm.c`: first 1.24 (tag commit fb9f0f78), then 1.25 (tag commit 09795cc2),
 which mmvt now follows. BCF-03 to BCF-05 were found while porting htslib 1.25's BCF reading and
-writing (`vcf_parse`, `vcf_format`, `bcf_write`; see docs/bcf.md). Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
+writing (`vcf_parse`, `vcf_format`, `bcf_write`; see docs/bcf.md), and BCF-06 and BCF-07 while
+checking mmvt's reader against `bcftools query` (docs/reader.md). None has been posted upstream. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
 
 | ID | finding | category | severity | evidence | mmvt |
 |---|---|---|---|---|---|
 | BCF-01 | a `<DEL>` with neither END nor SVLEN is moved to position 1 of its sequence (1.24, 1.25; develop by code) | bug: wrong output | medium | Confirmed | reproduces it, counts it (`Stats::unsized_sv`), warns |
 | BCF-02 | a `<DUP>` with `SVLEN=.` is moved to position 1 (1.24 only; fixed in 1.25 by 106d06eb) | bug: wrong output | medium | Confirmed | follows 1.25: leaves it (edge record `dup_svlen_missing_kept`) |
 | BCF-03 | `norm -Ob/-Ou` with an INFO or FORMAT tag missing from the header exits 0 and writes BCF that htslib can't read (`view -Ob` refuses the same input) | bug: corrupt output | medium | Confirmed | refuses it: exit 1, naming the tag and record |
-| BCF-04 | a GT a sample leaves out is written `-65` in VCF (VCF in, before VCFv4.4; `/-65` from VCFv4.4 VCF or BCF), which htslib can't read back | bug: wrong output | medium | Confirmed | `view` and BCF reading reproduce it; `norm` on VCF copies the input text |
+| BCF-04 | a GT a sample leaves out is written `-65` in VCF (VCF in, before VCFv4.4; `/-65` from VCFv4.4 VCF or BCF), which htslib can't read back; needs GT after another field, which VCF forbids | bug: wrong output | low | Confirmed | `view` and BCF reading reproduce it; `norm` on VCF copies the input text |
 | BCF-05 | an empty String FORMAT field is written to VCF as a NUL byte (and read as missing when it ends the line, empty elsewhere) | bug: wrong output | low | Confirmed | reproduces it (`view`, BCF in) |
+| BCF-06 | `query -f '[...]'` leaves out a whole sample when one of its FORMAT String values is empty | bug: data loss | low | Confirmed | the reader gives the sample, with an empty value |
+| BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase (`\|0/1` prints `0/1`) | bug: wrong output | low | Confirmed | `Genotypes` keeps the phase, as `view` does |
 
 ## BCF-01
 
@@ -57,10 +60,11 @@ of what mmvt copies is in docs/divergences.md):
 
 `vcf_parse_info()` gives an undefined INFO tag a temporary dictionary entry (`assuming
 Type=String`) but the header already written to the output doesn't have it. `bcf_write()` checks
-`v->errcode` and refuses such a record (`Unchecked error (2 Tag not defined in header)`), which is
-what `bcftools view -Ob` reports. `bcftools norm` writes through `bcf_write()` too, but the
-record it writes no longer carries the error code (where norm loses it was not traced), so the
-write succeeds: the BCF holds an INFO key of 2 in a dictionary of two entries and
+`v->errcode` and refuses such a record (`Unchecked error (2 Tag not defined in header)`, `vcf.c:2601`),
+which is what `bcftools view -Ob` reports. `bcftools norm` writes through `bcf_write()` too, but it
+buffers every record with `bcf_dup()` (`vcfnorm.c:2605`), and `bcf_copy()` clears the copy
+(`bcf_clear()` zeroes `errcode`, `vcf.c:1912`) and never copies the error code, so the write
+succeeds: the BCF holds an INFO key of 2 in a dictionary of two entries and
 `bcf_record_check()` rejects it on reading (`Invalid INFO id 2`). An undefined FORMAT tag does the same. VCF output fails cleanly
 (`vcf_format`: "the INFO tag id=2 is too large"). mmvt's encoder refuses the record ("INFO XX is
 not in the header, which BCF needs"), so `mmvt norm -O b` fails where bcftools succeeds.
@@ -86,3 +90,17 @@ as left out and written `.`, because `vcf_parse_format_fill5()` stops at the end
 before reading it. Empty Integer fields are missing either way; an empty Float field becomes 0
 (with an "Extreme FORMAT value" warning) except at the end of the line, where it is missing. mmvt
 reads and writes all of these as htslib does.
+
+## BCF-06
+
+Inside `[...]`, `convert_line()` drops everything printed for a sample when a handler adds nothing
+(`convert.c:1863` at 1.25, a hack meant for `%TBCSQ`). An empty FORMAT String adds nothing
+(`process_format()` → `bcf_fmt_array()`, which stops at the NUL), so the sample disappears, its GT
+with it.
+
+## BCF-07
+
+`process_gt()` and `process_complete_format()` (`convert.c:436`, `:371`) format GT with
+`bcf_format_gt()`, not `bcf_format_gt_v2()`, which htslib's `vcf_format()` uses and documents as
+the one that "supports vcf4.4 and prefixed phasing"; `process_tgt()` writes separators only between
+alleles. `bcftools view` keeps `|0/1`, `query` prints `0/1`.

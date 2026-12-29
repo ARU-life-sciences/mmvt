@@ -7,6 +7,10 @@ as is, and says what mmvt does in the meantime. None has been posted.
 The repros are checked with the bug-repro checker: `notes/bcftools_repros.md` holds them with their
 verbatim output, and `notes/bcftools_review.md` the review they come from.
 
+BCF-03 to BCF-07 (htslib's BCF and VCF writing, and `bcftools query`) are kept as reproductions only,
+each with its cause in the source, a suggested fix and the upstream search, in
+`notes/bcftools_repros.md`; they have no issue drafts here.
+
 ---
 
 ## 1. norm moves a `<DEL>` with no END or SVLEN to position 1

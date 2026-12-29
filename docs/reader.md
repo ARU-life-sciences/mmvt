@@ -148,16 +148,19 @@ textutils_internal.h).
 
 ## bcftools 1.25 bugs found on the way
 
-These are noted here, not reported upstream.
+Not reported upstream. Each has a reproduction, its cause in the source and a suggested fix in
+[notes/bcftools_repros.md](../notes/bcftools_repros.md).
 
-1. **A GT dropped from the end of a sample column prints as `-65`**. With `FORMAT` `DP:GT` and a
-   column `5`, `bcftools view` writes `5:-65`, and `bcftools query -f '[%GT]'` prints `-65`.
-   htslib parses past the end of the sample's text and takes what it finds there as an allele.
+1. **A GT dropped from the end of a sample column prints as `-65`** (BCF-04). With `FORMAT` `DP:GT`
+   and a column `5`, `bcftools view` writes `5:-65`, and `bcftools query -f '[%GT]'` prints `-65`.
+   htslib fills the left-out GT with `bcf_int32_missing`, not the 0 an empty GT gets, and formats
+   it as allele -65. (GT after another field breaks VCF's rule that GT comes first.)
 2. **`bcftools view` writes an empty FORMAT String as a NUL byte** when no sample in the record has
-   a longer value. For example, `GT:FS` with columns `0:`, `1` and `0:` comes out as `0:\0`.
-3. **`bcftools query` drops a whole sample from `[...]` output** when its FORMAT String is empty.
-4. **`bcftools query` `%GT` leaves out VCF 4.4's leading phase** (`|0/1` prints as `0/1`).
-   `bcftools view` keeps it. This looks like an oversight rather than a choice.
+   a longer value (BCF-05). For example, `GT:FS` with columns `0:`, `1` and `0:` comes out as `0:\0`.
+3. **`bcftools query` drops a whole sample from `[...]` output** when its FORMAT String is empty
+   (BCF-06).
+4. **`bcftools query` `%GT` and `%TGT` leave out VCF 4.4's leading phase** (`|0/1` prints as
+   `0/1`; BCF-07). `bcftools view` keeps it.
 
 ## How it was checked
 

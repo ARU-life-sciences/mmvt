@@ -1,9 +1,10 @@
 # bcftools norm bug reproductions
 
-Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-05). BCF-01 and BCF-02
+Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-07). BCF-01 and BCF-02
 are written so that they can be pasted into a comment on
-https://github.com/samtools/bcftools/issues/2216; BCF-03 to BCF-05 (htslib's BCF and VCF writing,
-found 2026-12-29) have not been checked against upstream issues yet.
+https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on 2026-12-29, while
+porting htslib's BCF reading and writing and checking mmvt's reader against `bcftools view` and
+`bcftools query`. None of them has been posted upstream; this file is the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -25,15 +26,31 @@ block with `bash repro.sh` against the version named, with the temporary directo
 without END", "norm DUP SVLEN", PRs "norm symbolic"). BCF-01 is the remaining case of #2216
 (closed 2026-10-16 as fixed). BCF-02 was fixed by 106d06eb (1.25), with #2601/#2602.
 
+**Upstream check, BCF-03 to BCF-07** (issues and PRs of samtools/bcftools and samtools/htslib, open
+and closed, searched 2026-12-29 for "norm Ob tag not defined in header", "Invalid INFO id",
+"Unchecked error Tag not defined", "Tag not defined in header bcf_write", "GT -65", "Couldn't read
+GT data", "missing trailing FORMAT GT", "empty FORMAT string", "Unexpected character found in
+FORMAT", "empty FORMAT string NUL", "query empty string sample missing", "query drops sample",
+"query sample skipped empty", "query phased 4.4", "bcf_format_gt_v2", "query GT phasing prefix").
+None of the five is reported. Related: bcftools#2431 (open: GT declared `Type=Integer` is written
+`-65`, another way to BCF-04's symptom); htslib#72 (closed 2014: a crash on dropped trailing FORMAT
+fields, in the code BCF-04 comes from); bcftools#2574 (closed 2026-07: `norm -m` wrote empty FORMAT
+values, fixed by 3f8280cb, a different path to the kind of output in BCF-05). The code behind each
+is unchanged on develop: bcftools 552ac1d5 (2026-12-27: `convert.c` still calls `bcf_format_gt`
+and still drops a sample whose handler adds nothing) and htslib 0ce6f9fc (2026-12-14: `bcf_copy`
+copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). Read, not run.
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
 |----|-----|------------|------------------|----------|
 | BCF-01 | `<DEL>` with neither END nor SVLEN moved to position 1 (1.24, 1.25) | yes | comment on #2216 | **#2216** (closed) |
 | BCF-02 | `<DUP>` with `SVLEN=.` moved to position 1 (1.24 only) | yes | no (fixed in 1.25) | related: #2601, #2602 |
-| BCF-03 | `norm -Ob` with a tag missing from the header writes unreadable BCF, exit 0 | yes | yes (not searched upstream yet) | not searched |
-| BCF-04 | a GT a sample leaves out is written `-65` (`/-65` from VCFv4.4) | yes | yes (not searched upstream yet) | not searched |
-| BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | maybe, with BCF-04 | not searched |
+| BCF-03 | `norm -Ob` with a tag missing from the header writes unreadable BCF, exit 0 | yes | yes | none |
+| BCF-04 | a GT a sample leaves out (GT not first) is written `-65` (`/-65` from VCFv4.4) | yes | yes (low) | related: bcftools#2431, htslib#72 |
+| BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | yes (low), with BCF-04 | related: bcftools#2574 |
+| BCF-06 | `query` drops a whole sample from `[...]` when a FORMAT String of it is empty | yes | yes (low) | none |
+| BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase | yes | yes (low) | none |
 
 ---
 
@@ -153,8 +170,15 @@ Reproduced: **yes** (1.24). Upstream: fixed by 106d06eb; related #2601, #2602.
 
 **Suggested title:** norm -Ob/-Ou exits 0 writing BCF that can't be read when a tag is not in the header
 
-`bcftools view -Ob` refuses a record with an INFO or FORMAT tag missing from the header (`bcf_write`:
-"Unchecked error"). `bcftools norm -Ob` writes it and exits 0; the BCF can't be read back.
+`vcf_parse_info()` gives a tag missing from the header a temporary dictionary entry and sets
+`v->errcode`, and `bcf_write()` refuses a record that carries an error code (`vcf.c:2601` at 1.25,
+"Unchecked error"), so `bcftools view -Ob` fails. `bcftools norm` buffers every record with
+`bcf_dup()` (`vcfnorm.c:2605`), and `bcf_copy()` (`vcf.c:2549`) starts with `bcf_clear()`, which
+zeroes `errcode` (`vcf.c:1912`), and never copies it. The copy passes `bcf_write()`'s check, norm
+exits 0, and the BCF holds an INFO key its header doesn't define, so reading it fails in
+`bcf_record_check()` ("Invalid INFO id 2"). Any VCF with an undeclared INFO or FORMAT tag does
+this, and the damage shows only when the BCF is read. VCF output fails cleanly. Suggested fix:
+copy `errcode` in `bcf_copy()`, or have norm check `line->errcode` before buffering the record.
 
 ```bash
 d=$(mktemp -d); cd "$d"
@@ -192,7 +216,7 @@ exit 255
 
 Expected: norm fails as view does (or adds the header line before writing the header).
 
-Reproduced: **yes** (1.25).
+Reproduced: **yes** (1.25). Upstream: none.
 
 ---
 
@@ -200,9 +224,17 @@ Reproduced: **yes** (1.25).
 
 **Suggested title:** GT of a sample with dropped trailing fields is written as -65
 
-Sample `s1` has `7` under `DP:GT` (trailing fields may be dropped). htslib stores the left-out GT
-as `bcf_int32_missing` (int8 `0x80`) and formats it as allele -65. From BCF before VCFv4.4 the
-phasing update hides it; from VCFv4.4 it is `/-65` either way. htslib can't read the result.
+Sample `s1` has `7` under `DP:GT`, so its GT is left out. `vcf_parse_format_fill5()` fills a
+left-out field in its end-of-vector loop, and for GT it stores `bcf_int32_missing` as the first
+value (`vcf.c:3690` at 1.25), where an empty GT is stored as 0, missing (`vcf.c:3586`).
+`bcf_enc_vint()` writes that as int8 `0x80`, and `bcf_format_gt()` formats it as allele
+`(0x80 >> 1) - 1` = -65. Read back from BCF before VCFv4.4, `bcf_record_check()`'s phasing update
+turns `0x80` into `0x81`, vector end, and hides it; from VCFv4.4 the phasing prefix makes it
+`/-65` either way. htslib refuses the VCF it wrote ("Couldn't read GT data"). The input breaks
+VCF's rule that GT is the first sub-field: with `GT:DP` and `:7` htslib refuses the record, so
+this is htslib accepting invalid input without a warning and writing VCF it can't read back.
+Suggested fix: store 0 at `vcf.c:3690`, as for an empty GT, or refuse the record as when GT comes
+first.
 
 ```bash
 d=$(mktemp -d); cd "$d"
@@ -238,7 +270,8 @@ chr1	5	.	A	G	.	PASS	.	DP:GT	7:/-65	9:0/1
 
 Expected: `7:.` in every case.
 
-Reproduced: **yes** (1.25).
+Reproduced: **yes** (1.25). Upstream: none; related to bcftools#2431 (open, the same `-65` from GT
+declared `Type=Integer`) and htslib#72 (closed 2014, a crash on dropped trailing fields).
 
 ---
 
@@ -246,8 +279,15 @@ Reproduced: **yes** (1.25).
 
 **Suggested title:** empty FORMAT string written to VCF as a NUL byte
 
-`0/1:` under `GT:FT` leaves FT empty: the first sample's FT is written as a NUL byte (`^@`), the
-last sample's (at the end of the line) as `.`.
+`0/1:` under `GT:FT` leaves FT empty, which is stored as NUL bytes. When no sample in the record
+has a longer value the field is one byte wide, so `vcf_format()` takes its one-value path,
+`bcf_fmt_array1()` (`vcf.c:4664` at 1.25). That writes the byte as it is unless it is
+`bcf_str_missing` (`vcf.c:3067`), so the NUL goes into the VCF line (`^@`). A wider field goes
+through `bcf_fmt_array()`, which stops at the NUL (`vcf.c:3129`) and writes an empty value. htslib
+refuses the VCF it wrote ("Unexpected character found in FORMAT fields"). The last sample's empty
+FT, at the end of the line, is read as left out and written `.`, because fill5 stops at the end of
+the line before reading it. Suggested fix: in `bcf_fmt_array1()`'s `BCF_BT_CHAR` case, treat 0 as
+`bcf_fmt_array()` does, or write `.`.
 
 ```bash
 d=$(mktemp -d); cd "$d"
@@ -275,4 +315,94 @@ exit 8
 
 Expected: `0/1:.` (or `0/1:`) for both samples, and VCF that htslib reads back.
 
-Reproduced: **yes** (1.25).
+Reproduced: **yes** (1.25). Upstream: none; related to bcftools#2574 (closed, fixed by 3f8280cb:
+`norm -m` wrote empty FORMAT values by another path).
+
+---
+
+## BCF-06: `query` drops a whole sample from `[...]` when a FORMAT String of it is empty
+
+**Suggested title:** query -f '[...]' leaves out a sample whose FORMAT String value is empty
+
+Inside `[...]`, `convert_line()` throws away everything printed for a sample when a handler adds
+nothing (`convert.c:1863` at 1.25; the comment says "only TBCSQ does this", and the hack is there to
+trim empty `%TBCSQ` output). An empty FORMAT String adds nothing: `process_format()` calls
+`bcf_fmt_array()` (`convert.c:424`), which copies the string up to its NUL (`vcf.c:3129`). So
+sample `s2`, whose FT is empty, is missing from the output, its GT with it, and a table with one row
+per sample loses rows without a warning. Without `%FT` the sample is printed; `bcftools view`
+writes the record with the empty value. Suggested fix: print `.` for an empty String in
+`process_format()`, or trim only for `%TBCSQ`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=FT,Number=1,Type=String,Description="Filter">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\ts3\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:FT\t0/1:PASS\t1/1:\t0/0:q10\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view --no-version -H in.vcf
+bcftools query -f '[%POS\t%SAMPLE\t%GT\t%FT\n]' in.vcf
+bcftools query -f '[%POS\t%SAMPLE\t%GT\n]' in.vcf
+```
+
+Observed (bcftools 1.25; the first query has no line for `s2`, the second has):
+
+```
+bcftools 1.25
+chr1	5	.	A	G	.	PASS	.	GT:FT	0/1:PASS	1/1:	0/0:q10
+5	s1	0/1	PASS
+5	s3	0/0	q10
+5	s1	0/1
+5	s2	1/1
+5	s3	0/0
+```
+
+Expected: a line for `s2` in the first query too, with `.` (or nothing) for FT.
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-07: `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase
+
+**Suggested title:** query %GT and %TGT drop the leading phasing prefix of VCFv4.4 genotypes
+
+VCFv4.4 lets the first allele's phasing be given explicitly (`|0/1`: the first allele phased, the
+second not). htslib formats GT with `bcf_format_gt_v2()` (`vcf_format()`, `vcf.c:4645` at 1.25),
+which writes the prefix when it is needed, so `bcftools view` keeps `|0/1`. `bcftools query`
+formats `%GT` with the older `bcf_format_gt()` (`convert.c:436`, and `:371` in
+`process_complete_format()`), which htslib documents as superseded by `bcf_format_gt_v2()` because
+that one "supports vcf4.4 and prefixed phasing" (`vcf.h:1578`). `%TGT` (`process_tgt()`) writes a
+separator only between alleles (`convert.c:460`). Both print the genotype as unphased (`0/1`,
+`A/G`). Suggested fix: call `bcf_format_gt_v2(convert->header, ...)` in `process_gt()` and
+`process_complete_format()`, and write the prefix in `process_tgt()` the same way.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.4\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT\t|0/1\t0|1\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view --no-version -H in.vcf
+bcftools query -f '[%SAMPLE=%GT ]\n' in.vcf
+bcftools query -f '[%SAMPLE=%TGT ]\n' in.vcf
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+chr1	5	.	A	G	.	PASS	.	GT	|0/1	0|1
+s1=0/1 s2=0|1
+s1=A/G s2=A|G
+```
+
+Expected: `s1=|0/1` and `s1=|A/G`, as `bcftools view` writes `|0/1`.
+
+Reproduced: **yes** (1.25). Upstream: none.
