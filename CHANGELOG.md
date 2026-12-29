@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (Bonellia)
 
 - First version. `mmvt norm -f REF` left-aligns and trims indels and checks REF as
   `bcftools norm -f REF` (bcftools 1.25) does, with the same output byte for byte, including `-c
