@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # mmvt view -r/-R against bcftools 1.25 view -r/-R on the benchmark data of dev/bench/run.sh
-# (examples/bench_vcf, N random records across a real genome), in one job on one node: 3 runs of
-# each, medians of wall time and peak memory; every output compared with bcftools' byte for byte.
+# (examples/bench_vcf, N random records across a real genome), in one job on one node: REPS runs
+# of each (default 5), medians of wall time, CPU time and peak memory; every output compared with
+# bcftools' byte for byte.
 #
 # usage: dev/region/bench.sh GENOME.fa[.gz] WORKDIR [RECORDS]
 #   BCFTOOLS: bcftools 1.25 (tabix beside it) [bcftools on PATH]
@@ -51,7 +52,7 @@ echo "large regions: $big"
 run() { # LABEL OUT COMMAND...
     local label=$1 out=$2
     shift 2
-    for rep in 1 2 3; do
+    for rep in $(seq "${REPS:-5}"); do
         /usr/bin/time -f "$label\t$rep\t%e\t%M\t%U\t%S" -a -o times.tsv "$@" -o "$out" 2>/dev/null
     done
 }

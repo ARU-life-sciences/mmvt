@@ -4,7 +4,9 @@ Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-07).
 are written so that they can be pasted into a comment on
 https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on 2026-12-29, while
 porting htslib's BCF reading and writing and checking mmvt's reader against `bcftools view` and
-`bcftools query`. None of them has been posted upstream; this file is the record.
+`bcftools query`. BCF-08 and BCF-09 were found on 2026-12-29 too, while porting `bcftools view -r/-R`
+(htslib's synced reader and tabix iterator; docs/regions.md). None of them has been posted upstream;
+this file is the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -40,6 +42,14 @@ is unchanged on develop: bcftools 552ac1d5 (2026-12-27: `convert.c` still calls 
 and still drops a sample whose handler adds nothing) and htslib 0ce6f9fc (2026-12-14: `bcf_copy`
 copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). Read, not run.
 
+**Upstream check, BCF-08 and BCF-09** (issues of samtools/htslib and samtools/bcftools, open and
+closed, searched 2026-12-29 with `gh search issues` for "SVLEN tabix", "SVLEN tabix index end",
+"tbx_parse1 SVLEN", "svlen region", "regions empty segfault", "view -r empty string", "regions
+segmentation fault", "empty region list"): nothing found. The code behind both is unchanged on
+htslib develop: `tbx.c` (last changed by d599d5ab, 2026-09-10) still ends a record at `beg +
+|SVLEN|`, and `bcf_sr_regions_init()` in `synced_bcf_reader.c` (last changed by 581099d8,
+2026-09-30) still takes an empty string list without the check the file path has. Read, not run.
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
@@ -51,6 +61,8 @@ copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). R
 | BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | yes (low), with BCF-04 | related: bcftools#2574 |
 | BCF-06 | `query` drops a whole sample from `[...]` when a FORMAT String of it is empty | yes | yes (low) | none |
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase | yes | yes (low) | none |
+| BCF-08 | `view -r` misses a `<DEL>` sized by SVLEN at its last base in VCF.gz (tabix ends it one base short), finds it in BCF | yes | yes (low) | none |
+| BCF-09 | `view -r ''` (or `-r ','`) crashes with a segmentation fault | yes | yes (low) | none |
 
 ---
 
@@ -404,5 +416,106 @@ s1=A/G s2=A|G
 ```
 
 Expected: `s1=|0/1` and `s1=|A/G`, as `bcftools view` writes `|0/1`.
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-08: `view -r` misses a `<DEL>` sized by SVLEN at its last base in VCF.gz, not in BCF
+
+**Suggested title:** tabix index ends a `<DEL>` sized by SVLEN one base before htslib's rlen, so region queries on VCF.gz and BCF differ
+
+A `<DEL>` at POS 250 with `SVLEN=-100` covers positions 250 to 350 in htslib: `get_rlen()`
+(`vcf.c`) gives it `rlen` 101, and `bcftools query -f '%END'` prints 350, the same as for `END=350`.
+The tabix index of the VCF.gz ends it at 349: `tbx_parse1()` (`tbx.c`) sets the end to `beg +
+|SVLEN|` (0-based, half open), one short, while it takes `END=350` as ending at 350. The iterator for
+`-r chr1:350` therefore never reads the SVLEN record from the VCF.gz, though the synced reader
+would keep it (its overlap test uses `rlen`), and `bcftools view -r` gives different records for the
+same data as VCF.gz and as BCF (whose CSI is built from `rlen`). The comment in tbx.c says the end
+should "be in sync with end/rlen in vcf.c:get_rlen". Suggested fix: `tmp = llabs(svlen) + 1` for a
+`<DEL>`-like allele in `tbx_parse1()` (indexes built before would still hold the short end).
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##INFO=<ID=END,Number=1,Type=Integer,Description="End">\n'
+printf '##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">\n'
+printf '##ALT=<ID=DEL,Description="Deletion">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t250\tsvlen\tA\t<DEL>\t.\t.\tSVLEN=-100\n'
+printf 'chr1\t250\tend\tA\t<DEL>\t.\t.\tEND=350\n'
+} > in.vcf
+bcftools --version | head -1
+bgzip -c in.vcf > in.vcf.gz && tabix -p vcf in.vcf.gz
+bcftools view --no-version -Ob -o in.bcf in.vcf && bcftools index in.bcf
+bcftools query -f '%ID\t%POS\t%END\n' in.vcf
+echo "VCF.gz, -r chr1:350:"; bcftools view -H -r chr1:350 in.vcf.gz | cut -f1-3
+echo "BCF, -r chr1:350:"; bcftools view -H -r chr1:350 in.bcf | cut -f1-3
+```
+
+Observed (bcftools 1.25; `bgzip` and `tabix` from the same build; the VCF.gz has no `svlen` line):
+
+```
+bcftools 1.25
+svlen	250	350
+end	250	350
+VCF.gz, -r chr1:350:
+chr1	250	end
+BCF, -r chr1:350:
+chr1	250	svlen
+chr1	250	end
+```
+
+Expected: both records from both files, as both end at 350.
+
+mmvt copies it: for VCF.gz it decides which records to look at by tabix's reading of each line, so
+`mmvt view -r chr1:350` gives the same records as bcftools for both files (`tests/regions.rs`,
+`bcf_08_svlen_extent_differs_between_vcf_and_bcf`).
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-09: `view -r ''` crashes with a segmentation fault
+
+**Suggested title:** bcftools view -r with an empty region list segfaults
+
+An empty `-r` list (or one of commas only) parses to no regions: `_regions_init_string()`
+(`synced_bcf_reader.c`) returns a regions object with no sequences, and `bcf_sr_regions_init()`
+hands it on without the `if ( !reg->nseqs )` check its regions-file path has, which would make
+bcftools stop with "Failed to read the regions". Instead `bcftools view` crashes. It is easy to hit
+from a script that builds the list from an empty selection. Suggested fix: return NULL for no
+regions in the string path too.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t100\t.\tA\tC\t.\t.\t.\n'
+} > in.vcf
+bcftools --version | head -1
+bgzip -c in.vcf > in.vcf.gz && tabix -p vcf in.vcf.gz
+bcftools view -H -r '' in.vcf.gz
+echo "exit status $?"
+bcftools view -H -r ',' in.vcf.gz
+echo "exit status $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+repro.sh: line 9: PID Segmentation fault bcftools view -H -r '' in.vcf.gz
+exit status 139
+repro.sh: line 11: PID Segmentation fault bcftools view -H -r ',' in.vcf.gz
+exit status 139
+```
+
+Expected: "Failed to read the regions" and exit status 255, as for an empty regions file.
+
+mmvt diverges: an empty list is an error, exit 1 (docs/divergences.md; `tests/regions.rs`,
+`cli::errors_as_bcftools`).
 
 Reproduced: **yes** (1.25). Upstream: none.
