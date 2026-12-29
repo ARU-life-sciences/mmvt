@@ -131,6 +131,68 @@ fn is_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
+/// Powers of ten an f64 holds exactly.
+const POW10: [f64; 16] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
+
+/// A plain decimal at the start of `s` (an optional `-`, digits, and an
+/// optional fraction of `.` and digits; 15 digits at most, not `0x`, and
+/// no exponent after it): its value and the bytes it takes, as [`strtod`]
+/// reads it.
+/// The digits make an integer below 2^53 and the divisor is an exact power
+/// of ten, so the one rounding (the division) gives the correctly rounded
+/// value, as strtod does. None for anything else, which strtod reads the
+/// long way.
+#[inline(always)]
+pub(crate) fn plain_decimal(s: &[u8]) -> Option<(f64, usize)> {
+    let neg = s.first() == Some(&b'-');
+    let mut i = neg as usize;
+    if s.get(i) == Some(&b'0') && matches!(s.get(i + 1), Some(b'x' | b'X')) {
+        // hexadecimal
+        return None;
+    }
+    let (mut m, mut n) = (0u64, 0usize);
+    while let Some(&c) = s.get(i) {
+        let d = c.wrapping_sub(b'0');
+        if d > 9 {
+            break;
+        }
+        if n == 15 {
+            return None;
+        }
+        m = m * 10 + d as u64;
+        n += 1;
+        i += 1;
+    }
+    if n == 0 {
+        return None;
+    }
+    let mut frac = 0;
+    if s.get(i) == Some(&b'.') {
+        i += 1;
+        while let Some(&c) = s.get(i) {
+            let d = c.wrapping_sub(b'0');
+            if d > 9 {
+                break;
+            }
+            if n == 15 {
+                return None;
+            }
+            m = m * 10 + d as u64;
+            n += 1;
+            frac += 1;
+            i += 1;
+        }
+        if frac == 0 {
+            return None;
+        }
+    }
+    if matches!(s.get(i), Some(b'e' | b'E')) {
+        return None;
+    }
+    let v = m as f64 / POW10[frac];
+    Some((if neg { -v } else { v }, i))
+}
+
 /// C's `strtod` (glibc): leading white space, a sign, then a decimal
 /// number with an optional exponent, a hexadecimal one (`0x1.8p3`), `inf`,
 /// `infinity` or `nan` (any case, `nan(chars)` too). Returns the value and
@@ -138,6 +200,11 @@ fn is_space(c: u8) -> bool {
 /// `hts_str2dbl` gives the same answers (its fast path divides exact
 /// integers, which rounds correctly too).
 pub fn strtod(s: &[u8]) -> Option<(f64, usize)> {
+    plain_decimal(s).or_else(|| strtod_long(s))
+}
+
+/// [`strtod`] for every form.
+fn strtod_long(s: &[u8]) -> Option<(f64, usize)> {
     let mut i = 0;
     while i < s.len() && is_space(s[i]) {
         i += 1;
@@ -296,7 +363,7 @@ pub fn strtol(s: &[u8]) -> Option<(i64, usize, bool)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -349,5 +416,59 @@ mod tests {
         assert_eq!(f(b"1e999"), Some((f64::INFINITY, 5)));
         assert_eq!(atof(b"abc"), 0.0);
         assert_eq!(atof(b"30.50x"), 30.5);
+    }
+
+    /// Seeded random text near the plain-decimal form: signs, digit runs
+    /// of 0 to 19, a point, an exponent, junk and separators after it.
+    pub(crate) fn decimal_like(x: &mut u64) -> Vec<u8> {
+        let mut rnd = |n: u64| {
+            *x ^= *x << 13;
+            *x ^= *x >> 7;
+            *x ^= *x << 17;
+            *x % n
+        };
+        let mut s = Vec::new();
+        match rnd(8) {
+            0 => s.push(b'-'),
+            1 => s.push(b'+'),
+            2 => s.push(b' '),
+            _ => {}
+        }
+        for _ in 0..rnd(20) {
+            s.push(b'0' + rnd(10) as u8);
+        }
+        if rnd(3) > 0 {
+            s.push(b'.');
+            for _ in 0..rnd(20) {
+                s.push(if rnd(6) == 0 { b'0' } else { b'0' + rnd(10) as u8 });
+            }
+        }
+        let tail: [&[u8]; 12] = [b"", b"", b"", b",", b",7", b"e5", b"E-3", b"x", b".", b":1", b"x1f", b"X.8p1"];
+        s.extend_from_slice(tail[rnd(12) as usize]);
+        s
+    }
+
+    /// The plain-decimal fast path of strtod reads what its long form
+    /// reads (value bits and bytes), on 200,000 seeded strings.
+    #[test]
+    fn plain_decimals_read_as_the_long_form() {
+        let mut x = 0x853c_49e6_748f_ea9bu64;
+        let mut fast = 0;
+        for _ in 0..200_000 {
+            let s = decimal_like(&mut x);
+            if let Some((v, n)) = plain_decimal(&s) {
+                fast += 1;
+                let (w, m) = strtod_long(&s).expect("a number");
+                assert_eq!((v.to_bits(), n), (w.to_bits(), m), "{:?}", String::from_utf8_lossy(&s));
+            }
+        }
+        assert!(fast > 40_000, "{fast} read the fast way");
+        for (s, v) in [(&b"0.773774"[..], 0.773774), (b"-0", -0.0), (b"831.44", 831.44), (b"123456789012345", 123456789012345.0)] {
+            assert_eq!(plain_decimal(s).map(|(v, _)| v.to_bits()), Some(f64::to_bits(v)));
+        }
+        assert_eq!(plain_decimal(b"-0").map(|(v, _)| v.is_sign_negative()), Some(true));
+        for s in [&b"1234567890123456"[..], b"5.", b".5", b"+1", b"1e5", b"-", b"", b" 1", b"0x1"] {
+            assert!(plain_decimal(s).is_none(), "{:?}", String::from_utf8_lossy(s));
+        }
     }
 }
