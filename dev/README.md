@@ -91,6 +91,21 @@ and `mmvt view` every way round. It prints `N checks, M differ (K compressed che
 compressed bytes are reported but not failed (they depend on the libdeflate version). 100 seeds
 take 5 to 10 minutes on node-local disk. `bcf_fixtures.sh` rebuilds tests/data/bcf.
 
+## golden/undeclared.sh: names missing from the header
+
+```sh
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/undeclared.sh 1 100   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes the plain, `--bad` and `--rich` sets and drops a seeded third of their contig,
+FILTER, INFO and FORMAT lines (`undeclared.py drop`). `undeclared.py declare` writes the same VCF
+with the lines htslib 1.25 assumes added, in the order htslib meets the names (from vcf.c, not from
+mmvt). mmvt's BCF from the first (`view` and `norm`, `-O u` and `-O b`, to a file and to stdout,
+1 and 3 threads) must be bcftools' BCF from the second; bcftools must read mmvt's BCF back to the
+records it writes as VCF; VCF out must be `bcftools view`'s, and `norm`'s records those bcftools
+writes from the declared VCF. It prints `N checks, M differ; K header lines assumed; S checks
+skipped` (skipped: where bcftools can't read back its own output, BCF-04 and BCF-05).
+
 ## Fuzzing the BCF reader and encoder
 
 ```sh

@@ -138,6 +138,11 @@ pub struct Summary {
     pub warnings: Vec<String>,
     /// the file written, if not stdout
     pub path: Option<PathBuf>,
+    /// names the input header lacked, with the record that first used each
+    /// (`chr1:23`): records were encoded with the header line htslib assumes
+    /// ([`crate::bcf::Undeclared::header_line`]), which BCF output has in
+    /// its header (VCF output, as bcftools', leaves the header as it was)
+    pub undeclared: Vec<(crate::bcf::Undeclared, String)>,
 }
 
 /// Writes a VCF. See the [module docs](self).
@@ -292,7 +297,7 @@ impl Writer {
             None => (Stats::default(), Vec::new()),
         };
         let records = if self.norm.is_some() { self.buf.written } else { self.records };
-        Ok(Summary { records, norm, out_of_order: self.buf.out_of_order, warnings, path: self.path.take() })
+        Ok(Summary { records, norm, out_of_order: self.buf.out_of_order, warnings, path: self.path.take(), undeclared: Vec::new() })
     }
 }
 

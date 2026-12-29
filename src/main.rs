@@ -69,8 +69,11 @@ Examples:
 
 Every record is read and written again as htslib does (`bcftools view --no-version`), so VCF
 text comes out as htslib formats it (floats, header lines). Records are not checked against a
-reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is an
-error (bcftools adds a header line for it, but not to the header it has already written).";
+reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is read
+as htslib reads it (`##INFO=<ID=X,Number=1,Type=String,Description=\"Dummy\">` and the like) and
+named in a warning. BCF output gets those lines in its header (written again at the end for a
+file; to stdout, only for names used in the first 32 MiB of input), where bcftools refuses to
+write the record; VCF output keeps the header as it is, as bcftools'.";
 
 #[derive(clap::Args)]
 struct ViewArgs {
@@ -240,11 +243,28 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
     };
     let s = mmvt::convert_file(a.input(), a.output(), &opts)?;
     step!("{} records", fmt::count(s.records));
+    warn_undeclared(&s, bcf == Some(true));
     if let Some(p) = &s.path {
         let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
         step!("wrote {} ({size})", p.display());
     }
     Ok(())
+}
+
+/// Names the input header lacked, and what became of them.
+fn warn_undeclared(s: &mmvt::Summary, bcf: bool) {
+    for (u, at) in &s.undeclared {
+        let line = String::from_utf8_lossy(&u.header_line()).into_owned();
+        let name = format!("{} {}", u.what.word(), String::from_utf8_lossy(&u.name));
+        if bcf {
+            warn!("{name} is not in the header (first used at {at}): added {line} to the BCF header, as htslib assumes it");
+        } else {
+            warn!(
+                "{name} is not in the header (first used at {at}): read as htslib reads it, as if the header had {line} \
+                 (the VCF's header is left as it was, as bcftools leaves it)"
+            );
+        }
+    }
 }
 
 /// bcftools' reading of -O: a type letter (v, z, u, b) and an optional
@@ -325,6 +345,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
     };
     let s = mmvt::normalise_file(a.input(), reference, out, &opts)?;
+    warn_undeclared(&s, bcf == Some(true));
     let n = &s.norm;
     step!(
         "{} records, {} realigned{}{}{}",

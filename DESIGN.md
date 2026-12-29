@@ -143,6 +143,12 @@ This replaces "BCF is refused" above. `src/bcf/` ports what htslib 1.25 does wit
   reader: it gives every column without allocating, and `parse_mut` gives what htslib sees.
 - **Tags without header lines are an error for BCF** rather than invented, since the header has
   been written by then (bcftools norm writes unreadable BCF there; notes/bcftools_review.md BCF-03).
+  Replaced 2026-12-29: BCF output gets htslib's dummy lines (`bcf/undeclared.rs`, `LiveHeader`).
+  No first pass (it would read the input twice): workers encode against a snapshot of the header,
+  a record that needs a new line goes to the sink as text and is encoded there in file order, so
+  ids are numbered as htslib numbers them at any thread count. A BCF file gets its header written
+  again at the end (a copy of the file, only when lines were added); stdout holds the first 32
+  chunks back and then refuses new names. VCF output keeps the input's header, as bcftools does.
 - **`mmvt view`** (conversion only) earns its place as the way to get htslib's formatting of any
   VCF and as the encoder's test hook; filtering and regions stay out.
 - Tests: `tests/data/bcf` and golden tests; `dev/golden/bcf.sh` against bcftools (seeds 1 to 2000,

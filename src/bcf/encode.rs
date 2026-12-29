@@ -6,8 +6,8 @@
 //! phased`. Also the patching of a BCF record that normalisation moved.
 //!
 //! Where htslib would add a dummy header line for a contig, FILTER, INFO
-//! or FORMAT the header lacks (and `bcftools norm` would then write a BCF
-//! that refers to it but whose header doesn't have it), this is an error.
+//! or FORMAT the header lacks, encoding fails with [`Undeclared`], naming
+//! it; [`super::LiveHeader`] adds the line and encodes again.
 
 use super::header::{BcfHeader, TagType, VCF44};
 use super::record::{
@@ -15,6 +15,7 @@ use super::record::{
     INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, INT32_MISSING, dec_size, dec_typed_int1, get_rlen, shift,
 };
 use super::strnum::{str2int, str2uint, strtod, to_f32};
+use super::undeclared::{Missing, Undeclared};
 use anyhow::{Result, bail};
 
 /// `BCF_MIN_BT_INT8` and so on: the smallest value each type stores (the
@@ -174,7 +175,7 @@ impl Encoder {
         let col = |k: usize| &line[cols[k].0..cols[k].1];
         let chrom = col(0);
         let Some(rid) = hdr.contig_id(chrom) else {
-            bail!("contig {} is not in the header (add a header line for it)", String::from_utf8_lossy(chrom));
+            return Err(Undeclared::new(Missing::Contig, chrom).into());
         };
         let (pos1, used, overflow) = str2uint(col(1), 62);
         if overflow {
@@ -217,7 +218,7 @@ impl Encoder {
                 match hdr.tag_id(t).filter(|&i| hdr.is_filter(i)) {
                     Some(i) => self.ints.push(i as i32),
                     None if hdr.tag_id(t).is_some() => self.ints.push(hdr.tag_id(t).expect("just seen") as i32),
-                    None => bail!("FILTER {} is not in the header (add a header line for it)", String::from_utf8_lossy(t)),
+                    None => return Err(Undeclared::new(Missing::Filter, t).into()),
                 }
             }
             let ints = std::mem::take(&mut self.ints);
@@ -272,7 +273,7 @@ impl Encoder {
                 continue;
             }
             let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
-                bail!("INFO {} is not in the header (add a header line for it)", String::from_utf8_lossy(k));
+                return Err(Undeclared::new(Missing::Info, k).into());
             };
             n_info += 1;
             enc_int1(&mut self.shared, id as i32);
@@ -354,7 +355,7 @@ impl Encoder {
                 bail!("a FORMAT field named '.'");
             }
             let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
-                bail!("FORMAT {} is not in the header (add a header line for it)", String::from_utf8_lossy(k));
+                return Err(Undeclared::new(Missing::Format, k).into());
             };
             if self.fmts.len() <= nf {
                 self.fmts.push(Fmt::default());

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `mmvt view` and `mmvt norm` read VCF records that use a contig, FILTER, INFO or FORMAT name
+  missing from the header as htslib does, with a warning naming each. BCF output gets the header
+  line htslib assumes for each, so bcftools reads it back (`bcftools norm -O b` writes BCF it can't
+  read); VCF output keeps the header, as bcftools does. BCF to stdout can take such lines only for
+  names first used in the first 32 MiB of input; a file takes any.
+
 ## 0.1.1 (Acroceras)
 
 - GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and

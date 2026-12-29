@@ -22,8 +22,10 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   `mmvt norm -h`.
 - **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
   compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
-  differ. Writing BCF fails on a tag missing from the header, where `bcftools norm -O b` writes BCF
-  that can't be read. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
+  differ. A contig, FILTER, INFO or FORMAT name missing from a VCF's header gets, in BCF output,
+  the line htslib assumes for it, where `bcftools norm -O b` writes BCF that can't be read
+  (BCF-03) and `bcftools view -O b` fails; to VCF, `mmvt norm` normalises every record where
+  `bcftools norm` fails at the first one that needs such a line. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
   htslib re-encodes it (the same bytes for BCF from htslib). docs/bcf.md has the details, and the
   htslib bugs that reach BCF and VCF written from BCF.
 
