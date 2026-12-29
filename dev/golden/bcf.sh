@@ -16,6 +16,8 @@
 #     output);
 #   - the rich sets' VCF path: mmvt norm = bcftools norm on the VCF
 #     bcftools writes from the BCF;
+#   - the rich sets relabelled VCFv4.4 (GT phasing the 4.4 way): view VCF to
+#     BCF and BCF to VCF, norm BCF in (VCF and -O u out) and VCF in -O u;
 #   - mmvt view = bcftools view: VCF to VCF, VCF to BCF (-O u), BCF to VCF,
 #     BCF to BCF (-O u), and -O b compressed.
 #
@@ -153,6 +155,36 @@ for seed in $(seq "$first" "$last"); do
                 ms=$?
                 check "$mode VCF from BCF -c $c exit status (bcftools $bs, mmvt $ms)" both $bs $ms
                 [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode VCF from BCF -c $c" same bc.vcf mc.vcf
+            done
+        fi
+        # the rich sets again as VCFv4.4 (GT phasing read and written the
+        # 4.4 way), through BCF: htslib can't read some GTs it writes as
+        # 4.4 VCF text, so the VCF path is left out
+        if [ "${mode#rich}" != "$mode" ]; then
+            sed '1s/^##fileformat=VCFv4.3$/##fileformat=VCFv4.4/' raw.vcf >v44.vcf
+            bcftools view --no-version -Ob v44.vcf -o v44.bcf 2>/dev/null
+            bcftools view --no-version -Ou v44.vcf -o bv44.u.bcf 2>/dev/null
+            mmvt view -q --no-provenance -Ou -j 2 --chunk-bytes 4096 v44.vcf -o mv44.u.bcf 2>/dev/null
+            check "$mode 4.4 view VCF to BCF -O u" same bv44.u.bcf mv44.u.bcf
+            bcftools view --no-version v44.bcf >b44.vcf 2>/dev/null
+            mmvt view -q --no-provenance -j 3 --chunk-bytes 4096 v44.bcf >m44.vcf 2>/dev/null
+            check "$mode 4.4 view BCF to VCF" same b44.vcf m44.vcf
+            for c in $cw ${cw}c; do
+                bcftools norm -f ref.fa --no-version -c $c v44.bcf >b44.vcf 2>/dev/null
+                bs=$?
+                mmvt norm -q -f ref.fa --no-provenance -c $c -j 3 --chunk-bytes 4096 v44.bcf >m44.vcf 2>/dev/null
+                ms=$?
+                check "$mode 4.4 BCF in -c $c exit status (bcftools $bs, mmvt $ms)" both $bs $ms
+                [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode 4.4 BCF in -c $c" same b44.vcf m44.vcf
+                bcftools norm -f ref.fa --no-version -c $c -Ou v44.bcf -o b44.u.bcf 2>/dev/null
+                mmvt norm -q -f ref.fa --no-provenance -c $c -Ou -j 2 v44.bcf -o m44.u.bcf 2>/dev/null
+                [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode 4.4 BCF in -c $c -O u" same b44.u.bcf m44.u.bcf
+                bcftools norm -f ref.fa --no-version -c $c -Ou v44.vcf -o b44v.u.bcf 2>/dev/null
+                bs=$?
+                mmvt norm -q -f ref.fa --no-provenance -c $c -Ou -j 2 v44.vcf -o m44v.u.bcf 2>/dev/null
+                ms=$?
+                check "$mode 4.4 VCF in -c $c -O u exit status (bcftools $bs, mmvt $ms)" both $bs $ms
+                [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode 4.4 VCF in -c $c -O u" same b44v.u.bcf m44v.u.bcf
             done
         fi
         # mmvt view

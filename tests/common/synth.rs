@@ -671,7 +671,7 @@ fn rich_line(r: &mut Rng, a: &Alleles, chrom: &str, p: usize, nsamples: usize, o
         }
         o.extend_from_slice(RICH_FORMAT[k].0.as_bytes());
     }
-    for _ in 0..nsamples {
+    for s in 0..nsamples {
         o.push(b'\t');
         // now and then a sample leaves out its trailing fields
         let upto = if keys.len() > 1 && r.chance(0.1) { r.range(1, keys.len() as u64 - 1) as usize } else { keys.len() };
@@ -688,6 +688,12 @@ fn rich_line(r: &mut Rng, a: &Alleles, chrom: &str, p: usize, nsamples: usize, o
                 o.push(b'.');
                 continue;
             }
+            // an empty number field (missing, or 0 for a Float). Not an empty
+            // GT (an error to htslib), an empty last sample (an error too) or
+            // an empty string (htslib writes a NUL into the VCF it makes)
+            if i > 0 && matches!(t, Type::Integer | Type::Float) && r.chance(0.02) {
+                continue;
+            }
             match t {
                 Type::Character => o.push(*r.pick(b"AZaz09_+")),
                 Type::String => rich_vec(r, o, 1, Type::String),
@@ -698,6 +704,12 @@ fn rich_line(r: &mut Rng, a: &Alleles, chrom: &str, p: usize, nsamples: usize, o
                     rich_vec(r, o, c, t);
                 }
             }
+        }
+        // and then ends with an empty field: htslib reads it as left out at
+        // the end of the line, as empty elsewhere
+        let number = matches!(RICH_FORMAT[keys[upto.min(keys.len() - 1)]].2, Type::Integer | Type::Float);
+        if upto < keys.len() && (number || s + 1 == nsamples) && r.chance(0.2) {
+            o.push(b':');
         }
     }
 }

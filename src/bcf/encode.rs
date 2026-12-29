@@ -414,6 +414,12 @@ impl Encoder {
                 break;
             }
         }
+        // whether the last sample ends the line
+        let at_eol = sit.next().is_none();
+        if at_eol && seen.last().is_some_and(|s| s.is_empty()) {
+            // htslib doesn't count an empty last column
+            bail!("the line has {} samples, the header {nsamples}", n_sample - 1);
+        }
         // alloc4
         for (i, f) in fmts.iter_mut().enumerate() {
             let _ = i;
@@ -535,6 +541,11 @@ impl Encoder {
                     0 if t >= smp.len() => break,
                     b':' => t += 1,
                     c => bail!("an unexpected character '{}' in a FORMAT value", c.escape_ascii()),
+                }
+                // htslib stops at the end of the line, so an empty last
+                // field there is left out (`.`), not empty as elsewhere
+                if t >= smp.len() && m + 1 == seen.len() && at_eol {
+                    break;
                 }
                 if j >= nf {
                     bail!("a sample has more fields than FORMAT lists");
@@ -820,5 +831,51 @@ mod tests {
         assert!(gt("/0/1", 3, false).is_err());
         assert!(gt("x", 1, false).is_err());
         assert!(gt("1073741823", 1, false).is_err());
+    }
+
+    /// Records as `bcftools view -Ou` (1.25) writes them, and back to the
+    /// VCF `bcftools view` writes: floats (missing, nan, inf, -inf), Number=.
+    /// strings, Flag and Character, per-sample padding of integer, float and
+    /// string vectors, a GT shorter in one sample, an absent ALT, `PASS`
+    /// among other filters, FORMAT `.` with samples, a value needing int16.
+    #[test]
+    fn records_as_bcftools_writes_them() {
+        let hdr = BcfHeader::parse(
+            b"##fileformat=VCFv4.3\n##contig=<ID=c1,length=100>\n##FILTER=<ID=q10,Description=\"q\">\n\
+##INFO=<ID=DP,Number=1,Type=Integer,Description=\"d\">\n##INFO=<ID=AF,Number=A,Type=Float,Description=\"a\">\n\
+##INFO=<ID=FL,Number=0,Type=Flag,Description=\"f\">\n##INFO=<ID=S,Number=.,Type=String,Description=\"s\">\n\
+##INFO=<ID=C,Number=1,Type=Character,Description=\"c\">\n##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">\n\
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description=\"a\">\n##FORMAT=<ID=GL,Number=G,Type=Float,Description=\"l\">\n\
+##FORMAT=<ID=FT,Number=1,Type=String,Description=\"t\">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\n",
+        )
+        .unwrap();
+        let cases: [(&str, &str, &str); 3] = [
+            (
+                "c1\t5\trs1;x\tAC\tA,ACC\t.\t.\tDP=300;AF=.,nan;FL;S=ab,c;C=z\tGT:AD:GL:FT\t0/1:1,2,3:-0.5,inf,-inf,.,1e-3,7:pass\t1|2|.:.,40000:.:",
+                "46000000640000000000000004000000020000000100807f0500030002000004577273313b78274143174137414343001102122c011103250100807f0000c07f11040011054761622c631106177a11073102048105070111083301000000020000000300000000000080409c000001000080110965000000bf0000807f000080ff0100807f6f12833a0000e0400100807f0200807f0200807f0200807f0200807f0200807f110a5770617373002e00000000",
+                "c1\t5\trs1;x\tAC\tA,ACC\t.\t.\tDP=300;AF=.,nan;FL;S=ab,c;C=z\tGT:AD:GL:FT\t0/1:1,2,3:-0.5,inf,-inf,.,0.001,7:pass\t1|2|.:.,40000:.:.",
+            ),
+            (
+                "c1\t9\t.\tG\t.\t1.5\tPASS\t.\tGT:FT\t.:abc\t0",
+                "1d000000100000000000000008000000010000000000c03f000001000200000207174711001107110003110a47616263002e000000",
+                "c1\t9\t.\tG\t.\t1.5\tPASS\t.\tGT:FT\t.:abc\t0:.",
+            ),
+            (
+                "c1\t12\t.\tT\tC\t0\tq10;PASS\tDP=-121\t.\t.\t.",
+                "2500000000000000000000000b00000001000000000000000100020002000000071754174321010011021287ff",
+                "c1\t12\t.\tT\tC\t0\tq10;PASS\tDP=-121\t.\t.\t.",
+            ),
+        ];
+        let mut enc = Encoder::new();
+        for (line, bytes, vcf) in cases {
+            let mut out = Vec::new();
+            enc.encode(&hdr, line.as_bytes(), &mut out).unwrap();
+            let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(hex, bytes, "{line}");
+            let rec = BcfRecord::parse(&out, &hdr).unwrap();
+            let mut text = Vec::new();
+            crate::bcf::format_record(&rec, &hdr, &mut text).unwrap();
+            assert_eq!(String::from_utf8(text).unwrap(), vcf);
+        }
     }
 }
