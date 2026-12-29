@@ -19,6 +19,44 @@
 //! Where htslib would invent a header line for a contig, FILTER, INFO or
 //! FORMAT name the header lacks, writing BCF is an error here: htslib's
 //! BCF would refer to a line its header doesn't have.
+//!
+//! To write BCF, give [`crate::Writer`] a `.bcf` name or set
+//! [`crate::WriterOpts::bcf`]; `mmvt norm` and [`crate::normalise_file`]
+//! read BCF and write it, and [`crate::convert_file`] converts (`mmvt view`).
+//! docs/bcf.md has the details and where mmvt differs from htslib.
+//!
+//! ```
+//! use mmvt::bcf::{BcfHeader, BcfRecord, Encoder, Int, format_record, gt_allele};
+//!
+//! let text = [
+//!     "##fileformat=VCFv4.3",
+//!     "##contig=<ID=chr1,length=1000>",
+//!     "##INFO=<ID=DP,Number=1,Type=Integer,Description=\"Depth\">",
+//!     "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+//!     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n",
+//! ];
+//! let hdr = BcfHeader::parse(text.join("\n").as_bytes())?;
+//! let line = b"chr1\t5\trs1\tA\tG,T\t30\tPASS\tDP=14\tGT\t1|2";
+//! let mut raw = Vec::new();
+//! Encoder::new().encode(&hdr, line, &mut raw)?; // as bcf_write writes it
+//!
+//! let rec = BcfRecord::parse(&raw, &hdr)?;
+//! assert_eq!((hdr.contig_name(rec.rid() as usize), rec.pos()), (Some(&b"chr1"[..]), 4)); // POS 0-based
+//! assert_eq!(rec.alleles().collect::<Vec<_>>(), [&b"A"[..], b"G", b"T"]);
+//! let dp = hdr.tag_id(b"DP");
+//! let depth = rec.info().find(|f| Some(f.key) == dp).and_then(|f| f.values.int(0));
+//! assert_eq!(depth, Some(Int::Value(14)));
+//! // GT of sample 0: alleles 1 and 2, phased (htslib marks the first
+//! // allele phased too when every other one is)
+//! let gt = rec.format().next().unwrap();
+//! let alleles: Vec<_> = (0..gt.n).filter_map(|i| gt.sample(0).raw_int(i)).map(gt_allele).collect();
+//! assert_eq!(alleles, [(Some(1), true), (Some(2), true)]);
+//!
+//! let mut text = Vec::new();
+//! format_record(&rec, &hdr, &mut text)?; // as vcf_format writes it
+//! assert_eq!(text, line);
+//! # Ok::<(), anyhow::Error>(())
+//! ```
 
 mod encode;
 mod format;

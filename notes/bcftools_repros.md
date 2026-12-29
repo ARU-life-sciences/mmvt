@@ -1,7 +1,9 @@
 # bcftools norm bug reproductions
 
-Reproductions for the findings in `notes/bcftools_review.md` (BCF-01, BCF-02), written so that
-they can be pasted into a comment on https://github.com/samtools/bcftools/issues/2216.
+Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-05). BCF-01 and BCF-02
+are written so that they can be pasted into a comment on
+https://github.com/samtools/bcftools/issues/2216; BCF-03 to BCF-05 (htslib's BCF and VCF writing,
+found 2026-12-29) have not been checked against upstream issues yet.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -29,6 +31,9 @@ without END", "norm DUP SVLEN", PRs "norm symbolic"). BCF-01 is the remaining ca
 |----|-----|------------|------------------|----------|
 | BCF-01 | `<DEL>` with neither END nor SVLEN moved to position 1 (1.24, 1.25) | yes | comment on #2216 | **#2216** (closed) |
 | BCF-02 | `<DUP>` with `SVLEN=.` moved to position 1 (1.24 only) | yes | no (fixed in 1.25) | related: #2601, #2602 |
+| BCF-03 | `norm -Ob` with a tag missing from the header writes unreadable BCF, exit 0 | yes | yes (not searched upstream yet) | not searched |
+| BCF-04 | a GT a sample leaves out is written `-65` (`/-65` from VCFv4.4) | yes | yes (not searched upstream yet) | not searched |
+| BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | maybe, with BCF-04 | not searched |
 
 ---
 
@@ -141,3 +146,133 @@ exit 255
 Expected: both left as they are. Fixed in 1.25.
 
 Reproduced: **yes** (1.24). Upstream: fixed by 106d06eb; related #2601, #2602.
+
+---
+
+## BCF-03: `norm -Ob` with a tag missing from the header writes unreadable BCF
+
+**Suggested title:** norm -Ob/-Ou exits 0 writing BCF that can't be read when a tag is not in the header
+
+`bcftools view -Ob` refuses a record with an INFO or FORMAT tag missing from the header (`bcf_write`:
+"Unchecked error"). `bcftools norm -Ob` writes it and exits 0; the BCF can't be read back.
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '>chr1\n%s\n' $(printf 'ACGT%.0s' $(seq 250)) > ref.fa
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\tDP=3;XX=4\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools norm -f ref.fa --no-version -Ob -o out.bcf in.vcf; echo "exit $?"
+bcftools view -H out.bcf; echo "exit $?"
+bcftools view --no-version -Ob -o view.bcf in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+[W::vcf_parse_info] INFO 'XX' at chr1:5 is not defined in the header, assuming Type=String
+[W::vcf_parse_info] Missing headers may cause later processing to fail
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	1/0/0/0/0/0/0
+Records with case changed:	0
+exit 0
+[W::bcf_record_check] Bad BCF record at chr1:5: Invalid INFO id 2
+Error: BCF read error
+exit 9
+[W::vcf_parse_info] INFO 'XX' at chr1:5 is not defined in the header, assuming Type=String
+[W::vcf_parse_info] Missing headers may cause later processing to fail
+[E::bcf_write] Unchecked error (2 Tag not defined in header) at chr1:5
+[main_vcfview] Error: cannot write to view.bcf
+exit 255
+```
+
+Expected: norm fails as view does (or adds the header line before writing the header).
+
+Reproduced: **yes** (1.25).
+
+---
+
+## BCF-04: a GT a sample leaves out is written `-65`
+
+**Suggested title:** GT of a sample with dropped trailing fields is written as -65
+
+Sample `s1` has `7` under `DP:GT` (trailing fields may be dropped). htslib stores the left-out GT
+as `bcf_int32_missing` (int8 `0x80`) and formats it as allele -65. From BCF before VCFv4.4 the
+phasing update hides it; from VCFv4.4 it is `/-65` either way. htslib can't read the result.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tDP:GT\t7\t9:0/1\n'
+} > in.vcf
+sed 's/VCFv4.3/VCFv4.4/' in.vcf > in44.vcf
+bcftools --version | head -1
+bcftools view --no-version -H in.vcf
+bcftools view --no-version in.vcf | bcftools view -H; echo "exit $?"
+bcftools view --no-version -Ob -o in.bcf in.vcf; bcftools view -H in.bcf
+bcftools view --no-version -H in44.vcf
+bcftools view --no-version -Ob -o in44.bcf in44.vcf; bcftools view -H in44.bcf
+```
+
+Observed (bcftools 1.25; the record lines are VCFv4.3 from VCF, VCFv4.3 from BCF, VCFv4.4 from
+VCF and VCFv4.4 from BCF):
+
+```
+bcftools 1.25
+chr1	5	.	A	G	.	PASS	.	DP:GT	7:-65	9:0/1
+[E::vcf_parse_format_fill5] Couldn't read GT data: value not a number or '.' at chr1:5
+Error: VCF parse error
+exit 8
+chr1	5	.	A	G	.	PASS	.	DP:GT	7:.	9:0/1
+chr1	5	.	A	G	.	PASS	.	DP:GT	7:/-65	9:0/1
+chr1	5	.	A	G	.	PASS	.	DP:GT	7:/-65	9:0/1
+```
+
+Expected: `7:.` in every case.
+
+Reproduced: **yes** (1.25).
+
+---
+
+## BCF-05: an empty String FORMAT field is written as a NUL byte
+
+**Suggested title:** empty FORMAT string written to VCF as a NUL byte
+
+`0/1:` under `GT:FT` leaves FT empty: the first sample's FT is written as a NUL byte (`^@`), the
+last sample's (at the end of the line) as `.`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=FT,Number=1,Type=String,Description="Filter">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:FT\t0/1:\t0/1:\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view --no-version -H in.vcf | cat -v
+bcftools view --no-version in.vcf | bcftools view -H; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+chr1	5	.	A	G	.	PASS	.	GT:FT	0/1:^@	0/1:.
+[E::vcf_parse_format_max3] Unexpected character found in FORMAT fields at chr1:5
+Error: VCF parse error
+exit 8
+```
+
+Expected: `0/1:.` (or `0/1:`) for both samples, and VCF that htslib reads back.
+
+Reproduced: **yes** (1.25).

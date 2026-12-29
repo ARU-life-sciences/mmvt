@@ -18,8 +18,14 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   (`give -c w ...`). The exit status on an error is 1, not 255.
 - **Warnings.** mmvt counts what bcftools passes over in silence: records moved further than `-w`
   (written out of order), and the unsized `<DEL>` records below.
-- **Not supported.** BCF input or output (`-O b`, `-O u`), `-c s`, `-m`, `-d`, `-D`, `-a`, and the
-  other bcftools norm options not in `mmvt norm -h`.
+- **Not supported.** `-c s`, `-m`, `-d`, `-D`, `-a`, and the other bcftools norm options not in
+  `mmvt norm -h`.
+- **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
+  compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
+  differ. Writing BCF fails on a tag missing from the header, where `bcftools norm -O b` writes BCF
+  that can't be read. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
+  htslib re-encodes it (the same bytes for BCF from htslib). docs/bcf.md has the details, and the
+  htslib bugs that reach BCF and VCF written from BCF.
 
 ## bcftools 1.25 behaviour mmvt copies
 

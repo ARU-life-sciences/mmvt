@@ -172,7 +172,7 @@ impl Encoder {
         let col = |k: usize| &line[cols[k].0..cols[k].1];
         let chrom = col(0);
         let Some(rid) = hdr.contig_id(chrom) else {
-            bail!("contig {} is not in the header, which BCF needs", String::from_utf8_lossy(chrom));
+            bail!("contig {} is not in the header (add a header line for it)", String::from_utf8_lossy(chrom));
         };
         let (pos1, used, overflow) = str2uint(col(1), 62);
         if overflow {
@@ -215,7 +215,7 @@ impl Encoder {
                 match hdr.tag_id(t).filter(|&i| hdr.is_filter(i)) {
                     Some(i) => self.ints.push(i as i32),
                     None if hdr.tag_id(t).is_some() => self.ints.push(hdr.tag_id(t).expect("just seen") as i32),
-                    None => bail!("FILTER {} is not in the header, which BCF needs", String::from_utf8_lossy(t)),
+                    None => bail!("FILTER {} is not in the header (add a header line for it)", String::from_utf8_lossy(t)),
                 }
             }
             let ints = std::mem::take(&mut self.ints);
@@ -270,7 +270,7 @@ impl Encoder {
                 continue;
             }
             let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
-                bail!("INFO {} is not in the header, which BCF needs", String::from_utf8_lossy(k));
+                bail!("INFO {} is not in the header (add a header line for it)", String::from_utf8_lossy(k));
             };
             n_info += 1;
             enc_int1(&mut self.shared, id as i32);
@@ -352,7 +352,7 @@ impl Encoder {
                 bail!("a FORMAT field named '.'");
             }
             let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
-                bail!("FORMAT {} is not in the header, which BCF needs", String::from_utf8_lossy(k));
+                bail!("FORMAT {} is not in the header (add a header line for it)", String::from_utf8_lossy(k));
             };
             if self.fmts.len() <= nf {
                 self.fmts.push(Fmt::default());
