@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `mmvt view` subsets samples and filters records as `bcftools view` 1.25 does, with the same
+  output byte for byte: `-s`/`-S` (with `^` and `--force-samples`), INFO/AC and AN recounted
+  unless `-I`, `-a`, `-A`, `-G`; `-v`/`-V`, `-m`/`-M`, `-c`/`-C` and `-q`/`-Q` (with `:nref`,
+  `:alt1`, `:minor`, `:major`, `:nonmajor`), `-k`/`-n`, `-p`/`-P`, `-x`/`-X`, `-u`/`-U`, `-g`, `-f`;
+  and streamed targets, `-t`/`-T` with `^` and `--targets-overlap`. VCF or BCF in and out, the same
+  output on any number of threads. Two bcftools bugs are not copied (`-g` and `-A` after `-s`, BCF-08
+  and BCF-09). See docs/view.md. The library has the same in `mmvt::view` (`view_file`,
+  `ViewOpts`).
+- **Changed:** `-q` and `-v` are no longer mmvt's global quiet and verbose flags, because `view`
+  needs them for bcftools' `--min-af` and `--types`. Use `--quiet` and `--verbose` (`mmvt norm`
+  still takes `-q` and `-v`). `mmvt view` has no `-V`/`--version` (`mmvt --version` still works).
+
 ## 0.1.1 (Acroceras)
 
 - GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and

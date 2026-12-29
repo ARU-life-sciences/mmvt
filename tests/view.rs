@@ -185,8 +185,8 @@ fn view_option_errors() {
         assert_eq!(o.status.code(), Some(1), "{bad:?}");
         assert!(text(&o.stderr).contains("mmvt: error:"), "{bad:?}");
     }
-    // bcftools errors on the first four; with -t and -T it uses the last
-    // one given, mmvt refuses (docs/divergences.md)
+    // bcftools errors on the first four; with -t and -T it reads the last
+    // value given, as a file once -T is given; mmvt refuses (docs/view.md)
     for clash in [&["-v", "snps", "-V", "indels"][..], &["-p", "-P"], &["-u", "-U"], &["-x", "-X"], &["-t", "chr1", "-T", "x.txt"]] {
         assert_eq!(run(clash, &vcf).status.code(), Some(2), "{clash:?}");
     }

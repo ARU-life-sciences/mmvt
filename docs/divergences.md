@@ -73,3 +73,19 @@ counts such records (`Stats::unsized_sv`) and warns. Give these records an SVLEN
 normalising them. The case is in `tests/data/edge` (`del_unsized_to_pos1`), with bcftools' output.
 bcftools 1.24 also moved a `<DUP>` with `SVLEN=.`; 1.25 leaves it (`dup_svlen_missing_kept`). The
 report for upstream is in `ISSUES.md`.
+
+## mmvt view and bcftools view
+
+`mmvt view --no-provenance` with bcftools view's subsetting and filtering options writes what
+`bcftools view --no-version` 1.25 writes, except here (docs/view.md has the details):
+
+- **`-g` after `-s` or `-S`** reads the genotypes of the samples kept. bcftools reads past them
+  (BCF-08 in `notes/bcftools_repros.md`); test `bcf_08_genotype_filter_reads_the_samples_kept`.
+- **`-A` after `-s` or `-S`** removes the unseen allele, where bcftools stops with "Problem updating
+  genotypes" (BCF-09); test `bcf_09_trim_unseen_allele_after_subsetting`.
+- **`-s` with `-S`, `-t` with `-T`** are refused; bcftools reads the value given last, as a file
+  once `-S` or `-T` has been given anywhere.
+- **`-v`, `-q`** are `--types` and `--min-af`; logging is `--verbose` and `--quiet`. No `-V` for
+  the version.
+- **A targets file with an index beside it** is refused (bcftools reads it through the index).
+- **Not supported:** `-i`, `-e`, `-r`, `-R`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`.

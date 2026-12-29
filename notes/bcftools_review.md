@@ -4,7 +4,8 @@ mmvt reproduces `bcftools norm -f` 1.25 byte for byte. These are the bcftools be
 while porting `vcfnorm.c`: first 1.24 (tag commit fb9f0f78), then 1.25 (tag commit 09795cc2),
 which mmvt now follows. BCF-03 to BCF-05 were found while porting htslib 1.25's BCF reading and
 writing (`vcf_parse`, `vcf_format`, `bcf_write`; see docs/bcf.md), and BCF-06 and BCF-07 while
-checking mmvt's reader against `bcftools query` (docs/reader.md). None has been posted upstream. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
+checking mmvt's reader against `bcftools query` (docs/reader.md). BCF-08 and BCF-09 were found
+while porting `bcftools view`'s subsetting and filtering (docs/view.md). None has been posted upstream. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
 
 | ID | finding | category | severity | evidence | mmvt |
 |---|---|---|---|---|---|
@@ -15,6 +16,8 @@ checking mmvt's reader against `bcftools query` (docs/reader.md). None has been 
 | BCF-05 | an empty String FORMAT field is written to VCF as a NUL byte (and read as missing when it ends the line, empty elsewhere) | bug: wrong output | low | Confirmed | reproduces it (`view`, BCF in) |
 | BCF-06 | `query -f '[...]'` leaves out a whole sample when one of its FORMAT String values is empty | bug: data loss | low | Confirmed | the reader gives the sample, with an empty value |
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase (`\|0/1` prints `0/1`) | bug: wrong output | low | Confirmed | `Genotypes` keeps the phase, as `view` does |
+| BCF-08 | `view -s LIST -g het\|hom\|miss` reads as many samples as the input has from the subset record, past the samples kept, so records are kept or dropped on other bytes | bug: wrong output, out-of-bounds read | medium | Confirmed | reads the samples kept (docs/divergences.md) |
+| BCF-09 | `view -s LIST -A` removes the unseen allele with the input's header, reads genotypes past the samples kept and stops ("Problem updating genotypes") | bug: wrong error, out-of-bounds read | low | Confirmed | removes it from the samples kept (docs/divergences.md) |
 
 ## BCF-01
 
@@ -104,3 +107,21 @@ with it.
 `bcf_format_gt()`, not `bcf_format_gt_v2()`, which htslib's `vcf_format()` uses and documents as
 the one that "supports vcf4.4 and prefixed phasing"; `process_tgt()` writes separators only between
 alleles. `bcftools view` keeps `|0/1`, `query` prints `0/1`.
+
+## BCF-08
+
+`subset_vcf()` (`vcfview.c:366` at 1.25) loops `for (i=0; i<bcf_hdr_nsamples(args->hdr); i++)
+bcf_gt_type(gt_fmt, i, ...)` after `bcf_subset()` has cut the record down to the samples kept: the
+loop uses the input header's sample count, not the record's (`line->n_sample`), so with `-s` it
+reads GT values past the kept samples, from the next FORMAT field or past the record. A record whose
+kept samples are all 0/0 passes `-g het` (and fails `-g ^het`) when the bytes after them look like a
+het genotype. Fix: loop to `line->n_sample`.
+
+## BCF-09
+
+`-a` trims with `args->hsub ? args->hsub : args->hdr` (`vcfview.c:446`), but `-A` calls
+`bcf_remove_allele_set(args->hdr, line, rm_set)` (`vcfview.c:457`), with the input header. htslib
+reads the genotypes with `bcf_get_genotypes(header, ...)`, sized by the header's sample count, so
+after `-s` it reads past the samples kept, finds an allele index from other bytes and stops with
+"Problem updating genotypes" (or, by chance, rewrites the record with the input's sample count).
+Fix: pass `args->hsub ? args->hsub : args->hdr`, as for `-a`.

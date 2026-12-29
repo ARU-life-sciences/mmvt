@@ -1,0 +1,22 @@
+# job 859329, node-13-15 (8 cores), 2026-12-29; bcftools 1.25 (release tarball), mmvt 0.1.1 + view filtering (this branch); dev/bench/view.sh
+# input: examples/bench_vcf on Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1): 999,882 records, 100 samples; 344,947,721 bytes BGZF VCF, 269,204,380 bytes BCF
+# medians of 3 runs; every mmvt output had the same bytes as bcftools'
+run	wall_s_median	cpu_s_median	peak_anon_mb_median
+bcftools -s (10 of 100), BGZF VCF in, VCF out	11.96	10.83	5
+mmvt -j 1 -s (10 of 100), BGZF VCF in, VCF out	11.80	13.01	8
+mmvt -j 8 -s (10 of 100), BGZF VCF in, VCF out	2.84	19.57	70
+bcftools -s (10 of 100), BCF in, -Ou out	3.54	2.90	6
+mmvt -j 1 -s (10 of 100), BCF in, -Ou out	2.04	2.98	19
+mmvt -j 8 -s (10 of 100), BCF in, -Ou out	0.78	3.77	100
+bcftools -v, BGZF VCF in, VCF out	15.44	12.54	5
+mmvt -j 1 -v, BGZF VCF in, VCF out	15.33	17.00	8
+mmvt -j 8 -v, BGZF VCF in, VCF out	3.50	24.28	88
+bcftools -v, BCF in, -Ou out	2.58	2.15	5
+mmvt -j 1 -v, BCF in, -Ou out	1.23	2.83	21
+mmvt -j 8 -v, BCF in, -Ou out	0.88	3.12	186
+bcftools -c, BGZF VCF in, VCF out	15.06	14.81	5
+mmvt -j 1 -c, BGZF VCF in, VCF out	17.26	18.91	8
+mmvt -j 8 -c, BGZF VCF in, VCF out	4.11	27.88	101
+bcftools -c, BCF in, -Ou out	5.91	3.67	5
+mmvt -j 1 -c, BCF in, -Ou out	2.02	3.70	25
+mmvt -j 8 -c, BCF in, -Ou out	1.38	4.44	251
