@@ -101,9 +101,9 @@ chunks on all threads and writes BGZF on all threads.
   htslib re-encodes END in its smallest type; mmvt keeps the bytes. They are the same bytes for BCF
   from htslib or mmvt, which store END in its smallest type already.
 - **Compressed bytes.** BGZF blocks are compressed by mm-io's libdeflate (1.27); htslib uses the
-  system's (1.10 on the farm). The two gave the same bytes in all but 62 of 56,091 compressed
-  outputs compared (dev/golden/bcf.sh); after decompression every output is the same. `-O u` is
-  byte for byte the same.
+  system's (1.10 on the farm). The two gave the same bytes in all but 68 of 56,085 compressed
+  outputs compared (dev/golden/bcf.sh, seeds 1 to 2000); after decompression every output is the
+  same. `-O u` is byte for byte the same.
 - **Errors** have mmvt's messages and exit status 1; the cases are htslib's (a record that fails
   `bcf_record_check`, a sample count that is not the header's, BCF cut short).
 
@@ -123,6 +123,7 @@ notes/bcftools_review.md and notes/bcftools_repros.md):
   1.25, at 1 and 3 threads: BCF in to VCF and BCF, VCF in to BCF, `view` both ways, the Writer's BCF.
   Unit tests compare record bytes with `bcftools view -Ou`; `tests/cli.rs` covers pipes and names.
 - `dev/golden/bcf.sh` against bcftools itself on generated data (plain, `--bad`, `--rich` with
-  many types and numbers, 0 to 40 samples, edge values, and the rich sets read as VCFv4.4).
+  many types and numbers, 0 to 40 samples, edge values, and the rich sets read as VCFv4.4). Seeds
+  1 to 2000 against bcftools 1.25 (2026-12-29): 616,804 checks, 0 differ.
 - `examples/fuzz_bcf.rs`: corrupt and truncated BCF, header text and VCF lines; no panic, hang or
-  huge allocation.
+  huge allocation in 16,000,000 inputs.

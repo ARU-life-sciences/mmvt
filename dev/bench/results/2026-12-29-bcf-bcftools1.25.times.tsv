@@ -1,0 +1,64 @@
+run	rep	wall_s	cpu_s	peak_anon_mb
+bcftools, BGZF VCF in, plain VCF out	1	44.37	44.22	1
+bcftools, BGZF VCF in, plain VCF out	2	34.14	33.96	1
+bcftools, BGZF VCF in, plain VCF out	3	44.38	44.15	1
+mmvt -j 1, BGZF VCF in, plain VCF out	1	4.75	5.90	8
+mmvt -j 1, BGZF VCF in, plain VCF out	2	5.02	6.07	8
+mmvt -j 1, BGZF VCF in, plain VCF out	3	8.17	9.50	8
+mmvt -j 8, BGZF VCF in and out	1	2.39	25.04	183
+mmvt -j 8, BGZF VCF in and out	2	2.40	24.99	184
+mmvt -j 8, BGZF VCF in and out	3	2.40	24.77	184
+bcftools, BCF in, plain VCF out	1	19.68	19.43	1
+bcftools, BCF in, plain VCF out	2	25.24	24.98	1
+bcftools, BCF in, plain VCF out	3	19.37	19.12	1
+bcftools --threads 8, BCF in, plain VCF out	1	28.77	31.04	4
+bcftools --threads 8, BCF in, plain VCF out	2	29.85	31.64	4
+bcftools --threads 8, BCF in, plain VCF out	3	21.53	23.58	4
+mmvt -j 1, BCF in, plain VCF out	1	17.56	18.93	17
+mmvt -j 1, BCF in, plain VCF out	2	18.00	19.25	17
+mmvt -j 1, BCF in, plain VCF out	3	14.46	15.69	17
+mmvt -j 8, BCF in, plain VCF out	1	2.28	16.73	245
+mmvt -j 8, BCF in, plain VCF out	2	3.18	17.76	260
+mmvt -j 8, BCF in, plain VCF out	3	2.04	17.51	243
+bcftools, BGZF VCF in, BCF out	1	53.50	53.30	2
+bcftools, BGZF VCF in, BCF out	2	42.69	42.57	2
+bcftools, BGZF VCF in, BCF out	3	42.02	41.88	2
+bcftools --threads 8, BGZF VCF in, BCF out	1	20.84	44.76	6
+bcftools --threads 8, BGZF VCF in, BCF out	2	32.90	60.19	6
+bcftools --threads 8, BGZF VCF in, BCF out	3	26.96	51.00	6
+mmvt -j 1, BGZF VCF in, BCF out	1	14.67	29.07	17
+mmvt -j 1, BGZF VCF in, BCF out	2	13.94	27.97	17
+mmvt -j 1, BGZF VCF in, BCF out	3	22.55	40.27	21
+mmvt -j 8, BGZF VCF in, BCF out	1	3.24	43.16	145
+mmvt -j 8, BGZF VCF in, BCF out	2	3.29	43.25	149
+mmvt -j 8, BGZF VCF in, BCF out	3	3.35	43.77	140
+bcftools, BCF in, BCF out	1	46.45	46.38	2
+bcftools, BCF in, BCF out	2	36.16	35.97	2
+bcftools, BCF in, BCF out	3	33.02	32.71	2
+bcftools --threads 8, BCF in, BCF out	1	12.28	35.47	7
+bcftools --threads 8, BCF in, BCF out	2	11.98	36.30	7
+bcftools --threads 8, BCF in, BCF out	3	12.01	35.73	7
+mmvt -j 1, BCF in, BCF out	1	13.14	22.83	27
+mmvt -j 1, BCF in, BCF out	2	19.38	29.15	27
+mmvt -j 1, BCF in, BCF out	3	12.90	22.33	29
+mmvt -j 8, BCF in, BCF out	1	3.04	36.04	286
+mmvt -j 8, BCF in, BCF out	2	2.70	33.16	323
+mmvt -j 8, BCF in, BCF out	3	2.96	35.66	294
+bcftools --threads 8, BCF in, -Ou out	1	11.55	15.18	7
+bcftools --threads 8, BCF in, -Ou out	2	12.03	15.51	6
+bcftools --threads 8, BCF in, -Ou out	3	11.84	15.25	6
+mmvt -j 8, BCF in, -Ou out	1	1.95	16.31	219
+mmvt -j 8, BCF in, -Ou out	2	1.68	14.52	206
+mmvt -j 8, BCF in, -Ou out	3	2.48	17.06	258
+bcftools view --threads 8, BGZF VCF to BCF	1	12.63	35.89	6
+bcftools view --threads 8, BGZF VCF to BCF	2	11.01	34.95	8
+bcftools view --threads 8, BGZF VCF to BCF	3	11.15	35.18	6
+mmvt view -j 8, BGZF VCF to BCF	1	2.96	40.54	164
+mmvt view -j 8, BGZF VCF to BCF	2	2.95	40.15	166
+mmvt view -j 8, BGZF VCF to BCF	3	2.95	39.91	167
+bcftools view --threads 8, BCF to BGZF VCF	1	8.02	33.91	9
+bcftools view --threads 8, BCF to BGZF VCF	2	7.51	33.81	8
+bcftools view --threads 8, BCF to BGZF VCF	3	8.10	34.26	9
+mmvt view -j 8, BCF to BGZF VCF	1	2.45	28.32	301
+mmvt view -j 8, BCF to BGZF VCF	2	2.30	27.69	292
+mmvt view -j 8, BCF to BGZF VCF	3	2.38	28.32	309
