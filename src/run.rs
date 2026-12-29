@@ -9,7 +9,8 @@ use crate::text::{VcfText, lines, open_sniffed};
 use crate::writer::{Sink, Summary, open_output};
 use anyhow::{Context, Result, bail};
 use mmft::Indexed;
-use std::io::Write;
+use crate::region::{IndexedFile, Regions, StreamRead};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -107,11 +108,46 @@ pub fn convert_file(input: &Path, output: &Path, opts: &NormOpts) -> Result<Summ
     run(input, None, output, opts)
 }
 
+/// Converts the records of `input` in `regions` into `output`, as
+/// `bcftools view -r`/`-R` does ([`crate::region`]): `input` must be BGZF
+/// VCF or BCF with an index (`.csi`, or `.tbi` for VCF). Of `opts`, as for
+/// [`convert_file`], only the output settings, threads, provenance and
+/// chunk size count. What htslib warns about (an index older than the
+/// file) is in the summary's warnings. Where bcftools stops part way
+/// (a region it cannot look up), the output is finished with the records
+/// found before it and then the error is returned.
+pub fn convert_regions(input: &Path, regions: &Regions, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    let threads = opts.threads.max(1);
+    let file = IndexedFile::open(input)?;
+    let stream = file.stream(regions, threads, opts.chunk)?;
+    let failed = stream.failure();
+    let src: Box<dyn Read + Send> = Box::new(StreamRead::new(file.header_bytes().to_vec(), stream));
+    let what = input.display().to_string();
+    let mut sum = run_on(&what, src, file.is_bcf(), None, output, opts)?;
+    sum.warnings.splice(0..0, file.warnings().iter().cloned());
+    if let Some(msg) = failed.lock().unwrap().take() {
+        bail!("{what}: {msg}");
+    }
+    Ok(sum)
+}
+
 fn run(input: &Path, reference: Option<Arc<Indexed>>, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    let what = if input.as_os_str() == "-" { "stdin".to_string() } else { input.display().to_string() };
+    let (src, is_bcf) = open_sniffed(input, opts.threads.max(1))?;
+    run_on(&what, src, is_bcf, reference, output, opts)
+}
+
+fn run_on(
+    what: &str,
+    src: Box<dyn Read + Send>,
+    is_bcf: bool,
+    reference: Option<Arc<Indexed>>,
+    output: &Path,
+    opts: &NormOpts,
+) -> Result<Summary> {
     let threads = opts.threads.max(1);
     let view = reference.is_none();
-    let what = if input.as_os_str() == "-" { "stdin".to_string() } else { input.display().to_string() };
-    let (src, is_bcf) = open_sniffed(input, threads)?;
+    let what = what.to_string();
     let mut inp = if is_bcf {
         Input::Bcf(Box::new(BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?))
     } else {
