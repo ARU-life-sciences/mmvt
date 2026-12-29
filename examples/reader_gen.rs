@@ -8,8 +8,12 @@
 //! columns that stop early, FORMAT keys in any order, VCF 4.3 or 4.4.
 //!
 //! ```text
-//! reader_gen [--seed N] [--records N] [--samples N] > rand.vcf
+//! reader_gen [--seed N] [--records N] [--samples N] [--defined] > rand.vcf
 //! ```
+//!
+//! `--defined` adds header lines for the tags, filter and contig the
+//! records use without defining them (the same records otherwise), so
+//! that bcftools can write the file as BCF.
 //!
 //! It leaves out what mmvt reads differently on purpose (see
 //! `docs/reader.md`): empty lines, empty FORMAT Floats, and GT left off
@@ -145,6 +149,7 @@ fn main() {
     let seed = arg("--seed", 1);
     let n_records = arg("--records", 200);
     let n_samples = arg("--samples", 3) as usize;
+    let defined = args.iter().any(|a| a == "--defined");
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     for _ in 0..4 {
         r.next();
@@ -160,6 +165,12 @@ fn main() {
     let contigs = ["chr1", "chr2", "chrM"];
     for (i, c) in contigs.iter().enumerate() {
         writeln!(o, "##contig=<ID={c},length={}>", 1_000_000 * (i + 1)).unwrap();
+    }
+    if defined {
+        writeln!(o, "##contig=<ID=chrUn>").unwrap();
+        writeln!(o, "##FILTER=<ID=Undefined1,Description=\"defined after all\">").unwrap();
+        writeln!(o, "##INFO=<ID=UNDEF,Number=1,Type=String,Description=\"defined after all\">").unwrap();
+        writeln!(o, "##FORMAT=<ID=UF,Number=1,Type=String,Description=\"defined after all\">").unwrap();
     }
     let mut infos = Vec::new();
     for (ty, tn) in [(Ty::Int, "I"), (Ty::Float, "F"), (Ty::Char, "C"), (Ty::Str, "S")] {

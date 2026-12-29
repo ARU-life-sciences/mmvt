@@ -1,18 +1,25 @@
-//! Robustness fuzzing of `mmvt::Reader`: mutated VCFs must give records or
-//! errors, never a panic, a hang or a huge allocation; and reading on
-//! several threads must give the same records, values and first error as
-//! reading on one.
+//! Robustness fuzzing of `mmvt::Reader`: mutated VCFs and BCFs must give
+//! records or errors, never a panic, a hang or a huge allocation; and
+//! reading on several threads must give the same records, values and first
+//! error as reading on one.
 //!
 //! ```text
 //! cargo build --profile fuzz --example reader_fuzz
-//! reader_fuzz --seed S --iters N [--keep DIR] FILE.vcf...
+//! reader_fuzz --seed S --iters N [--keep DIR] FILE.vcf|FILE.bcf...
 //! ```
 //!
 //! Each iteration takes one of the FILEs, mutates it (truncation, bytes
 //! changed, VCF's own separators and odd bytes put in, ranges deleted or
 //! repeated, lines swapped), reads it with a random chunk size, takes
 //! every field of every record through every accessor, then reads it again
-//! on three threads and compares. Panics are caught and counted by where
+//! on three threads and compares. A BCF (uncompressed: `bcftools view
+//! -Ou`) is mutated as BCF: bytes of its records set to BCF's special
+//! values, types and separators, records repeated or swapped, its header's
+//! definitions changed (so values no longer have the header's type); and
+//! read a third time with every record read through its VCF text, which
+//! must give the same values and errors as reading them from the record.
+//! Floats are compared as they print (`%g` with 6 digits), as the text
+//! holds them. Panics are caught and counted by where
 //! they happen; with `--keep DIR` each failing input is written there. A
 //! watchdog stops the run if one input takes over 20 s. Exit 1 if
 //! anything failed.
@@ -63,6 +70,12 @@ unsafe impl GlobalAlloc for Counting {
 
 #[global_allocator]
 static ALLOC: Counting = Counting;
+
+/// Inputs whose header was read, records read from them, and inputs whose
+/// records stopped at an error.
+static OPENED: AtomicU64 = AtomicU64::new(0);
+static RECORDS: AtomicU64 = AtomicU64::new(0);
+static STOPPED: AtomicU64 = AtomicU64::new(0);
 
 /// More heap than this for one input is a failure.
 const HUGE: usize = 512 << 20;
@@ -150,6 +163,127 @@ fn mutate(r: &mut Rng, src: &[u8]) -> Vec<u8> {
     v
 }
 
+/// A BCF: the header's end (where the records start), if it is one.
+fn bcf_records(v: &[u8]) -> Option<usize> {
+    if v.len() < 9 || &v[..3] != b"BCF" {
+        return None;
+    }
+    Some(9 + u32::from_le_bytes([v[5], v[6], v[7], v[8]]) as usize)
+}
+
+/// Where each record of a BCF starts, from `at`.
+fn bcf_starts(v: &[u8], mut at: usize) -> Vec<usize> {
+    let mut starts = Vec::new();
+    while at + 8 <= v.len() {
+        starts.push(at);
+        let l = u32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]) as usize
+            + u32::from_le_bytes([v[at + 4], v[at + 5], v[at + 6], v[at + 7]]) as usize;
+        at = at.saturating_add(8).saturating_add(l);
+    }
+    starts
+}
+
+/// Bytes BCF gives meaning to: type bytes, missing and vector-end values,
+/// VCF's separators, NUL.
+const BCF_BYTES: &[u8] = b"\x00\x01\x02\x03\x05\x07\x11\x13\x15\x17\x0f\xf1\xf7\x80\x81\x82\x7f\xff\x07\t\n\r:;,=./|0-";
+
+/// Four bytes BCF gives meaning to (little-endian).
+const BCF_WORDS: [[u8; 4]; 9] = [
+    [0, 0, 0, 0x80],       // int32 missing
+    [1, 0, 0, 0x80],       // int32 vector end
+    [5, 0, 0, 0x80],       // int32 reserved
+    [1, 0, 0x80, 0x7f],    // float missing
+    [2, 0, 0x80, 0x7f],    // float vector end
+    [0, 0, 0xc0, 0x7f],    // nan
+    [0, 0, 0xc0, 0xff],    // -nan
+    [0xff, 0xff, 0xff, 0x7f], // int32 max
+    [0x00, 0x80, 0x01, 0x80], // int16 missing, int16 vector end
+];
+
+/// Header changes: a definition's type or number, the version, a tag's
+/// kind (each keeps the dictionary's numbers, which come from IDX).
+const BCF_HEADER: [(&str, &str); 12] = [
+    ("Type=Integer", "Type=String"),
+    ("Type=Float", "Type=Integer"),
+    ("Type=String", "Type=Flag"),
+    ("Type=Flag", "Type=String"),
+    ("Type=String", "Type=Character"),
+    ("Type=Integer", "Type=Float"),
+    ("Number=1,", "Number=0,"),
+    ("Number=A", "Number=."),
+    ("VCFv4.3", "VCFv4.4"),
+    ("VCFv4.4", "VCFv4.2"),
+    ("##FORMAT=<ID=", "##INFO=<ID="),
+    ("##INFO=<ID=", "##FORMAT=<ID="),
+];
+
+fn mutate_bcf(r: &mut Rng, src: &[u8]) -> Vec<u8> {
+    let mut v = src.to_vec();
+    for _ in 0..1 + r.below(4) {
+        let Some(recs) = bcf_records(&v) else { return v };
+        if recs >= v.len() {
+            return mutate(r, &v);
+        }
+        let at = recs + r.below(v.len() - recs);
+        match r.below(12) {
+            0 => v.truncate(at),
+            1..=3 => v[at] = BCF_BYTES[r.below(BCF_BYTES.len())],
+            4 => v[at] = r.next() as u8,
+            5 | 6 => {
+                let w = BCF_WORDS[r.below(BCF_WORDS.len())];
+                let n = [1, 2, 4][r.below(3)];
+                for (k, b) in w.iter().enumerate().take(n) {
+                    if let Some(x) = v.get_mut(at + k) {
+                        *x = *b;
+                    }
+                }
+            }
+            7 => return mutate(r, &v),
+            8 | 9 => {
+                // a record repeated, or two swapped
+                let starts = bcf_starts(&v, recs);
+                if starts.len() > 1 {
+                    let i = r.below(starts.len() - 1);
+                    let j = r.below(starts.len() - 1);
+                    let (a, b) = ((starts[i], starts[i + 1]), (starts[j], starts[j + 1]));
+                    if r.below(2) == 0 || i == j {
+                        let rec = v[a.0..a.1].to_vec();
+                        v.splice(a.1..a.1, rec);
+                    } else {
+                        let (a, b) = if a.0 < b.0 { (a, b) } else { (b, a) };
+                        let (ra, rb) = (v[a.0..a.1].to_vec(), v[b.0..b.1].to_vec());
+                        v.splice(b.0..b.1, ra);
+                        v.splice(a.0..a.1, rb);
+                    }
+                }
+            }
+            _ => {
+                // a definition changed in the header text
+                let (from, to) = BCF_HEADER[r.below(BCF_HEADER.len())];
+                let text = &v[9..recs];
+                let hits: Vec<usize> = text.windows(from.len()).enumerate().filter(|(_, w)| *w == from.as_bytes()).map(|(i, _)| i).collect();
+                if !hits.is_empty() {
+                    let i = 9 + hits[r.below(hits.len())];
+                    v.splice(i..i + from.len(), to.bytes());
+                    let l = (recs - 9 + to.len() - from.len()) as u32;
+                    v[5..9].copy_from_slice(&l.to_le_bytes());
+                }
+            }
+        }
+    }
+    v
+}
+
+/// A float as it prints, the precision VCF text holds.
+fn ftext(x: Option<f32>) -> Vec<u8> {
+    let mut o = Vec::new();
+    match x {
+        Some(x) => mmvt::num::put_float(&mut o, x),
+        None => o.push(b'.'),
+    }
+    o
+}
+
 /// Everything the accessors give for one record, hashed; panics if the
 /// genotype matrix and the samples disagree.
 fn digest(v: &RecordView<'_>, g: &mut Genotypes, one: &mut Vec<i32>) -> u64 {
@@ -157,14 +291,15 @@ fn digest(v: &RecordView<'_>, g: &mut Genotypes, one: &mut Vec<i32>) -> u64 {
     (v.line_no(), v.record_no(), v.chrom(), v.contig_id(), v.pos(), v.id(), v.ref_allele()).hash(&mut h);
     v.ids().for_each(|x| x.hash(&mut h));
     v.alts().for_each(|x| x.hash(&mut h));
-    (v.n_alleles(), v.qual().map(f32::to_bits), v.is_pass(), v.has_filter(b"PASS"), v.alt_column()).hash(&mut h);
+    (v.n_alleles(), ftext(v.qual()), v.is_pass(), v.has_filter(b"PASS"), v.alt_column()).hash(&mut h);
+    (v.line(), v.filter_column(), v.info_column()).hash(&mut h);
     v.filters().for_each(|x| x.hash(&mut h));
     for f in v.info_fields() {
         (f.name(), f.key(), f.raw(), f.str(), f.char()).hash(&mut h);
         f.ints().for_each(|x| x.hash(&mut h));
-        f.floats().for_each(|x| x.map(f32::to_bits).hash(&mut h));
+        f.floats().for_each(|x| ftext(x).hash(&mut h));
         f.strs().for_each(|x| x.hash(&mut h));
-        (f.int(), f.float().map(f32::to_bits)).hash(&mut h);
+        (f.int(), ftext(f.float())).hash(&mut h);
         let again = v.info(f.name()).expect("info finds what info_fields gives");
         again.name().hash(&mut h);
     }
@@ -204,7 +339,7 @@ fn digest(v: &RecordView<'_>, g: &mut Genotypes, one: &mut Vec<i32>) -> u64 {
                         x.map_err(|e| e.to_string()).hash(&mut h);
                     }
                     for x in f.floats() {
-                        x.map(|y| y.map(f32::to_bits)).map_err(|e| e.to_string()).hash(&mut h);
+                        x.map(ftext).map_err(|e| e.to_string()).hash(&mut h);
                     }
                 }
                 match s.gt(one) {
@@ -228,20 +363,46 @@ fn digest(v: &RecordView<'_>, g: &mut Genotypes, one: &mut Vec<i32>) -> u64 {
     h.finish()
 }
 
-/// Reads `input` on one thread and on three; what each saw.
-fn exercise(input: &[u8], chunk: usize) -> Result<(), String> {
+/// Reads `input` on one thread (`as_text`: BCF records through their
+/// text): each record's digest, and the error that stopped it.
+fn one_thread(input: &[u8], chunk: usize, as_text: bool) -> Option<(Vec<u64>, Option<String>)> {
     let opts = ReaderOpts { threads: 1, chunk };
-    let Ok(mut r) = Reader::from_reader(Cursor::new(input.to_vec()), &opts) else { return Ok(()) };
-    let _ = (r.header().to_bytes(), r.header_warnings().len());
+    let mut r = Reader::from_reader(Cursor::new(input.to_vec()), &opts).ok()?;
+    r.read_bcf_as_text(as_text);
+    let _ = (r.header().to_bytes(), r.header_warnings().len(), r.is_bcf());
     let (mut g, mut one) = (Genotypes::new(), Vec::new());
     let mut seq = Vec::new();
-    let seq_err = loop {
+    let err = loop {
         match r.next() {
             Ok(Some(v)) => seq.push(digest(&v, &mut g, &mut one)),
             Ok(None) => break None,
             Err(e) => break Some(format!("{e:#}")),
         }
     };
+    if !as_text {
+        OPENED.fetch_add(1, Ordering::Relaxed);
+        RECORDS.fetch_add(seq.len() as u64, Ordering::Relaxed);
+        STOPPED.fetch_add(u64::from(err.is_some()), Ordering::Relaxed);
+    }
+    Some((seq, err))
+}
+
+/// Reads `input` on one thread and on three (and a BCF through its text
+/// too); what each saw.
+fn exercise(input: &[u8], chunk: usize) -> Result<(), String> {
+    let opts = ReaderOpts { threads: 1, chunk };
+    let Some((seq, seq_err)) = one_thread(input, chunk, false) else { return Ok(()) };
+    if bcf_records(input).is_some() {
+        let (txt, txt_err) = one_thread(input, chunk, true).ok_or("the second open failed")?;
+        if seq != txt || seq_err != txt_err {
+            return Err(format!(
+                "BCF from values: {} records, error {seq_err:?}; through text: {} records, error {txt_err:?}; first differing record {:?}",
+                seq.len(),
+                txt.len(),
+                seq.iter().zip(&txt).position(|(a, b)| a != b)
+            ));
+        }
+    }
     let mut r = Reader::from_reader(Cursor::new(input.to_vec()), &opts).map_err(|e| format!("second open: {e:#}"))?;
     let mut par = Vec::new();
     let states = (0..3).map(|_| (Genotypes::new(), Vec::new())).collect();
@@ -323,7 +484,13 @@ fn main() {
     let mut bytes = 0usize;
     for it in 0..iters {
         let src = &files[rng.below(files.len())];
-        let input = if rng.below(20) == 0 { src.clone() } else { mutate(&mut rng, src) };
+        let input = if rng.below(20) == 0 {
+            src.clone()
+        } else if bcf_records(src).is_some() {
+            mutate_bcf(&mut rng, src)
+        } else {
+            mutate(&mut rng, src)
+        };
         let chunk = [4096, 5000, 1 << 16, 1 << 20][rng.below(4)];
         bytes += input.len();
         started.store(t0.elapsed().as_secs(), Ordering::Relaxed);
@@ -347,13 +514,21 @@ fn main() {
             }
             if let Some(dir) = &keep {
                 std::fs::create_dir_all(dir).unwrap();
-                std::fs::write(dir.join(format!("fail_{seed}_{it}.vcf")), &input).unwrap();
+                let ext = if bcf_records(&input).is_some() { "bcf" } else { "vcf" };
+                std::fs::write(dir.join(format!("fail_{seed}_{it}.{ext}")), &input).unwrap();
             }
         }
     }
     current.store(u64::MAX, Ordering::Relaxed);
     let n_fail: usize = fails.values().sum();
-    println!("seed {seed}: {iters} inputs ({} MB), {n_fail} failed, {:.1} s", bytes >> 20, t0.elapsed().as_secs_f64());
+    println!(
+        "seed {seed}: {iters} inputs ({} MB), {n_fail} failed, {:.1} s; {} opened, {} records read, {} stopped at an error",
+        bytes >> 20,
+        t0.elapsed().as_secs_f64(),
+        OPENED.load(Ordering::Relaxed),
+        RECORDS.load(Ordering::Relaxed),
+        STOPPED.load(Ordering::Relaxed)
+    );
     for (k, n) in &fails {
         println!("  {n}\t{k}");
     }

@@ -23,3 +23,8 @@
   even with `-O z`), matching bcftools after decompression; `mmvt view` converts VCF and BCF as `bcftools
   view` does. `Writer` writes BCF (`WriterOpts::bcf`), and `mmvt::bcf` has the header dictionary,
   a typed record view, `format_record` (VCF from BCF) and `Encoder` (BCF from VCF).
+- `mmvt::Reader` reads BCF too (BGZF or uncompressed, sniffed, from a file or stdin) through the
+  same API, on one thread or several, and gives what it gives for the VCF bcftools 1.25 writes from
+  that BCF. Values are read from the typed vectors and GT is copied into `Genotypes`; the few records
+  whose values would read otherwise from text are read through that text. Errors name the record.
+  See `docs/reader.md`.

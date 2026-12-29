@@ -218,6 +218,8 @@ pub struct Genotypes {
     pub(crate) n: usize,
     /// one sample's alleles, while it is read
     pub(crate) one: Vec<i32>,
+    /// one sample's GT as text, for a BCF GT read through its text
+    pub(crate) text: Vec<u8>,
 }
 
 impl Genotypes {

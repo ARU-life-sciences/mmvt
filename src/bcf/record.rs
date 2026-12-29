@@ -476,6 +476,18 @@ impl<'a> BcfRecord<'a> {
         self.raw
     }
 
+    /// The view without its bytes (to keep between records; see
+    /// [`BcfRecord::attach`]).
+    pub(crate) fn detach(&self) -> BcfRecord<'static> {
+        BcfRecord { raw: &[], ..*self }
+    }
+
+    /// The view again, over `raw`: the same bytes it was made from.
+    #[inline]
+    pub(crate) fn attach<'b>(&self, raw: &'b [u8]) -> BcfRecord<'b> {
+        BcfRecord { raw, ..*self }
+    }
+
     /// The contig's number in the header.
     pub fn rid(&self) -> i32 {
         self.rid
@@ -608,6 +620,46 @@ impl<'a> BcfRecord<'a> {
         }
         let raw: &'a [u8] = raw;
         BcfRecord::parse(raw, hdr)
+    }
+
+    /// [`BcfRecord::parse_mut`] with one parse instead of two, for the
+    /// reader: `gt` is GT's dictionary number for a header before VCFv4.4
+    /// (as `hdr.tag_id(b"GT")` gives it), None otherwise. The fixes change
+    /// no offsets, so the record read before them is the record after.
+    pub(crate) fn parse_mut_once(raw: &'a mut [u8], hdr: &BcfHeader, gt: Option<usize>) -> Result<BcfRecord<'a>> {
+        let mut r = BcfRecord::parse(raw, hdr)?.detach();
+        if r.n_fmt != raw[31] {
+            raw[31] = r.n_fmt;
+        }
+        if r.rlen != r.rlen_raw as i64 {
+            let l = r.rlen as i32;
+            raw[16..20].copy_from_slice(&l.to_le_bytes());
+            (r.rlen, r.rlen_raw) = (l as i64, l);
+        }
+        if r.n_fmt > 0
+            && let Some(gt) = gt
+        {
+            let ns = r.n_sample as usize;
+            let d = &mut raw[r.indiv..];
+            let mut p = 0;
+            for _ in 0..r.n_fmt {
+                let Some((k, q)) = dec_typed_int1(d, p) else { break };
+                let Some((n, t, q)) = dec_size(d, q) else { break };
+                let Some(e) = n.checked_mul(ns).and_then(|x| x.checked_shl(shift(t) as u32)).and_then(|x| x.checked_add(q))
+                else {
+                    break;
+                };
+                if e > d.len() {
+                    break;
+                }
+                if k as i64 == gt as i64 {
+                    update_phasing(d, q, ns, n, t);
+                }
+                p = e;
+            }
+        }
+        let raw: &'a [u8] = raw;
+        Ok(r.attach(raw))
     }
 
     /// Applies to `out`, a copy of this record's bytes, what htslib changes

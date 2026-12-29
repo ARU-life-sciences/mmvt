@@ -53,6 +53,7 @@
 //! a record is read, everything else when it is asked for, so an error in
 //! a column nobody reads goes unnoticed. `docs/reader.md` has the details.
 
+mod bcf;
 mod gt;
 pub(crate) mod header;
 pub(crate) mod parse;
@@ -63,9 +64,10 @@ pub use gt::{GT_END, Genotypes, Gt, gt_allele_of, gt_is_phased};
 pub use record::{FormatField, InfoFields, RecordView, Sample, SampleFields, Samples};
 pub use value::{Field, FieldFloats, FieldInts, Info, InfoFloats, InfoInts};
 
+use crate::bcf::{BcfReader, BcfRecord, format_record};
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
 use crate::text::VcfText;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use memchr::memchr;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -88,11 +90,11 @@ impl Default for ReaderOpts {
     }
 }
 
-/// A VCF reader: the header, then one record at a time ([`Reader::next`]),
-/// or chunks of records on several threads ([`Reader::par_map`],
-/// [`Reader::par_chunks`]).
+/// A VCF or BCF reader: the header, then one record at a time
+/// ([`Reader::next`]), or chunks of records on several threads
+/// ([`Reader::par_map`], [`Reader::par_chunks`]).
 pub struct Reader {
-    text: VcfText,
+    src: Source,
     meta: Meta,
     chunk: Vec<u8>,
     at: usize,
@@ -101,18 +103,47 @@ pub struct Reader {
     cur: Cursor,
 }
 
+/// Where the records come from.
+enum Source {
+    Vcf(VcfText),
+    Bcf(Box<BcfReader>),
+}
+
+impl Source {
+    /// The next chunk of whole lines (VCF) or whole records (BCF).
+    fn next_chunk(&mut self) -> Result<Option<Vec<u8>>> {
+        match self {
+            Source::Vcf(t) => Ok(t.next_chunk()?),
+            Source::Bcf(b) => b.next_chunk(),
+        }
+    }
+}
+
 impl Reader {
-    /// Opens `path` (`-` for stdin): plain, gzip, BGZF or zstd.
+    /// Opens `path` (`-` for stdin): VCF (plain, gzip, BGZF or zstd) or
+    /// BCF (BGZF, or uncompressed), told apart by BCF's magic.
     pub fn open(path: impl AsRef<Path>, opts: &ReaderOpts) -> Result<Reader> {
         let path = path.as_ref();
-        let text = VcfText::open(path, opts.threads.max(1), opts.chunk)?;
         let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
+        let (src, is_bcf) = crate::text::open_sniffed(path, opts.threads.max(1))?;
+        if is_bcf {
+            let b = BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?;
+            return Reader::with_bcf(b).with_context(|| format!("cannot read the header of {what}"));
+        }
+        let text = VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?;
         Reader::with_text(text).with_context(|| format!("cannot read the header of {what}"))
     }
 
-    /// Reads plain VCF text from `src`.
+    /// Reads VCF text, or BCF (uncompressed), from `src`.
     pub fn from_reader(src: impl Read + Send + 'static, opts: &ReaderOpts) -> Result<Reader> {
-        let text = VcfText::from_reader(Box::new(src), opts.chunk)?;
+        let mut src: Box<dyn Read + Send> = Box::new(src);
+        let mut head = [0u8; 3];
+        let n = crate::bcf::read_full(&mut src, &mut head)?;
+        let src: Box<dyn Read + Send> = Box::new(std::io::Cursor::new(head[..n].to_vec()).chain(src));
+        if &head[..n] == b"BCF" {
+            return Reader::with_bcf(BcfReader::from_reader(src, opts.chunk)?);
+        }
+        let text = VcfText::from_reader(src, opts.chunk)?;
         Reader::with_text(text)
     }
 
@@ -120,13 +151,53 @@ impl Reader {
         let parsed = header::parse(&text.meta, &text.columns)?;
         Ok(Reader {
             line: text.lines,
-            text,
+            src: Source::Vcf(text),
             meta: Meta::new(parsed),
             chunk: Vec::new(),
             at: 0,
             record: 0,
             cur: Cursor::default(),
         })
+    }
+
+    /// A BCF: its header is read as the reader reads the VCF header
+    /// `bcftools view` writes for it, and its records' numbers are mapped
+    /// to that header's keys.
+    fn with_bcf(b: BcfReader) -> Result<Reader> {
+        let hdr = b.header().dup()?;
+        let meta_text = hdr.meta_text(false);
+        let parsed = header::parse(&meta_text, &hdr.columns_text())?;
+        let mut meta = Meta::new(parsed);
+        let mut warnings = b.header().warnings().to_vec();
+        warnings.append(&mut meta.warnings);
+        meta.warnings = warnings;
+        meta.bcf = Some(Box::new(bcf::BcfMeta::new(hdr, &meta)));
+        // the lines of that VCF header
+        let lines = memchr::memchr_iter(b'\n', &meta_text).count() as u64 + 1;
+        Ok(Reader {
+            src: Source::Bcf(Box::new(b)),
+            meta,
+            chunk: Vec::new(),
+            at: 0,
+            line: lines,
+            record: 0,
+            cur: Cursor::default(),
+        })
+    }
+
+    /// Whether the input is BCF.
+    pub fn is_bcf(&self) -> bool {
+        self.meta.bcf.is_some()
+    }
+
+    /// Reads every BCF record through its VCF text, as the records the
+    /// typed path cannot give exactly are read (a test hook: both must give
+    /// the same).
+    #[doc(hidden)]
+    pub fn read_bcf_as_text(&mut self, yes: bool) {
+        if let Some(b) = self.meta.bcf.as_mut() {
+            b.as_text = yes;
+        }
     }
 
     /// The header, as bcftools reads it (and writes it back with
@@ -141,7 +212,8 @@ impl Reader {
         &self.meta.warnings
     }
 
-    /// Lines read so far, header included.
+    /// Lines read so far, header included. For BCF, the lines of the VCF
+    /// `bcftools view` would write: its header's, then one per record.
     pub fn line_no(&self) -> u64 {
         self.line
     }
@@ -149,11 +221,33 @@ impl Reader {
     /// The next record; None at the end.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Result<Option<RecordView<'_>>> {
+        if self.meta.bcf.is_some() {
+            return self.next_bcf();
+        }
         loop {
             if let Some((s, e)) = step(&self.chunk, &mut self.at, &mut self.line, &mut self.record) {
                 return self.cur.view(&self.meta, &self.chunk[s..e], self.line, self.record).map(Some);
             }
-            match self.text.next_chunk()? {
+            match self.src.next_chunk()? {
+                Some(c) => {
+                    self.chunk = c;
+                    self.at = 0;
+                }
+                None => {
+                    self.chunk.clear();
+                    self.at = 0;
+                    return Ok(None);
+                }
+            }
+        }
+    }
+
+    fn next_bcf(&mut self) -> Result<Option<RecordView<'_>>> {
+        loop {
+            if let Some((s, e)) = step_bcf(&self.chunk, &mut self.at, &mut self.line, &mut self.record) {
+                return self.cur.view_bcf(&self.meta, &mut self.chunk[s..e], self.line, self.record).map(Some);
+            }
+            match self.src.next_chunk()? {
                 Some(c) => {
                     self.chunk = c;
                     self.at = 0;
@@ -202,17 +296,18 @@ impl Reader {
         self.chunk.clear();
         self.at = 0;
         let (mut line, mut record) = (self.line, self.record);
-        let text = &mut self.text;
+        let is_bcf = self.meta.bcf.is_some();
+        let src = &mut self.src;
         let meta = &self.meta;
         let mut next = || -> Result<Option<(Vec<u8>, u64, u64)>> {
             let chunk = match first.take() {
                 Some(c) => c,
-                None => match text.next_chunk()? {
+                None => match src.next_chunk()? {
                     Some(c) => c,
                     None => return Ok(None),
                 },
             };
-            let (l, r) = count(&chunk);
+            let (l, r) = if is_bcf { count_bcf(&chunk) } else { count(&chunk) };
             let job = (chunk, line, record);
             line += l;
             record += r;
@@ -222,8 +317,8 @@ impl Reader {
         let states = crate::par::ordered_map(
             states,
             &mut next,
-            |st: &mut (S, Cursor), (chunk, line, record): (Vec<u8>, u64, u64)| {
-                let mut recs = Records { data: &chunk, at: 0, line, record, meta, cur: &mut st.1 };
+            |st: &mut (S, Cursor), (mut chunk, line, record): (Vec<u8>, u64, u64)| {
+                let mut recs = Records { data: &mut chunk, at: 0, line, record, meta, cur: &mut st.1 };
                 work(&mut st.0, &mut recs)
             },
             sink,
@@ -291,7 +386,7 @@ impl Reader {
 
 /// The records of one chunk, on a worker thread ([`Reader::par_chunks`]).
 pub struct Records<'a> {
-    data: &'a [u8],
+    data: &'a mut [u8],
     at: usize,
     line: u64,
     record: u64,
@@ -303,6 +398,12 @@ impl<'a> Records<'a> {
     /// The next record of the chunk; None at its end.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Result<Option<RecordView<'_>>> {
+        if self.meta.bcf.is_some() {
+            return match step_bcf(self.data, &mut self.at, &mut self.line, &mut self.record) {
+                Some((s, e)) => self.cur.view_bcf(self.meta, &mut self.data[s..e], self.line, self.record).map(Some),
+                None => Ok(None),
+            };
+        }
         match step(self.data, &mut self.at, &mut self.line, &mut self.record) {
             Some((s, e)) => self.cur.view(self.meta, &self.data[s..e], self.line, self.record).map(Some),
             None => Ok(None),
@@ -353,6 +454,55 @@ fn count(data: &[u8]) -> (u64, u64) {
     (lines, lines - empty)
 }
 
+/// The next BCF record of `data` (whole records, as [`BcfReader`] hands
+/// them out) from `*at`: where it starts and ends. A record counts as a
+/// line too (of the VCF bcftools would write).
+#[inline]
+fn step_bcf(data: &[u8], at: &mut usize, line: &mut u64, record: &mut u64) -> Option<(usize, usize)> {
+    let start = *at;
+    let len = crate::bcf::record_len(data.get(start..)?)?;
+    let end = start.checked_add(usize::try_from(len).ok()?)?;
+    if end > data.len() {
+        return None;
+    }
+    *at = end;
+    *line += 1;
+    *record += 1;
+    Some((start, end))
+}
+
+/// The records of a BCF chunk (lines and records, as [`count`]).
+fn count_bcf(data: &[u8]) -> (u64, u64) {
+    let (mut at, mut lines, mut records) = (0, 0, 0);
+    while step_bcf(data, &mut at, &mut lines, &mut records).is_some() {}
+    (lines, records)
+}
+
+/// Where a record is, for messages: its line in VCF text, its number in a
+/// BCF.
+/// (One word: values carry it, and the text path is hot.)
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Loc(u64);
+
+impl Loc {
+    const BCF: u64 = 1 << 63;
+
+    pub(crate) fn line(n: u64) -> Loc {
+        Loc(n & !Loc::BCF)
+    }
+
+    pub(crate) fn record(n: u64) -> Loc {
+        Loc(n | Loc::BCF)
+    }
+}
+
+impl std::fmt::Display for Loc {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let n = self.0 & !Loc::BCF;
+        if self.0 & Loc::BCF != 0 { write!(f, "record {n}") } else { write!(f, "line {n}") }
+    }
+}
+
 /// A fast hash for the header's names (FxHash's mixing).
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Fx(u64);
@@ -396,6 +546,8 @@ pub(crate) struct Meta {
     infos: FxMap<u32>,
     formats: FxMap<u32>,
     contigs: FxMap<u32>,
+    /// for BCF: its dictionary and the maps to the header's keys
+    pub(crate) bcf: Option<Box<bcf::BcfMeta>>,
 }
 
 impl Meta {
@@ -416,6 +568,7 @@ impl Meta {
             n_samples: h.samples.len(),
             warnings: p.warnings,
             header: h,
+            bcf: None,
         }
     }
 
@@ -425,9 +578,9 @@ impl Meta {
         match self.infos.get(name) {
             Some(&i) => {
                 let d = &self.header.infos[i as usize];
-                Info { name, key: Some(InfoKey(i)), value, ty: d.ty, number: d.number }
+                Info { name, key: Some(InfoKey(i)), value, ty: d.ty, number: d.number, bcf: None, k: 0 }
             }
-            None => Info { name, key: None, value, ty: Type::String, number: Number::Count(1) },
+            None => Info { name, key: None, value, ty: Type::String, number: Number::Count(1), bcf: None, k: 0 },
         }
     }
 }
@@ -500,10 +653,21 @@ impl Fmt {
 /// How many FORMAT columns a thread keeps.
 const FMT_CACHE: usize = 8;
 
-/// What a thread keeps from record to record: the last CHROM's id and the
-/// FORMAT columns it has read.
+/// The FORMAT of a BCF record's samples, which keep their keys elsewhere.
+pub(crate) static NO_FMT: Fmt = Fmt { text: Vec::new(), keys: Vec::new(), gt: None, err: None };
+
+/// What a thread keeps from record to record.
 #[derive(Default)]
 pub(crate) struct Cursor {
+    text: TextCursor,
+    bcf: bcf::BcfCtx,
+    /// a BCF record as VCF text, when it is read through its text
+    slow: Vec<u8>,
+}
+
+/// For VCF text: the last CHROM's id and the FORMAT columns read.
+#[derive(Default)]
+struct TextCursor {
     chrom: Option<(Vec<u8>, Option<u32>)>,
     fmts: Vec<Fmt>,
     last: usize,
@@ -513,7 +677,49 @@ pub(crate) struct Cursor {
 impl Cursor {
     #[inline]
     fn view<'a>(&'a mut self, meta: &'a Meta, line: &'a [u8], line_no: u64, record_no: u64) -> Result<RecordView<'a>> {
-        let mut f = record::split_fixed(line).map_err(|e| anyhow!("line {line_no}: {e}"))?;
+        self.text.view(meta, line, line_no, record_no)
+    }
+
+    /// A BCF record (`raw`, its bytes), read and checked as htslib reads
+    /// it. Read from its values, or as the VCF text bcftools writes for it
+    /// when its values would not give what that text gives.
+    fn view_bcf<'a>(&'a mut self, meta: &'a Meta, raw: &'a mut [u8], line_no: u64, record_no: u64) -> Result<RecordView<'a>> {
+        let bm = meta.bcf.as_deref().expect("a BCF");
+        let rec = BcfRecord::parse_mut_once(raw, &bm.hdr, bm.gt_phasing).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
+        if rec.n_sample() != meta.n_samples {
+            let chrom = usize::try_from(rec.rid()).ok().and_then(|r| bm.hdr.contig_name(r)).unwrap_or(b"");
+            bail!(
+                "record {record_no}: {}:{}: {} samples, but the header has {}",
+                String::from_utf8_lossy(chrom),
+                rec.pos() + 1,
+                rec.n_sample(),
+                meta.n_samples
+            );
+        }
+        let Cursor { text, bcf, slow } = self;
+        if bcf.fill(&rec, bm) || bm.as_text || bm.odd {
+            slow.clear();
+            format_record(&rec, &bm.hdr, slow).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
+            let slow: &'a Vec<u8> = slow;
+            return text.view(meta, slow, line_no, record_no);
+        }
+        bcf.set(&rec, bm);
+        let f = record::Fixed {
+            ends: [0; 9],
+            pos: (rec.pos() + 1) as u64,
+            contig: usize::try_from(rec.rid()).ok().and_then(|r| bm.contig(r)),
+        };
+        let bcf: &'a bcf::BcfCtx = bcf;
+        Ok(RecordView { line: rec.raw(), f, meta, fmt: None, bcf: Some(bcf), line_no, record_no })
+    }
+}
+
+impl TextCursor {
+    #[inline]
+    fn view<'a>(&'a mut self, meta: &'a Meta, line: &'a [u8], line_no: u64, record_no: u64) -> Result<RecordView<'a>> {
+        let mut f = record::split_fixed(line).map_err(|e| {
+            if meta.bcf.is_some() { anyhow!("record {record_no}: {e}") } else { anyhow!("line {line_no}: {e}") }
+        })?;
         let chrom = &line[..f.ends[0]];
         f.contig = match &self.chrom {
             Some((c, id)) if c.as_slice() == chrom => *id,
@@ -523,7 +729,7 @@ impl Cursor {
                 id
             }
         };
-        let fmt = if meta.n_samples > 0 && f.n_cols > 8 {
+        let fmt = if meta.n_samples > 0 && f.has_format() {
             let text = &line[f.ends[7] + 1..f.ends[8]];
             let i = if self.fmts.get(self.last).is_some_and(|x| x.text == text) {
                 self.last
@@ -543,7 +749,7 @@ impl Cursor {
         } else {
             None
         };
-        Ok(RecordView { line, f, meta, fmt, line_no, record_no })
+        Ok(RecordView { line, f, meta, fmt, bcf: None, line_no, record_no })
     }
 }
 

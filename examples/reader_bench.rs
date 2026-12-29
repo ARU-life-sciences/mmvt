@@ -1,4 +1,5 @@
-//! Times `mmvt::Reader` (dev/bench/reader.sh runs it beside bcftools):
+//! Times `mmvt::Reader` on VCF or BCF (dev/bench/reader.sh runs it beside
+//! bcftools):
 //!
 //! ```text
 //! reader_bench count|fields|gt FILE [-j N]
@@ -7,7 +8,8 @@
 //! - `count`: records only (lines split into the fixed columns, POS read);
 //! - `fields`: every field of every record typed: CHROM, POS, ID, REF,
 //!   ALT, QUAL, FILTER, every INFO value as its type, every FORMAT value of
-//!   every sample as its type, GT through the genotype matrix;
+//!   every sample as its type (strings through `str()`), GT through the
+//!   genotype matrix;
 //! - `gt`: the genotype matrix of every record, and the ALT allele count
 //!   per record from it.
 //!
@@ -60,7 +62,8 @@ fn fields(v: &RecordView<'_>, g: &mut Genotypes) -> Result<u64> {
                     c = mix(c, x.map_or(1, |x| x.to_bits() as u64));
                 }
             }
-            _ => c = mix(c, f.raw().map_or(0, |s| s.len() as u64)),
+            // a Flag (no str()) is there or not
+            _ => c = mix(c, f.str().or(f.raw()).map_or(0, |s| s.len() as u64)),
         }
     }
     if v.genotypes(g)? {
@@ -82,7 +85,7 @@ fn fields(v: &RecordView<'_>, g: &mut Genotypes) -> Result<u64> {
                     }
                 }
                 _ if f.name() == b"GT" => {}
-                _ => c = mix(c, f.raw().len() as u64),
+                _ => c = mix(c, f.str().unwrap_or(f.raw()).len() as u64),
             }
         }
     }

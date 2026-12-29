@@ -215,9 +215,11 @@ pub struct BcfHeader {
     hrecs: Vec<Hrec>,
     /// `##key=value` and `##key=<ID=x>` strings already present
     generic: HashSet<Vec<u8>>,
-    ids: Vec<Option<IdEntry>>,
+    /// by number (boxed: an IDX far past the others leaves every number
+    /// below it empty, and an empty one takes 8 bytes)
+    ids: Vec<Option<Box<IdEntry>>>,
     id_map: FxMap<Vec<u8>, usize>,
-    ctgs: Vec<Option<Contig>>,
+    ctgs: Vec<Option<Box<Contig>>>,
     ctg_map: FxMap<Vec<u8>, usize>,
     samples: Vec<Vec<u8>>,
     sample_set: HashSet<Vec<u8>>,
@@ -408,7 +410,7 @@ impl BcfHeader {
             None => None,
         };
         let id = set_idx(&mut self.ctgs, idx, &name)?;
-        self.ctgs[id] = Some(Contig { name: name.clone(), len });
+        self.ctgs[id] = Some(Box::new(Contig { name: name.clone(), len }));
         self.ctg_map.insert(name, id);
         if idx.is_none() {
             h.add_idx(id);
@@ -499,7 +501,7 @@ impl BcfHeader {
         let i = set_idx(&mut self.ids, idx, &name)?;
         let mut info = [15; 3];
         info[hl] = word;
-        self.ids[i] = Some(IdEntry { name: name.clone(), info });
+        self.ids[i] = Some(Box::new(IdEntry { name: name.clone(), info }));
         self.id_map.insert(name, i);
         if idx.is_none() {
             h.add_idx(i);
