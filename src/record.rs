@@ -71,17 +71,21 @@ enum Kind {
     Char,
     Str,
     Missing,
+    /// an INFO key without `=` and a value (htslib keeps these, any type)
+    NoValue,
+    /// text given as it is, for any type (copied from a record read)
+    Raw,
 }
 
 impl Kind {
     fn fits(self, t: Type) -> bool {
         matches!(
             (self, t),
-            (Kind::Missing, _)
+            (Kind::Missing | Kind::NoValue | Kind::Raw, _)
                 | (Kind::Int, Type::Integer)
                 | (Kind::Float, Type::Float)
                 | (Kind::Flag, Type::Flag)
-                | (Kind::Char, Type::Character)
+                | (Kind::Char | Kind::Str, Type::Character)
                 | (Kind::Str, Type::String)
         )
     }
@@ -337,6 +341,78 @@ impl Record {
         self.samples.push(b'.');
     }
 
+    /// INFO integers, any of them missing (`None` is `.`): `1,.,3`.
+    pub fn info_ints_opt(&mut self, key: InfoKey, v: &[Option<i32>]) {
+        let s = self.info.len();
+        put_list(&mut self.info, v, put_int);
+        self.info_field(key, if v.iter().any(Option::is_some) { Kind::Int } else { Kind::Missing }, s);
+    }
+
+    /// INFO floats, any of them missing (`None` is `.`).
+    pub fn info_floats_opt(&mut self, key: InfoKey, v: &[Option<f32>]) {
+        let s = self.info.len();
+        put_list(&mut self.info, v, put_float);
+        self.info_field(key, if v.iter().any(Option::is_some) { Kind::Float } else { Kind::Missing }, s);
+    }
+
+    /// An INFO key with no value (`DP` rather than `DP=5`), whatever its
+    /// type, as htslib keeps such keys.
+    pub fn info_key_only(&mut self, key: InfoKey) {
+        let s = self.info.len();
+        self.info_field(key, Kind::NoValue, s);
+    }
+
+    /// An INFO value as text, written as it is after `KEY=` whatever the
+    /// key's type: for copying values from a record read. No tabs, line
+    /// ends or `;`.
+    pub fn info_raw(&mut self, key: InfoKey, v: &[u8]) -> Result<()> {
+        if v.iter().any(|&c| matches!(c, b'\t' | b'\n' | b'\r' | b';')) {
+            bail!("'{}' cannot be an INFO value", String::from_utf8_lossy(v));
+        }
+        let s = self.info.len();
+        self.info.extend_from_slice(v);
+        self.info_field(key, Kind::Raw, s);
+        Ok(())
+    }
+
+    /// A sample's floats.
+    pub fn fmt_floats(&mut self, v: &[f32]) {
+        self.sample_sep(if v.is_empty() { Kind::Missing } else { Kind::Float });
+        if v.is_empty() {
+            self.samples.push(b'.');
+        }
+        for (i, x) in v.iter().enumerate() {
+            if i > 0 {
+                self.samples.push(b',');
+            }
+            put_float(&mut self.samples, *x);
+        }
+    }
+
+    /// A sample's integers, any of them missing (`None` is `.`).
+    pub fn fmt_ints_opt(&mut self, v: &[Option<i32>]) {
+        self.sample_sep(if v.iter().any(Option::is_some) { Kind::Int } else { Kind::Missing });
+        put_list(&mut self.samples, v, put_int);
+    }
+
+    /// A sample's floats, any of them missing (`None` is `.`).
+    pub fn fmt_floats_opt(&mut self, v: &[Option<f32>]) {
+        self.sample_sep(if v.iter().any(Option::is_some) { Kind::Float } else { Kind::Missing });
+        put_list(&mut self.samples, v, put_float);
+    }
+
+    /// A sample's value as text, written as it is whatever the key's type:
+    /// for copying values from a record read. No tabs, line ends or `:`;
+    /// empty writes nothing (as htslib writes an empty String).
+    pub fn fmt_raw(&mut self, v: &[u8]) -> Result<()> {
+        if v.iter().any(|&c| matches!(c, b'\t' | b'\n' | b'\r' | b':')) {
+            bail!("'{}' cannot be a FORMAT value", String::from_utf8_lossy(v));
+        }
+        self.sample_sep(Kind::Raw);
+        self.samples.extend_from_slice(v);
+        Ok(())
+    }
+
     /// Appends the record as one VCF line (no newline) to `out`, checking
     /// it against `h`: the contig, INFO and FORMAT keys and their types, and
     /// one value per FORMAT key for every sample.
@@ -394,7 +470,7 @@ impl Record {
                 out.push(b';');
             }
             out.extend_from_slice(d.id.as_bytes());
-            if d.ty != Type::Flag {
+            if f.kind == Kind::Raw || (d.ty != Type::Flag && f.kind != Kind::NoValue) {
                 out.push(b'=');
                 out.extend_from_slice(&self.info[f.start as usize..f.end as usize]);
             }
@@ -437,6 +513,22 @@ impl Record {
             out.extend_from_slice(&self.samples);
         }
         Ok(())
+    }
+}
+
+/// `a,b,.` (`None` as `.`), or `.` for none.
+fn put_list<T: Copy>(out: &mut Vec<u8>, v: &[Option<T>], put: impl Fn(&mut Vec<u8>, T)) {
+    if v.is_empty() {
+        out.push(b'.');
+    }
+    for (i, x) in v.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        match x {
+            Some(x) => put(out, *x),
+            None => out.push(b'.'),
+        }
     }
 }
 

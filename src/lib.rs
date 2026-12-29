@@ -17,6 +17,10 @@
 //! - [`Normaliser`] normalises VCF lines one at a time (one per thread),
 //!   and [`normalise_file`] a whole file on several threads (the `mmvt
 //!   norm` command).
+//! - [`Reader`] reads VCF (plain, gzip, BGZF, zstd) as bcftools reads it:
+//!   records are views into its buffer with typed INFO and FORMAT values
+//!   and a genotype matrix, one at a time or on several threads in order
+//!   ([`reader`]).
 //!
 //! ```
 //! use mmvt::{Header, Record, Writer, WriterOpts};
@@ -45,6 +49,7 @@ pub mod header;
 pub mod norm;
 pub mod num;
 mod par;
+pub mod reader;
 pub mod record;
 pub mod run;
 pub mod sort;
@@ -53,6 +58,7 @@ pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
+pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
 pub use run::{NormOpts, normalise_file};
 pub use writer::{Summary, Writer, WriterOpts};

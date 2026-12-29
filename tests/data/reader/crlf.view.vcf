@@ -1,0 +1,11 @@
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=q10,Description="Quality below 10">
+##FILTER=<ID=s50,Description="Less than 50% of samples have data">
+##contig=<ID=chr1,length=1000>
+##contig=<ID=chr2,length=2000>
+##INFO=<ID=I1,Number=1,Type=Integer,Description="Integer 1">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	a
+chr1	1	.	A	G	.	.	I1=1	GT	0/1
+chr1	2	.	A	G	.	.	I1=2	GT	1|1

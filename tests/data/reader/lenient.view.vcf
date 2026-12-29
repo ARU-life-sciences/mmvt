@@ -1,0 +1,24 @@
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=q10,Description="Quality below 10">
+##FILTER=<ID=s50,Description="Less than 50% of samples have data">
+##contig=<ID=chr1,length=1000>
+##contig=<ID=chr2,length=2000>
+##INFO=<ID=I1,Number=1,Type=Integer,Description="Integer 1">
+##INFO=<ID=I2,Number=2,Type=Integer,Description="Integer 2">
+##INFO=<ID=F1,Number=1,Type=Float,Description="Float 1">
+##INFO=<ID=F2,Number=2,Type=Float,Description="Float 2">
+##INFO=<ID=S1,Number=1,Type=String,Description="String 1">
+##INFO=<ID=FL,Number=0,Type=Flag,Description="A flag">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Depths">
+##FORMAT=<ID=GQ,Number=1,Type=Float,Description="Quality">
+##FORMAT=<ID=FT,Number=1,Type=String,Description="Filter">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	a	b
+chr1	5	.	A	G	30	q10	I1=7;I2=12,0;F1=1.5;F2=2.5,0.5	GT:DP	0/1:7	1/1:0
+chr1	6	.	A	G	0	PASS	I1=.;I2=.,-2147483640;S1	GT:DP:AD	0/1:.:.	1/1:3:.
+chr1	7	.	A	G	nan	.	I1=1;FL	GT:DP:AD:GQ:FT	0/1:1:.:.:.	1/1:2:3,4:5.5:PASS
+chr1	8	.	A	G	.	q10	I1;F1;S1;I2=.	GT:DP	0/1:5	1/1:7
+chr1	9	.	A	G	.	.	I1=1;I1=2	.	.	.
+chr1	10	.	A	G	.	.	I1=5	GT:DP	0/1:5	1/1:6

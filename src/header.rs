@@ -73,7 +73,7 @@ pub struct Def {
 }
 
 #[derive(Clone, Debug)]
-enum Meta {
+pub(crate) enum Meta {
     Contig(u32),
     Info(u32),
     Format(u32),
@@ -98,15 +98,18 @@ enum Meta {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Header {
-    fileformat: String,
-    metas: Vec<Meta>,
+    pub(crate) fileformat: String,
+    pub(crate) metas: Vec<Meta>,
     pub(crate) contigs: Vec<(String, Option<u64>)>,
-    contig_ids: HashMap<String, u32>,
+    pub(crate) contig_ids: HashMap<String, u32>,
     pub(crate) infos: Vec<Def>,
     pub(crate) formats: Vec<Def>,
     pub(crate) filters: Vec<(String, String)>,
-    samples: Vec<String>,
+    pub(crate) samples: Vec<String>,
     provenance: Option<String>,
+    /// a header read from a file keeps the file's own PASS line (htslib
+    /// moves it to the second line), without its `##` and newline
+    pub(crate) pass_line: Option<String>,
 }
 
 impl Default for Header {
@@ -128,6 +131,7 @@ impl Header {
             filters: vec![("PASS".to_string(), "All filters passed".to_string())],
             samples: Vec::new(),
             provenance: None,
+            pass_line: None,
         }
     }
 
@@ -367,7 +371,14 @@ impl Header {
         o.extend_from_slice(b"##fileformat=");
         o.extend_from_slice(self.fileformat.as_bytes());
         o.push(b'\n');
-        self.filter_line(0, o);
+        match &self.pass_line {
+            Some(l) => {
+                o.extend_from_slice(b"##");
+                o.extend_from_slice(l.as_bytes());
+                o.push(b'\n');
+            }
+            None => self.filter_line(0, o),
+        }
         for m in &self.metas {
             match *m {
                 Meta::Contig(i) => {
@@ -412,6 +423,55 @@ impl Header {
         o.extend_from_slice(b",Description=\"");
         o.extend_from_slice(escape(d).as_bytes());
         o.extend_from_slice(b"\">\n");
+    }
+}
+
+/// Looking things up, for headers read from a file
+/// ([`Reader`](crate::reader::Reader)) as well as built ones.
+impl Header {
+    /// The `##fileformat` value (`VCFv4.3`).
+    pub fn fileformat(&self) -> &str {
+        &self.fileformat
+    }
+
+    /// The sample names, in column order.
+    pub fn samples(&self) -> &[String] {
+        &self.samples
+    }
+
+    /// The column index of sample `name`.
+    pub fn sample_index(&self, name: &str) -> Option<usize> {
+        self.samples.iter().position(|s| s == name)
+    }
+
+    /// The number of contigs; their ids are `0..n_contigs()`.
+    pub fn n_contigs(&self) -> usize {
+        self.contigs.len()
+    }
+
+    /// The length of contig `id`, if the header gives one.
+    pub fn contig_len(&self, id: u32) -> Option<u64> {
+        self.contigs.get(id as usize).and_then(|c| c.1)
+    }
+
+    /// The key of FILTER `id` (`PASS` is always there).
+    pub fn filter_key(&self, id: &str) -> Option<FilterKey> {
+        self.filters.iter().position(|f| f.0 == id).map(|i| FilterKey(i as u32))
+    }
+
+    /// The name of a FILTER key.
+    pub fn filter_name(&self, k: FilterKey) -> Option<&str> {
+        self.filters.get(k.0 as usize).map(|f| f.0.as_str())
+    }
+
+    /// Every INFO definition with its key, in header order.
+    pub fn infos(&self) -> impl Iterator<Item = (InfoKey, &Def)> {
+        self.infos.iter().enumerate().map(|(i, d)| (InfoKey(i as u32), d))
+    }
+
+    /// Every FORMAT definition with its key, in header order.
+    pub fn formats(&self) -> impl Iterator<Item = (FormatKey, &Def)> {
+        self.formats.iter().enumerate().map(|(i, d)| (FormatKey(i as u32), d))
     }
 }
 

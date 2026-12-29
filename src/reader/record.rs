@@ -1,0 +1,640 @@
+//! A record as it sits in the reader's buffer, split into columns on
+//! demand.
+
+use super::gt::{GT_END, Genotypes, Gt, parse_gt};
+use super::value::{Field, Info};
+use super::{Fmt, Meta};
+use crate::header::{FormatKey, Header, InfoKey, Number, Type};
+use anyhow::{Result, anyhow, bail};
+use memchr::memchr;
+
+/// The fixed columns, found when the record is read.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fixed {
+    /// where each of CHROM..FORMAT ends (a tab or the end of the line);
+    /// `ends[8]` only if `n_cols > 8`
+    pub ends: [usize; 9],
+    /// 8, or 9 when there is a FORMAT column
+    pub n_cols: usize,
+    pub pos: u64,
+    pub contig: Option<u32>,
+}
+
+/// One data line: [`Reader::next`](super::Reader::next) or
+/// [`Records::next`](super::Records::next) hands it out, borrowing the
+/// reader's buffer until the next call.
+///
+/// CHROM, POS and the number of columns are checked when the record is
+/// read; everything else is read when asked for, so a record costs only
+/// what is taken from it. Values are read as bcftools 1.25 reads them
+/// (see the [module docs](super) for where mmvt differs).
+#[derive(Clone, Copy)]
+pub struct RecordView<'a> {
+    pub(crate) line: &'a [u8],
+    pub(crate) f: Fixed,
+    pub(crate) meta: &'a Meta,
+    pub(crate) fmt: Option<&'a Fmt>,
+    pub(crate) line_no: u64,
+    pub(crate) record_no: u64,
+}
+
+impl std::fmt::Debug for RecordView<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RecordView(line {}: {})", self.line_no, String::from_utf8_lossy(self.line))
+    }
+}
+
+impl<'a> RecordView<'a> {
+    fn col(&self, i: usize) -> &'a [u8] {
+        let start = if i == 0 { 0 } else { self.f.ends[i - 1] + 1 };
+        &self.line[start..self.f.ends[i]]
+    }
+
+    /// The header the record is read with.
+    pub fn header(&self) -> &'a Header {
+        &self.meta.header
+    }
+
+    /// The line number in the file (1-based, header lines counted).
+    pub fn line_no(&self) -> u64 {
+        self.line_no
+    }
+
+    /// The record number (1-based; empty lines are not records).
+    pub fn record_no(&self) -> u64 {
+        self.record_no
+    }
+
+    /// The whole line, without its line break.
+    pub fn line(&self) -> &'a [u8] {
+        self.line
+    }
+
+    /// CHROM.
+    pub fn chrom(&self) -> &'a [u8] {
+        self.col(0)
+    }
+
+    /// CHROM's id in the header (as [`Header::contig_name`]); None if the
+    /// header does not define it.
+    pub fn contig_id(&self) -> Option<u32> {
+        self.f.contig
+    }
+
+    /// POS, 1-based as written (0 for a telomere; also 0 for an empty POS,
+    /// as htslib reads it).
+    pub fn pos(&self) -> u64 {
+        self.f.pos
+    }
+
+    /// The ID column as it is (`.` when there is none).
+    pub fn id(&self) -> &'a [u8] {
+        self.col(2)
+    }
+
+    /// The IDs: the ID column split at `;`, none for `.` or empty.
+    pub fn ids(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        let c = self.col(2);
+        let none = c == b"." || c.is_empty();
+        c.split(|&b| b == b';').filter(move |_| !none)
+    }
+
+    /// REF.
+    pub fn ref_allele(&self) -> &'a [u8] {
+        self.col(3)
+    }
+
+    /// The ALT column as it is.
+    pub fn alt_column(&self) -> &'a [u8] {
+        self.col(4)
+    }
+
+    /// The ALT alleles, none for `.`.
+    pub fn alts(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        let c = self.col(4);
+        let none = c == b".";
+        c.split(|&b| b == b',').filter(move |_| !none)
+    }
+
+    /// REF and the ALTs.
+    pub fn n_alleles(&self) -> usize {
+        let c = self.col(4);
+        if c == b"." { 1 } else { 2 + memchr::memchr_iter(b',', c).count() }
+    }
+
+    /// QUAL; None for `.`. Read as htslib reads it (`atof`): `30x` is 30
+    /// and text that is not a number is 0.
+    pub fn qual(&self) -> Option<f32> {
+        let c = self.col(5);
+        if c == b"." { None } else { Some(super::parse::atof(c) as f32) }
+    }
+
+    /// The FILTER column as it is.
+    pub fn filter_column(&self) -> &'a [u8] {
+        self.col(6)
+    }
+
+    /// The FILTERs: none for `.`; otherwise the column split at `;`,
+    /// after dropping one `;` at the end (as htslib does; an empty name
+    /// between two `;` is kept, as htslib keeps it).
+    pub fn filters(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        let c = self.col(6);
+        let none = c == b".";
+        let c = c.strip_suffix(b";").unwrap_or(c);
+        c.split(|&b| b == b';').filter(move |_| !none)
+    }
+
+    /// Whether FILTER `name` is set.
+    pub fn has_filter(&self, name: &[u8]) -> bool {
+        self.filters().any(|f| f == name)
+    }
+
+    /// FILTER is `PASS` alone.
+    pub fn is_pass(&self) -> bool {
+        let c = self.col(6);
+        c == b"PASS" || c == b"PASS;"
+    }
+
+    /// The INFO column as it is.
+    pub fn info_column(&self) -> &'a [u8] {
+        self.col(7)
+    }
+
+    /// Every INFO field in order, as htslib keeps them: `.` is none, empty
+    /// entries (`;;`) and entries without a key (`=5`) are passed over, and
+    /// a key given twice is there twice.
+    pub fn info_fields(&self) -> InfoFields<'a> {
+        let c = self.col(7);
+        InfoFields { rest: if c == b"." { b"" } else { c }, meta: self.meta }
+    }
+
+    /// INFO field `name` (the first, if it is there twice).
+    pub fn info(&self, name: &[u8]) -> Option<Info<'a>> {
+        let c = self.col(7);
+        if c == b"." || name.is_empty() {
+            return None;
+        }
+        let mut rest = c;
+        loop {
+            let (entry, more) = match memchr(b';', rest) {
+                Some(i) => (&rest[..i], Some(&rest[i + 1..])),
+                None => (rest, None),
+            };
+            if let Some(tail) = entry.strip_prefix(name) {
+                // the name as it is in the line, which outlives `name`
+                let key = &entry[..name.len()];
+                if tail.is_empty() {
+                    return Some(self.meta.info_of(key, None));
+                }
+                if tail[0] == b'=' {
+                    return Some(self.meta.info_of(key, Some(&tail[1..])));
+                }
+            }
+            rest = more?;
+        }
+    }
+
+    /// INFO field `key`.
+    pub fn info_by_key(&self, key: InfoKey) -> Option<Info<'a>> {
+        let id = &self.meta.header.infos.get(key.0 as usize)?.id;
+        self.info(id.as_bytes())
+    }
+
+    /// Whether INFO field `name` is there (for a Flag: whether it is set).
+    pub fn has_info(&self, name: &[u8]) -> bool {
+        self.info(name).is_some()
+    }
+
+    /// The FORMAT column as it is (empty if there is none).
+    pub fn format_column(&self) -> &'a [u8] {
+        if self.f.n_cols > 8 { self.col(8) } else { b"" }
+    }
+
+    /// The FORMAT keys in order, without a second copy of a key (htslib
+    /// drops it, with its values). None when the header has no samples
+    /// (htslib then ignores FORMAT and the sample columns) or FORMAT is
+    /// `.`.
+    pub fn format_keys(&self) -> impl Iterator<Item = FormatField<'a>> + use<'a> {
+        let fmt = self.fmt;
+        fmt.into_iter().flat_map(|f| {
+            f.keys.iter().enumerate().filter(|(_, k)| !k.dup).map(move |(i, k)| FormatField {
+                name: &f.text[k.start..k.end],
+                key: k.key,
+                ty: k.ty,
+                number: k.number,
+                index: i,
+            })
+        })
+    }
+
+    /// Where FORMAT key `name` is in the FORMAT column (for
+    /// [`Sample::field`]).
+    pub fn format_index(&self, name: &[u8]) -> Option<usize> {
+        let f = self.fmt?;
+        f.keys.iter().position(|k| !k.dup && &f.text[k.start..k.end] == name)
+    }
+
+    /// Whether FORMAT has key `name`.
+    pub fn has_format(&self, name: &[u8]) -> bool {
+        self.format_index(name).is_some()
+    }
+
+    /// The number of samples (the header's).
+    pub fn n_samples(&self) -> usize {
+        self.meta.n_samples
+    }
+
+    pub(crate) fn err(&self, msg: impl std::fmt::Display) -> anyhow::Error {
+        anyhow!("line {}: {}:{}: {msg}", self.line_no, String::from_utf8_lossy(self.chrom()), self.f.pos)
+    }
+
+    /// The sample columns, after checking there are as many as the header
+    /// has samples (more are ignored, as htslib ignores them).
+    fn sample_text(&self) -> Result<(&'a Fmt, &'a [u8])> {
+        let n = self.meta.n_samples;
+        let Some(fmt) = self.fmt else {
+            bail!(self.err(format_args!("no FORMAT column, but the header has {n} samples")))
+        };
+        if let Some(e) = &fmt.err {
+            bail!(self.err(e));
+        }
+        if self.f.n_cols <= 8 || self.f.ends[8] >= self.line.len() {
+            bail!(self.err(format_args!("no sample columns, but the header has {n} samples")));
+        }
+        Ok((fmt, &self.line[self.f.ends[8] + 1..]))
+    }
+
+    fn too_few(&self, got: usize) -> anyhow::Error {
+        self.err(format_args!("{got} sample columns, but the header has {} samples", self.meta.n_samples))
+    }
+
+    /// Each sample's column.
+    ///
+    /// Fails if the record has no FORMAT column or fewer sample columns
+    /// than the header has samples (counting an empty last column as
+    /// missing, as htslib does), or htslib refuses its FORMAT column
+    /// (a key `.`, more than 255 keys). With no samples in the header, there
+    /// are none (htslib ignores FORMAT and the sample columns then); with
+    /// FORMAT `.`, the samples have no fields.
+    pub fn samples(&self) -> Result<Samples<'a>> {
+        let n = self.meta.n_samples;
+        if n == 0 {
+            return Ok(Samples { rest: b"", left: 0, index: 0, fmt: None, view: *self });
+        }
+        let (fmt, text) = self.sample_text()?;
+        if !fmt.keys.is_empty() {
+            // n columns: n - 1 tabs, and the last column not empty at the end
+            let mut tabs = memchr::memchr_iter(b'\t', text);
+            let mut last = 0;
+            for k in 0..n - 1 {
+                match tabs.next() {
+                    Some(i) => last = i + 1,
+                    None => return Err(self.too_few(k + 1)),
+                }
+            }
+            if last == text.len() {
+                return Err(self.too_few(n - 1));
+            }
+        }
+        Ok(Samples { rest: text, left: n, index: 0, fmt: Some(fmt), view: *self })
+    }
+
+    /// Sample `i`'s column (counting from 0), found by scanning the
+    /// columns before it.
+    pub fn sample(&self, i: usize) -> Result<Option<Sample<'a>>> {
+        Ok(self.samples()?.nth(i))
+    }
+
+    /// Every sample's GT, into `g` (resized as needed, so reuse one for
+    /// every record): htslib's encoding, as `bcf_get_genotypes` gives it.
+    /// False, with `g` empty, if FORMAT has no GT (or the header no
+    /// samples).
+    ///
+    /// A sample whose column stops before GT has a missing GT (`.`, ploidy
+    /// 1); htslib reads it as the number -65.
+    pub fn genotypes(&self, g: &mut Genotypes) -> Result<bool> {
+        let n = self.meta.n_samples;
+        if n == 0 {
+            g.start(0, 0);
+            return Ok(false);
+        }
+        let (fmt, text) = self.sample_text()?;
+        let Some(k) = fmt.gt else {
+            g.start(0, 0);
+            return Ok(false);
+        };
+        let v44 = self.meta.v44;
+        let mut stride = if g.ploidy == 0 { 2 } else { g.ploidy };
+        if !self.fits(n, stride) {
+            stride = 1;
+        }
+        g.start(n, stride);
+        let mut max = 1;
+        let mut p = 0;
+        let len = text.len();
+        for s in 0..n {
+            // nothing left: this column and any after it are missing
+            if p >= len {
+                return Err(self.too_few(s));
+            }
+            let col_end = memchr(b'\t', &text[p..]).map_or(len, |i| p + i);
+            let col = &text[p..col_end];
+            // GT is field k of the column
+            let mut field = if k == 0 {
+                Some(&col[..memchr(b':', col).unwrap_or(col.len())])
+            } else {
+                nth_field(col, k)
+            };
+            // an empty GT that ends the line is left out, as htslib reads it
+            if field.is_some_and(|f| f.is_empty() && col_end == len && f.as_ptr() as usize == col.as_ptr() as usize + col.len()) {
+                field = None;
+            }
+            let row = s * stride;
+            match field {
+                Some(f) if stride == 2
+                    && f.len() == 3
+                    && f[0].is_ascii_digit()
+                    && f[2].is_ascii_digit()
+                    && (f[1] == b'/' || f[1] == b'|') =>
+                {
+                    let ph = i32::from(f[1] == b'|');
+                    g.data[row] = ((f[0] - b'0') as i32 + 1) << 1 | ph;
+                    g.data[row + 1] = ((f[2] - b'0') as i32 + 1) << 1 | ph;
+                    max = 2;
+                }
+                _ => {
+                    let mut one = std::mem::take(&mut g.one);
+                    one.clear();
+                    let ploidy = match field {
+                        Some(f) => parse_gt(f, v44, &mut one)
+                            .map_err(|e| self.err(format_args!("sample {}: GT '{}': {}", s + 1, String::from_utf8_lossy(f), e.message())))?,
+                        None => {
+                            one.push(0);
+                            1
+                        }
+                    };
+                    if ploidy > stride {
+                        if !self.fits(n, ploidy) {
+                            bail!(self.err(format_args!("sample {}: a ploidy of {ploidy} for {n} samples is more than mmvt holds for a line of {} bytes", s + 1, self.line.len())));
+                        }
+                        g.widen(ploidy, s);
+                        stride = ploidy;
+                    }
+                    let row = s * stride;
+                    g.data[row..row + ploidy].copy_from_slice(&one);
+                    for x in &mut g.data[row + ploidy..row + stride] {
+                        *x = GT_END;
+                    }
+                    max = max.max(ploidy);
+                    g.one = one;
+                }
+            }
+            p = col_end + 1;
+        }
+        if max < stride {
+            g.narrow(max);
+        }
+        Ok(true)
+    }
+
+    /// Whether `n` samples of ploidy `p` are a reasonable size for this
+    /// line (each allele takes at least one byte of it, but one sample of
+    /// a huge ploidy would make every row that wide).
+    fn fits(&self, n: usize, p: usize) -> bool {
+        n.saturating_mul(p) <= self.line.len().saturating_mul(16).saturating_add(1 << 24)
+    }
+}
+
+/// Field `k` (from 0) of a sample column, None if the column stops before.
+#[inline]
+fn nth_field(col: &[u8], k: usize) -> Option<&[u8]> {
+    let mut rest = col;
+    for _ in 0..k {
+        rest = &rest[memchr(b':', rest)? + 1..];
+    }
+    Some(&rest[..memchr(b':', rest).unwrap_or(rest.len())])
+}
+
+/// The INFO fields of a record ([`RecordView::info_fields`]).
+#[derive(Clone)]
+pub struct InfoFields<'a> {
+    rest: &'a [u8],
+    meta: &'a Meta,
+}
+
+impl<'a> Iterator for InfoFields<'a> {
+    type Item = Info<'a>;
+    fn next(&mut self) -> Option<Info<'a>> {
+        loop {
+            if self.rest.is_empty() {
+                return None;
+            }
+            let (entry, rest) = match memchr(b';', self.rest) {
+                Some(i) => (&self.rest[..i], &self.rest[i + 1..]),
+                None => (self.rest, &b""[..]),
+            };
+            self.rest = rest;
+            let (name, value) = match memchr(b'=', entry) {
+                Some(i) => (&entry[..i], Some(&entry[i + 1..])),
+                None => (entry, None),
+            };
+            if !name.is_empty() {
+                return Some(self.meta.info_of(name, value));
+            }
+        }
+    }
+}
+
+/// A FORMAT key of a record ([`RecordView::format_keys`]).
+#[derive(Clone, Copy, Debug)]
+pub struct FormatField<'a> {
+    /// its name
+    pub name: &'a [u8],
+    /// its key, if the header defines it
+    pub key: Option<FormatKey>,
+    /// its type (String if the header does not define it)
+    pub ty: Type,
+    /// its Number (1 if the header does not define it)
+    pub number: Number,
+    /// where it is in the FORMAT column, for [`Sample::field`]
+    pub index: usize,
+}
+
+/// The sample columns of a record ([`RecordView::samples`]).
+#[derive(Clone)]
+pub struct Samples<'a> {
+    rest: &'a [u8],
+    left: usize,
+    index: usize,
+    fmt: Option<&'a Fmt>,
+    view: RecordView<'a>,
+}
+
+impl<'a> Iterator for Samples<'a> {
+    type Item = Sample<'a>;
+    fn next(&mut self) -> Option<Sample<'a>> {
+        if self.left == 0 {
+            return None;
+        }
+        let fmt = self.fmt?;
+        let (end, at_end) = match memchr(b'\t', self.rest) {
+            Some(i) => (i, false),
+            None => (self.rest.len(), true),
+        };
+        let raw = &self.rest[..end];
+        self.rest = self.rest.get(end + 1..).unwrap_or(b"");
+        self.left -= 1;
+        self.index += 1;
+        Some(Sample { raw, index: self.index - 1, fmt, view: self.view, at_end })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.left, Some(self.left))
+    }
+}
+
+impl ExactSizeIterator for Samples<'_> {}
+
+/// One sample's column ([`RecordView::samples`]).
+#[derive(Clone, Copy)]
+pub struct Sample<'a> {
+    raw: &'a [u8],
+    index: usize,
+    fmt: &'a Fmt,
+    view: RecordView<'a>,
+    /// the column ends the line
+    at_end: bool,
+}
+
+impl std::fmt::Debug for Sample<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Sample({}: {})", self.index, String::from_utf8_lossy(self.raw))
+    }
+}
+
+impl<'a> Sample<'a> {
+    /// Which sample (from 0, in the header's order).
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The column as it is.
+    pub fn raw(&self) -> &'a [u8] {
+        self.raw
+    }
+
+    /// Field `index` of the column, None if the column stops before it.
+    /// An empty field that ends the line is left out too, as htslib reads
+    /// it (`0/1:` as the last column).
+    fn nth(&self, index: usize) -> Option<&'a [u8]> {
+        let f = nth_field(self.raw, index)?;
+        let ends_line = self.at_end && f.as_ptr() as usize == self.raw.as_ptr() as usize + self.raw.len();
+        if f.is_empty() && ends_line { None } else { Some(f) }
+    }
+
+    /// The value of the FORMAT key at `index` in the FORMAT column; `.`
+    /// if the column stops before it. None past the last key, or for a
+    /// second copy of a key.
+    pub fn field(&self, index: usize) -> Option<Field<'a>> {
+        let k = self.fmt.keys.get(index)?;
+        if k.dup {
+            return None;
+        }
+        let raw = self.nth(index).unwrap_or(b".");
+        Some(Field {
+            raw,
+            name: &self.fmt.text[k.start..k.end],
+            ty: k.ty,
+            line: self.view.line_no,
+            sample: self.index,
+        })
+    }
+
+    /// The value of FORMAT key `name`; None if FORMAT does not have it.
+    pub fn get(&self, name: &[u8]) -> Option<Field<'a>> {
+        self.field(self.view.format_index(name)?)
+    }
+
+    /// The GT, decoded into `buf`; None if FORMAT has no GT.
+    pub fn gt<'b>(&self, buf: &'b mut Vec<i32>) -> Result<Option<Gt<'b>>> {
+        let Some(k) = self.fmt.gt else { return Ok(None) };
+        buf.clear();
+        match self.nth(k) {
+            Some(f) => {
+                parse_gt(f, self.view.meta.v44, buf).map_err(|e| {
+                    self.view.err(format_args!("sample {}: GT '{}': {}", self.index + 1, String::from_utf8_lossy(f), e.message()))
+                })?;
+            }
+            None => buf.push(0),
+        }
+        Ok(Some(Gt(buf)))
+    }
+}
+
+/// Reads the fixed columns of `line`: Err if there are fewer than 8 or POS
+/// cannot be read (as htslib refuses them).
+#[inline]
+pub(crate) fn split_fixed(line: &[u8]) -> Result<Fixed, String> {
+    let mut ends = [0usize; 9];
+    let mut start = 0;
+    let mut n_cols = 9;
+    for (i, e) in ends.iter_mut().enumerate() {
+        match memchr(b'\t', &line[start..]) {
+            Some(t) => {
+                *e = start + t;
+                start += t + 1;
+            }
+            None => {
+                *e = line.len();
+                if i < 7 {
+                    return Err(format!("{} columns, a VCF record has at least 8", i + 1));
+                }
+                n_cols = i + 1;
+                break;
+            }
+        }
+    }
+    let p = &line[ends[0] + 1..ends[1]];
+    let pos = read_pos(p).ok_or_else(|| format!("POS '{}' is not a position", String::from_utf8_lossy(p)))?;
+    Ok(Fixed { ends, n_cols, pos, contig: None })
+}
+
+/// POS as htslib reads it: digits (a `+` first is allowed), at most 2^62 -
+/// 1; empty is 0.
+#[inline]
+fn read_pos(p: &[u8]) -> Option<u64> {
+    if !p.is_empty() && p.len() <= 18 && p.iter().all(u8::is_ascii_digit) {
+        return Some(p.iter().fold(0u64, |n, &c| n * 10 + (c - b'0') as u64));
+    }
+    let (v, used, overflow) = super::parse::str2uint(p, 62);
+    (used == p.len() && !overflow).then_some(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn positions_as_htslib_reads_them() {
+        assert_eq!(read_pos(b"5"), Some(5));
+        assert_eq!(read_pos(b"+5"), Some(5));
+        assert_eq!(read_pos(b""), Some(0));
+        assert_eq!(read_pos(b"0"), Some(0));
+        assert_eq!(read_pos(b"4611686018427387903"), Some((1 << 62) - 1));
+        assert_eq!(read_pos(b"4611686018427387904"), None);
+        assert_eq!(read_pos(b"5x"), None);
+        assert_eq!(read_pos(b"-5"), None);
+    }
+
+    #[test]
+    fn columns() {
+        assert!(split_fixed(b"1\t2\t3\t4\t5\t6\t7").is_err());
+        let f = split_fixed(b"1\t2\t3\t4\t5\t6\t7\t8").unwrap();
+        assert_eq!((f.n_cols, f.ends[7]), (8, 15));
+        let f = split_fixed(b"1\t2\t3\t4\t5\t6\t7\t8\tGT\t0").unwrap();
+        assert_eq!((f.n_cols, f.ends[8]), (9, 18));
+        assert_eq!(nth_field(b"0/1:5", 1), Some(&b"5"[..]));
+        assert_eq!(nth_field(b"0/1", 1), None);
+        assert_eq!(nth_field(b"0/1:", 1), Some(&b""[..]));
+    }
+}

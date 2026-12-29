@@ -1,0 +1,62 @@
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=q10,Description="Quality below 10">
+##FILTER=<ID=s50,Description="Less than 50% of samples have data">
+##contig=<ID=chr1,length=1000>
+##contig=<ID=chr2,length=2000>
+##INFO=<ID=I1,Number=1,Type=Integer,Description="Integer 1">
+##INFO=<ID=I2,Number=2,Type=Integer,Description="Integer 2">
+##INFO=<ID=IA,Number=A,Type=Integer,Description="Integer A">
+##INFO=<ID=IR,Number=R,Type=Integer,Description="Integer R">
+##INFO=<ID=IG,Number=G,Type=Integer,Description="Integer G">
+##INFO=<ID=IX,Number=.,Type=Integer,Description="Integer .">
+##INFO=<ID=F1,Number=1,Type=Float,Description="Float 1">
+##INFO=<ID=F2,Number=2,Type=Float,Description="Float 2">
+##INFO=<ID=FA,Number=A,Type=Float,Description="Float A">
+##INFO=<ID=FR,Number=R,Type=Float,Description="Float R">
+##INFO=<ID=FG,Number=G,Type=Float,Description="Float G">
+##INFO=<ID=FX,Number=.,Type=Float,Description="Float .">
+##INFO=<ID=C1,Number=1,Type=Character,Description="Character 1">
+##INFO=<ID=C2,Number=2,Type=Character,Description="Character 2">
+##INFO=<ID=CA,Number=A,Type=Character,Description="Character A">
+##INFO=<ID=CR,Number=R,Type=Character,Description="Character R">
+##INFO=<ID=CG,Number=G,Type=Character,Description="Character G">
+##INFO=<ID=CX,Number=.,Type=Character,Description="Character .">
+##INFO=<ID=S1,Number=1,Type=String,Description="String 1">
+##INFO=<ID=S2,Number=2,Type=String,Description="String 2">
+##INFO=<ID=SA,Number=A,Type=String,Description="String A">
+##INFO=<ID=SR,Number=R,Type=String,Description="String R">
+##INFO=<ID=SG,Number=G,Type=String,Description="String G">
+##INFO=<ID=SX,Number=.,Type=String,Description="String .">
+##INFO=<ID=FL,Number=0,Type=Flag,Description="A flag">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=FI1,Number=1,Type=Integer,Description="Integer 1">
+##FORMAT=<ID=FI2,Number=2,Type=Integer,Description="Integer 2">
+##FORMAT=<ID=FIA,Number=A,Type=Integer,Description="Integer A">
+##FORMAT=<ID=FIR,Number=R,Type=Integer,Description="Integer R">
+##FORMAT=<ID=FIG,Number=G,Type=Integer,Description="Integer G">
+##FORMAT=<ID=FIX,Number=.,Type=Integer,Description="Integer .">
+##FORMAT=<ID=FF1,Number=1,Type=Float,Description="Float 1">
+##FORMAT=<ID=FF2,Number=2,Type=Float,Description="Float 2">
+##FORMAT=<ID=FFA,Number=A,Type=Float,Description="Float A">
+##FORMAT=<ID=FFR,Number=R,Type=Float,Description="Float R">
+##FORMAT=<ID=FFG,Number=G,Type=Float,Description="Float G">
+##FORMAT=<ID=FFX,Number=.,Type=Float,Description="Float .">
+##FORMAT=<ID=FS1,Number=1,Type=String,Description="String 1">
+##FORMAT=<ID=FS2,Number=2,Type=String,Description="String 2">
+##FORMAT=<ID=FSA,Number=A,Type=String,Description="String A">
+##FORMAT=<ID=FSR,Number=R,Type=String,Description="String R">
+##FORMAT=<ID=FSG,Number=G,Type=String,Description="String G">
+##FORMAT=<ID=FSX,Number=.,Type=String,Description="String .">
+##FORMAT=<ID=FC1,Number=1,Type=Character,Description="Character 1">
+##FORMAT=<ID=FC2,Number=2,Type=Character,Description="Character 2">
+##FORMAT=<ID=FCA,Number=A,Type=Character,Description="Character A">
+##FORMAT=<ID=FCR,Number=R,Type=Character,Description="Character R">
+##FORMAT=<ID=FCG,Number=G,Type=Character,Description="Character G">
+##FORMAT=<ID=FCX,Number=.,Type=Character,Description="Character .">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	a	b	c
+chr1	10	rs1	A	C	30	PASS	I1=5;I2=1,2;IA=3;IR=1,.;IG=1,2,3;IX=7,8,9,10	GT:FI1:FI2:FIA:FIR:FIG:FIX	0/1:5:1,2:3:4,5:1,2,3:9	1/1:.:.,2:.:.,.:.,.,.:.	./.:-3:-1,0:.:7,.:.,1,.:1,2,3,4
+chr1	20	.	G	T,TA	.	q10;s50	F1=0.5;F2=1e-5,.;FA=.5,1.25;FR=0,1,2;FG=.,.,.,.,.,.;FX=nan,inf,-inf	GT:FF1:FF2:FFA:FFR:FFG:FFX	0|1:0.5:1,.:.,2.5:1e3,2,3:.:nan	1|2:.:.,.:1,.:0,0,0:1,2,3,4,5,6:inf,-inf	0|0:3.14159:.5,.25:7,8:.,.,.:.,1,.,1,.,1:-0
+chr2	5	id1;id2	AC	A	99.5	.	C1=A;C2=a,b;CA=x;CR=.,y;S1=hello;S2=a%3Ab,c%2Cd;SA=x y;SR=.,.;SX=free=text;FL	GT:FS1:FS2:FSA:FSX:FC1:FC2	1:a:b,c:x:p,q,r:A:B,C	0:a%3Ab:.,.:.:.:.:.,D	.:z:y,x:w:v:Q:R,S
+chr2	6	.	N	<DEL>	0	PASS	.	GT	0/0	0/1	1/1
+chr2	7	.	T	.	1e2	s50	I1=.;F1=.;S1=.;C1=.	GT:FI1:FF1:FS1:FC1	.:.:.:.:.	0:1:1:a:b	1:.:.:.:.
