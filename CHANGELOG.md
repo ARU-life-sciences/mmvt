@@ -18,3 +18,8 @@
   `par_chunks`). Errors carry the line number. See `docs/reader.md`.
 - A `<DEL>` with no END or SVLEN, which bcftools 1.25 moves to position 1, is moved there too, to
   match, and mmvt warns about it.
+- BCF 2.2, as htslib 1.25 reads and writes it: `mmvt norm` reads BCF (sniffed) and writes it with
+  `-O b`, `-O u` or a `.bcf` name (bcftools' rules for `-O` and names, so `-O z -o x.vcf` now writes
+  plain VCF), matching bcftools after decompression; `mmvt view` converts VCF and BCF as `bcftools
+  view` does. `Writer` writes BCF (`WriterOpts::bcf`), and `mmvt::bcf` has the header dictionary,
+  a typed record view, `format_record` (VCF from BCF) and `Encoder` (BCF from VCF).

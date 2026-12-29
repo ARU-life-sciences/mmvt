@@ -2,12 +2,16 @@
 
 mmvt reproduces `bcftools norm -f` 1.25 byte for byte. These are the bcftools behaviours found
 while porting `vcfnorm.c`: first 1.24 (tag commit fb9f0f78), then 1.25 (tag commit 09795cc2),
-which mmvt now follows. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
+which mmvt now follows. BCF-03 to BCF-05 were found while porting htslib 1.25's BCF reading and
+writing (`vcf_parse`, `vcf_format`, `bcf_write`; see docs/bcf.md). Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
 
 | ID | finding | category | severity | evidence | mmvt |
 |---|---|---|---|---|---|
 | BCF-01 | a `<DEL>` with neither END nor SVLEN is moved to position 1 of its sequence (1.24, 1.25; develop by code) | bug: wrong output | medium | Confirmed | reproduces it, counts it (`Stats::unsized_sv`), warns |
 | BCF-02 | a `<DUP>` with `SVLEN=.` is moved to position 1 (1.24 only; fixed in 1.25 by 106d06eb) | bug: wrong output | medium | Confirmed | follows 1.25: leaves it (edge record `dup_svlen_missing_kept`) |
+| BCF-03 | `norm -Ob/-Ou` with an INFO or FORMAT tag missing from the header exits 0 and writes BCF that htslib can't read (`view -Ob` refuses the same input) | bug: corrupt output | medium | Confirmed | refuses it: exit 1, naming the tag and record |
+| BCF-04 | a GT a sample leaves out is written `-65` in VCF (VCF in, before VCFv4.4; `/-65` from VCFv4.4 VCF or BCF), which htslib can't read back | bug: wrong output | medium | Confirmed | `view` and BCF reading reproduce it; `norm` on VCF copies the input text |
+| BCF-05 | an empty String FORMAT field is written to VCF as a NUL byte (and read as missing when it ends the line, empty elsewhere) | bug: wrong output | low | Confirmed | reproduces it (`view`, BCF in) |
 
 ## BCF-01
 
@@ -48,3 +52,37 @@ of what mmvt copies is in docs/divergences.md):
 - AC and AN are recalculated from GT (`--no-update` to turn off), but only when records are merged
   (`-m +`, `merge_biallelics_to_multiallelic`) or REF is fixed (`-c s`, `fix_ref`), neither of
   which mmvt offers; plain `norm -f` leaves them.
+
+## BCF-03
+
+`vcf_parse_info()` gives an undefined INFO tag a temporary dictionary entry (`assuming
+Type=String`) but the header already written to the output doesn't have it. `bcf_write()` checks
+`v->errcode` and refuses such a record (`Unchecked error (2 Tag not defined in header)`), which is
+what `bcftools view -Ob` reports. `bcftools norm` writes through `bcf_write()` too, but the
+record it writes no longer carries the error code (where norm loses it was not traced), so the
+write succeeds: the BCF holds an INFO key of 2 in a dictionary of two entries and
+`bcf_record_check()` rejects it on reading (`Invalid INFO id 2`). An undefined FORMAT tag does the same. VCF output fails cleanly
+(`vcf_format`: "the INFO tag id=2 is too large"). mmvt's encoder refuses the record ("INFO XX is
+not in the header, which BCF needs"), so `mmvt norm -O b` fails where bcftools succeeds.
+
+## BCF-04
+
+`vcf_parse_format_fill5()` fills a field a sample leaves out (`DP:GT` with sample `7`) with
+`bcf_int32_missing` as the first GT value, where a written `.` is 0 (allele missing, unphased).
+`bcf_enc_vint()` stores it as int8 `0x80`, and `bcf_format_gt()` formats it as an allele:
+`(0x80 >> 1) - 1` = -65. Reading the record from BCF before VCFv4.4 hides it: `bcf_record_check()`
+→ `updatephasing` sets bit 0, which turns `0x80` into `0x81`, vector end, written `.`. From
+VCFv4.4 there is no such update and the phasing prefix adds a `/`. Either way htslib can't read
+the VCF it wrote ("Couldn't read GT data"). The same happens to an empty GT at the end of a line
+(`9:0/1:` with `GT` last), which is read as left out (BCF-05). mmvt writes what htslib writes; a
+fix would be `x[0] = 0` in fill5's GT branch, as for an empty field.
+
+## BCF-05
+
+An empty String field (`0/1:` under `GT:FT`, not at the end of the line) is stored as one NUL
+byte, and `vcf_format()` copies that byte into the VCF line (`0/1:^@`); htslib then refuses the
+VCF ("Unexpected character found in FORMAT fields"). The same field at the end of the line is read
+as left out and written `.`, because `vcf_parse_format_fill5()` stops at the end of the line
+before reading it. Empty Integer fields are missing either way; an empty Float field becomes 0
+(with an "Extreme FORMAT value" warning) except at the end of the line, where it is missing. mmvt
+reads and writes all of these as htslib does.

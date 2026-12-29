@@ -49,7 +49,7 @@ fn errors_exit_1_with_a_message() {
     let cases: [(&[&str], &str); 4] = [
         (&["norm", "-f", "/nonexistent/ref.fa", "x.vcf"], "reference"),
         (&["norm", "-f", r.to_str().unwrap(), "/nonexistent/in.vcf"], "cannot open"),
-        (&["norm", "-f", r.to_str().unwrap(), "-O", "b", "x.vcf"], "BCF"),
+        (&["norm", "-f", r.to_str().unwrap(), "-O", "u5", "x.vcf"], "compression level"),
         (&["norm", "-f", r.to_str().unwrap(), "-c", "s", "x.vcf"], "-c s"),
     ];
     for (args, says) in cases {
@@ -126,4 +126,40 @@ fn a_closed_pipe_ends_quietly() {
     let o = c.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     std::fs::remove_file(&input).unwrap();
+}
+
+fn bcf_data(f: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bcf").join(f)
+}
+
+/// BCF through pipes: `norm -O u` to stdout, then `view` from stdin back to
+/// VCF, which is bcftools' `norm -c w` output; `.bcf` names write BCF; a
+/// tag missing from the header is an error for BCF output.
+#[test]
+fn bcf_through_pipes_and_names() {
+    let r = bcf_data("ref.fa");
+    let o = mmvt().args(["norm", "-q", "--no-provenance", "-c", "w", "-O", "u", "-f"]).arg(&r).arg(bcf_data("in.bcf")).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(o.stdout.starts_with(&[0x1f, 0x8b]), "-O u is BGZF (level 0)");
+    let mut c = mmvt().args(["view", "-q", "--no-provenance", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(&o.stdout).unwrap();
+    let v = c.wait_with_output().unwrap();
+    assert!(v.status.success());
+    assert!(v.stdout == std::fs::read(bcf_data("expected.w.vcf")).unwrap(), "norm -O u | view -");
+    // a .bcf name writes BCF, which reads back to the same VCF
+    let out = tmp("cli-out.bcf");
+    let o = mmvt().args(["view", "-q", "--no-provenance", "-o"]).arg(&out).arg(bcf_data("v44.vcf")).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let o = mmvt().args(["view", "-q", "--no-provenance"]).arg(&out).output().unwrap();
+    assert!(o.stdout == std::fs::read(bcf_data("expected.v44.view.vcf")).unwrap());
+    std::fs::remove_file(&out).unwrap();
+    // FORMAT XX is not in the header
+    let bad = tmp("cli-undeclared.vcf");
+    let mut v = std::fs::read(bcf_data("v44.vcf")).unwrap();
+    v.extend_from_slice(b"chr1\t5\t.\tA\tG\t.\t.\t.\tXX\t1\t1\t1\t1\t1\n");
+    std::fs::write(&bad, v).unwrap();
+    let o = mmvt().args(["view", "-q", "-O", "u"]).arg(&bad).output().unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o.stderr).contains("FORMAT XX is not in the header"), "{}", text(&o.stderr));
+    std::fs::remove_file(&bad).unwrap();
 }

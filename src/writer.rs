@@ -1,7 +1,9 @@
 //! Writing a VCF: the header, then records, normalised against the
 //! reference if one is given (and put back in order as bcftools does), to
-//! plain text or BGZF (mm-io's parallel writer).
+//! plain text or BGZF (mm-io's parallel writer), or to BCF as htslib writes
+//! it.
 
+use crate::bcf::{BcfHeader, Encoder};
 use crate::header::Header;
 use crate::norm::{AlleleCase, CheckRef, Normaliser, Outcome, Stats};
 use crate::record::Record;
@@ -24,8 +26,11 @@ pub struct WriterOpts {
     /// bcftools norm's `--site-win`: how far records may move and still be
     /// put back in order
     pub site_window: i64,
-    /// BGZF output: `None` decides from the name (`.gz`, `.bgz`)
+    /// BGZF output: `None` decides from the name (`.gz`, `.bgz`); for BCF,
+    /// `false` writes it uncompressed (as `bcftools -O u`)
     pub bgzf: Option<bool>,
+    /// BCF output: `None` decides from the name (`.bcf`)
+    pub bcf: Option<bool>,
     /// BGZF compression level (0-12)
     pub level: u32,
     /// threads compressing BGZF
@@ -40,6 +45,7 @@ impl Default for WriterOpts {
             allele_case: AlleleCase::Keep,
             site_window: 1000,
             bgzf: None,
+            bcf: None,
             level: mmio::bgzf::DEFAULT_LEVEL,
             threads: 1,
         }
@@ -98,6 +104,26 @@ pub fn is_bgzf_name(p: &Path) -> bool {
     n.ends_with(".gz") || n.ends_with(".bgz")
 }
 
+/// Creates `path` (`-` for stdout) and works out what to write there:
+/// BCF or VCF (`bcf`, else from a `.bcf` name), and BGZF or not (`bgzf`,
+/// else from a `.gz`/`.bgz` name; BCF is compressed unless `bgzf` is
+/// `Some(false)`). Returns the file, BCF, BGZF, and the path if a file.
+#[allow(clippy::type_complexity)]
+pub(crate) fn open_output(
+    path: &Path,
+    bcf: Option<bool>,
+    bgzf: Option<bool>,
+) -> Result<(Box<dyn Write + Send>, bool, bool, Option<PathBuf>)> {
+    if path.as_os_str() == "-" {
+        let bcf = bcf.unwrap_or(false);
+        return Ok((Box::new(io::stdout()), bcf, bgzf.unwrap_or(bcf), None));
+    }
+    let f = std::fs::File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
+    let bcf = bcf.unwrap_or_else(|| crate::bcf::is_bcf_name(path));
+    let bgzf = bgzf.unwrap_or_else(|| bcf || is_bgzf_name(path));
+    Ok((Box::new(f), bcf, bgzf, Some(path.to_path_buf())))
+}
+
 /// What a [`Writer`] wrote.
 #[derive(Clone, Debug, Default)]
 pub struct Summary {
@@ -147,24 +173,23 @@ pub struct Writer {
     normed: Vec<u8>,
     records: u64,
     path: Option<PathBuf>,
+    /// BCF output: the header records are encoded against, and the encoder
+    bcf: Option<(BcfHeader, Encoder)>,
+    rec: Vec<u8>,
 }
 
 impl Writer {
     /// Creates `path` (`-` for stdout) and writes the header.
     pub fn create(path: impl AsRef<Path>, header: Header, opts: &WriterOpts) -> Result<Writer> {
-        let path = path.as_ref();
-        let (w, bgzf, p): (Box<dyn Write + Send>, bool, Option<PathBuf>) = if path.as_os_str() == "-" {
-            (Box::new(io::stdout()), opts.bgzf.unwrap_or(false), None)
-        } else {
-            let f = std::fs::File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
-            (Box::new(f), opts.bgzf.unwrap_or_else(|| is_bgzf_name(path)), Some(path.to_path_buf()))
-        };
-        let mut wr = Writer::to_writer(w, bgzf, header, opts)?;
+        let (w, bcf, bgzf, p) = open_output(path.as_ref(), opts.bcf, opts.bgzf)?;
+        let opts = WriterOpts { bcf: Some(bcf), ..opts.clone() };
+        let mut wr = Writer::to_writer(w, bgzf, header, &opts)?;
         wr.path = p;
         Ok(wr)
     }
 
-    /// Writes to `w` (BGZF if `bgzf`), starting with the header.
+    /// Writes to `w` (BGZF if `bgzf`), starting with the header. With
+    /// `opts.bcf` `Some(true)`, writes BCF (uncompressed unless `bgzf`).
     pub fn to_writer(w: Box<dyn Write + Send>, bgzf: bool, header: Header, opts: &WriterOpts) -> Result<Writer> {
         let norm = match &opts.reference {
             Some(r) => {
@@ -175,17 +200,30 @@ impl Writer {
             }
             None => None,
         };
-        let mut out = Sink::new(w, bgzf, opts.threads, opts.level);
-        out.write_all(&header.to_bytes())?;
+        let (out, bcf) = if opts.bcf == Some(true) {
+            let h = BcfHeader::parse(&header.to_bytes())?;
+            let level = if bgzf { opts.level } else { 0 };
+            (crate::bcf::sink(w, &h, opts.threads, level)?, Some((h, Encoder::new())))
+        } else {
+            let mut out = Sink::new(w, bgzf, opts.threads, opts.level);
+            out.write_all(&header.to_bytes())?;
+            (out, None)
+        };
+        let mut buf = SiteBuffer::new(opts.site_window);
+        if bcf.is_some() {
+            buf = buf.without_newlines();
+        }
         Ok(Writer {
             header,
             norm,
-            buf: SiteBuffer::new(opts.site_window),
+            buf,
             out: Some(out),
             line: Vec::with_capacity(256),
             normed: Vec::with_capacity(256),
             records: 0,
             path: None,
+            bcf,
+            rec: Vec::new(),
         })
     }
 
@@ -210,16 +248,33 @@ impl Writer {
         let out = self.out.as_mut().expect("open until finish");
         self.records += 1;
         let Some(norm) = self.norm.as_mut() else {
-            out.write_all(line)?;
-            out.write_all(b"\n")?;
+            match &mut self.bcf {
+                Some((h, enc)) => {
+                    self.rec.clear();
+                    enc.encode(h, line, &mut self.rec)?;
+                    out.write_all(&self.rec)?;
+                }
+                None => {
+                    out.write_all(line)?;
+                    out.write_all(b"\n")?;
+                }
+            }
             return Ok(());
         };
         let step = norm.line(line, &mut self.normed)?;
         let chrom = &line[..memchr::memchr(b'\t', line).unwrap_or(line.len())];
-        match step.outcome {
-            Outcome::Unchanged => self.buf.push(chrom, step.pos0, line, out)?,
-            Outcome::Changed => self.buf.push(chrom, step.pos0, &self.normed, out)?,
-            Outcome::Excluded => {}
+        let text = match step.outcome {
+            Outcome::Unchanged => line,
+            Outcome::Changed => &self.normed,
+            Outcome::Excluded => return Ok(()),
+        };
+        match &mut self.bcf {
+            Some((h, enc)) => {
+                self.rec.clear();
+                enc.encode(h, text, &mut self.rec)?;
+                self.buf.push(chrom, step.pos0, &self.rec, out)?;
+            }
+            None => self.buf.push(chrom, step.pos0, text, out)?,
         }
         Ok(())
     }

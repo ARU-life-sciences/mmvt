@@ -212,6 +212,11 @@ pub struct Normaliser {
     pub stats: Stats,
     /// warnings under `-c w`, for the caller to show (the first few)
     pub warnings: Vec<String>,
+    /// the record's length on the reference as BCF stores it, for the
+    /// line being normalised (bcftools uses that, not END and SVLEN again)
+    rlen_hint: Option<i64>,
+    /// whether realign() changed the last line (not just its letter case)
+    pub(crate) realigned: bool,
 }
 
 /// How many warnings of each run are kept in [`Normaliser::warnings`].
@@ -236,6 +241,8 @@ impl Normaliser {
             refbuf: Vec::new(),
             stats: Stats::default(),
             warnings: Vec::new(),
+            rlen_hint: None,
+            realigned: false,
         })
     }
 
@@ -274,6 +281,23 @@ impl Normaliser {
     /// Normalises one data line (without its newline). If it changed, the
     /// new line is left in `out` (cleared first).
     pub fn line(&mut self, line: &[u8], out: &mut Vec<u8>) -> Result<Step> {
+        self.rlen_hint = None;
+        self.line_inner(line, out)
+    }
+
+    /// [`Normaliser::line`] for a record read from BCF, whose length on the
+    /// reference (`rlen`) is stored rather than worked out again from REF,
+    /// END and SVLEN, as bcftools uses it for `<DEL>` and `<DUP>` alleles
+    /// and REF-only records.
+    pub fn line_with_rlen(&mut self, line: &[u8], rlen: i64, out: &mut Vec<u8>) -> Result<Step> {
+        self.rlen_hint = Some(rlen);
+        let r = self.line_inner(line, out);
+        self.rlen_hint = None;
+        r
+    }
+
+    fn line_inner(&mut self, line: &[u8], out: &mut Vec<u8>) -> Result<Step> {
+        self.realigned = false;
         let c = Cols::split(line)?;
         self.stats.total += 1;
         let pos1 = parse_i64(c.pos).ok_or_else(|| {
@@ -282,6 +306,7 @@ impl Normaliser {
         let pos0 = pos1 - 1;
         let ctx = || format!("{}:{}", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos));
         let mut step = self.realign(&c, pos0, out).with_context(ctx)?;
+        self.realigned = step.outcome == Outcome::Changed;
         if step.outcome == Outcome::Excluded {
             self.stats.excluded += 1;
         } else if self.case != AlleleCase::Keep {
@@ -398,8 +423,9 @@ impl Normaliser {
             return self.bad(c, pos0, what);
         }
         if c.alt == b"." {
-            // a REF-only record: bcftools keeps the first base of REF
-            if refa.len() > 1 {
+            // a REF-only record: bcftools keeps the first base of REF (when
+            // the record is longer than a base)
+            if self.rlen_hint.map_or(refa.len() > 1, |r| r > 1) {
                 out.clear();
                 c.put_line(out, pos0, &mut |o| o.extend_from_slice(&refa[..1]), None);
                 return Ok(Step { outcome: Outcome::Changed, pos0 });
@@ -435,7 +461,7 @@ impl Normaliser {
         self.sym.resize(n, false);
         let mut symbolic_alts = true;
         let mut reflen = refa.len() as i64;
-        let mut rlen: Option<i64> = None;
+        let mut rlen: Option<i64> = self.rlen_hint;
         for (i, a) in std::iter::once(refa).chain(c.alt.split(|&b| b == b',')).enumerate() {
             if a.is_empty() {
                 bail!("an allele is empty");
@@ -947,7 +973,7 @@ fn fmt_len_max(rest: &[u8]) -> i64 {
 }
 
 /// The value of INFO field `key` (None if absent, or a flag).
-fn info_value<'a>(info: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
+pub(crate) fn info_value<'a>(info: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     if info == b"." {
         return None;
     }
@@ -960,7 +986,7 @@ fn info_value<'a>(info: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
 }
 
 /// An integer as htslib reads one; None for `.` or anything else.
-fn parse_i64(s: &[u8]) -> Option<i64> {
+pub(crate) fn parse_i64(s: &[u8]) -> Option<i64> {
     let (neg, d) = match s.first() {
         Some(b'-') => (true, &s[1..]),
         Some(b'+') => (false, &s[1..]),

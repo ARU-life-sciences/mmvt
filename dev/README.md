@@ -65,3 +65,41 @@ Times `bcftools view -Ou`, `bcftools query` (every field, GT only) and `examples
 (`count`, `fields`, `gt`, at 1 and 8 threads) on 10M records with 2 samples and 1M records with 100
 samples, BGZF and plain. With `NOODLES=` set to a binary built from a throwaway noodles-vcf crate,
 it times that too. Results: `bench/results/2026-12-29-reader.tsv`.
+## golden/bcf.sh: BCF against bcftools on generated data
+
+```sh
+cargo build --release --bin mmvt --example gen_vcf
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/bcf.sh 1 100   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes four sets with `gen_vcf --bcf`: plain, `--bad`, `--rich` (INFO and FORMAT fields of
+every type and number, edge values and odd spellings, 0 to 40 samples, mixed ploidy and phasing,
+samples leaving fields out) and `--rich --bad`. It checks the Writer's BCF against `bcftools view
+-Ou` and `norm -Ou`; BCF in (`-Ob` and `-Ou`) against `bcftools norm` under every `-c` mode, at 1
+to 4 threads, on stdin and at `-w 0|10|50`, with VCF, `-O u` (byte for byte) and `-O b` (after
+decompression) out; VCF in, BCF out; `bcftools view` reading mmvt's BCF; the rich sets as VCFv4.4;
+and `mmvt view` every way round. It prints `N checks, M differ (K compressed checks, L differ)`;
+compressed bytes are reported but not failed (they depend on the libdeflate version). 100 seeds
+take 5 to 10 minutes on node-local disk. `bcf_fixtures.sh` rebuilds tests/data/bcf.
+
+## Fuzzing the BCF reader and encoder
+
+```sh
+cargo build --profile fuzz --example fuzz_bcf
+target/fuzz/examples/fuzz_bcf --seed 1 --iters 1000000   # about 3,000 inputs a second
+```
+
+Corrupt and truncated BCF (lengths, counts, types, the header length), header text and VCF lines;
+it reports panics by location and writes the input that caused each, and exits 3 on a hang. Run
+seeds as an LSF array with a memory limit, so a huge allocation fails the job.
+
+## bench/bcf.sh: BCF timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/bcf.sh GENOME.fa.gz WORKDIR 10000000   # in a 16-core job, BCFTOOLS set
+```
+
+BCF in and VCF out, VCF in and BCF out, BCF in and out (`-O b`, `-O u`) and `view` both ways, for
+bcftools with and without `--threads 8` and mmvt at `-j 1` and `-j 8`: medians of 3 runs, peak
+anonymous memory, every output compared with bcftools'. Results: `bench/results/`.

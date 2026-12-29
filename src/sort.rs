@@ -14,7 +14,7 @@ use std::io::{self, Write};
 struct Slot {
     rid: u32,
     pos: i64,
-    /// the line and its newline
+    /// the line and its newline (or a BCF record)
     line: Vec<u8>,
 }
 
@@ -33,6 +33,8 @@ pub struct SiteBuffer {
     pub first_out_of_order: Option<(String, i64)>,
     /// records written
     pub written: u64,
+    /// add a newline to each record (VCF text; not for BCF)
+    newline: bool,
 }
 
 impl SiteBuffer {
@@ -50,7 +52,14 @@ impl SiteBuffer {
             out_of_order: 0,
             first_out_of_order: None,
             written: 0,
+            newline: true,
         }
+    }
+
+    /// The same, for records that are not lines (BCF): no newline is added.
+    pub fn without_newlines(mut self) -> SiteBuffer {
+        self.newline = false;
+        self
     }
 
     fn rid(&mut self, chrom: &[u8]) -> u32 {
@@ -72,7 +81,9 @@ impl SiteBuffer {
         let mut v = self.pool.pop().unwrap_or_default();
         v.clear();
         v.extend_from_slice(line);
-        v.push(b'\n');
+        if self.newline {
+            v.push(b'\n');
+        }
         self.q.push_back(Slot { rid, pos: pos0, line: v });
         // one pass from the back, as bcftools swaps neighbours (the rest of
         // the buffer is already in order, so the pass can stop early)

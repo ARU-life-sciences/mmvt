@@ -118,3 +118,27 @@ values and genotypes fast. For VCF text it replaces the v1 decision above that r
   1 and 4 threads, BGZF in and out, stdin, and `bcftools view` of the writer's output.
   Seeds 1 to 2000 against bcftools 1.25: 142,070 checks, 0 differences.
 - `dev/bench/run.sh`: timings against bcftools 1.25 on a real genome.
+
+## BCF (2026-12-29)
+
+This replaces "BCF is refused" above. `src/bcf/` ports what htslib 1.25 does with BCF 2.2, so that
+`mmvt norm` reads and writes BCF as bcftools does and the Writer can write BCF:
+
+- `header.rs` builds the dictionaries as `bcf_hdr_parse` does (`IDX=`, PASS, duplicates);
+  `record.rs` is a checked, typed view of a record borrowing its bytes (`bcf_record_check`, the
+  read-time fixes); `format.rs` is `vcf_format`; `encode.rs` is `vcf_parse` and `bcf_write`'s
+  encoding, plus the patching `bcf_update_alleles_str`/`bcf_update_info_int32` do for norm;
+  `read.rs` hands out chunks of whole records; `write.rs` writes the header and BGZF blocks as
+  htslib does (mm-io's parallel writer for the records).
+- **norm on BCF works on text.** Each record is formatted to the VCF line htslib would write and
+  normalised by the same `Normaliser` (given the record's `rlen`), so there is one normaliser.
+  For BCF out, records it leaves alone keep their bytes and changed ones are patched (alleles, END,
+  rlen), as htslib changes them; VCF in, BCF out encodes the normalised line.
+- **The typed view is the reader's.** `BcfRecord` is meant as the BCF backend of a VCF record
+  reader: it gives every column without allocating, and `parse_mut` gives what htslib sees.
+- **Tags without header lines are an error for BCF** rather than invented, since the header has
+  been written by then (bcftools norm writes unreadable BCF there; notes/bcftools_review.md BCF-03).
+- **`mmvt view`** (conversion only) earns its place as the way to get htslib's formatting of any
+  VCF and as the encoder's test hook; filtering and regions stay out.
+- Tests: `tests/data/bcf` and golden tests; `dev/golden/bcf.sh` against bcftools (seeds 1 to 2000,
+  plain, bad, rich, VCFv4.4); `examples/fuzz_bcf.rs`. docs/bcf.md lists what matches and what not.

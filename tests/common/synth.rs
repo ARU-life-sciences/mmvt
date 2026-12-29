@@ -198,16 +198,24 @@ struct Keys {
     q10: mmvt::FilterKey,
 }
 
+/// What [`generate_with`] writes besides the default files.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Opts {
+    /// `--rich`: many INFO and FORMAT types and numbers, 0 to 40 samples,
+    /// VCF text written as a caller might (see [`generate_rich`])
+    pub rich: bool,
+    /// `--bcf`: also OUT/raw.bcf and OUT/norm.bcf, written by the Writer
+    pub bcf: bool,
+}
+
 /// Writes OUT/ref.fa, OUT/raw.vcf and OUT/norm.vcf for `seed` (see the
 /// module docs).
 pub fn generate(seed: u64, out: &Path, records: u64, bad: bool) -> Result<()> {
-    let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    for _ in 0..4 {
-        r.next();
-    }
-    std::fs::create_dir_all(out)?;
+    generate_with(seed, out, records, bad, Opts::default())
+}
 
-    // the reference
+/// The reference: up to three contigs, written to OUT/ref.fa.
+fn make_reference(r: &mut Rng, seed: u64, out: &Path) -> Result<(Vec<Vec<u8>>, Arc<mmft::Indexed>)> {
     let names = ["chr1", "chr2", "scaf_3.1"];
     let ncontigs = r.range(1, 3) as usize;
     let mut contigs = Vec::new();
@@ -216,7 +224,7 @@ pub fn generate(seed: u64, out: &Path, records: u64, bad: bool) -> Result<()> {
         let mut f = std::io::BufWriter::new(std::fs::File::create(&fa)?);
         for name in &names[..ncontigs] {
             let len = r.range(800, 12_000) as usize;
-            let s = make_contig(&mut r, len, seed.is_multiple_of(5));
+            let s = make_contig(r, len, seed.is_multiple_of(5));
             writeln!(f, ">{name} test contig")?;
             for line in s.chunks(60) {
                 f.write_all(line)?;
@@ -226,6 +234,79 @@ pub fn generate(seed: u64, out: &Path, records: u64, bad: bool) -> Result<()> {
         }
     }
     let reference = Arc::new(mmft::Indexed::open_or_build(&fa, 1)?.context("index the reference")?);
+    Ok((contigs, reference))
+}
+
+const NAMES: [&str; 3] = ["chr1", "chr2", "scaf_3.1"];
+
+/// The writers of a run: raw and normalised VCF, and BCF copies if asked.
+struct Outs {
+    raw: Writer,
+    normed: Writer,
+    bcf: Option<(Writer, Writer)>,
+}
+
+impl Outs {
+    fn new(out: &Path, h: &Header, reference: &Arc<mmft::Indexed>, bad: bool, bcf: bool) -> Result<Outs> {
+        let check_ref = if bad { CheckRef::Lenient { warn: true, exclude: false } } else { CheckRef::Exit };
+        let nopts = WriterOpts { reference: Some(Arc::clone(reference)), check_ref, ..WriterOpts::default() };
+        let raw = Writer::create(out.join("raw.vcf"), h.clone(), &WriterOpts::default())?;
+        let normed = Writer::create(out.join("norm.vcf"), h.clone(), &nopts)?;
+        let bcf = if bcf {
+            let b = WriterOpts { bcf: Some(true), ..WriterOpts::default() };
+            let nb = WriterOpts { bcf: Some(true), ..nopts };
+            Some((Writer::create(out.join("raw.bcf"), h.clone(), &b)?, Writer::create(out.join("norm.bcf"), h.clone(), &nb)?))
+        } else {
+            None
+        };
+        Ok(Outs { raw, normed, bcf })
+    }
+
+    fn write(&mut self, rec: &Record, at: impl Fn() -> String) -> Result<()> {
+        self.raw.write(rec)?;
+        self.normed.write(rec).with_context(&at)?;
+        if let Some((b, nb)) = &mut self.bcf {
+            b.write(rec).with_context(&at)?;
+            nb.write(rec).with_context(&at)?;
+        }
+        Ok(())
+    }
+
+    fn write_line(&mut self, line: &[u8], at: impl Fn() -> String) -> Result<()> {
+        self.raw.write_line(line)?;
+        self.normed.write_line(line).with_context(&at)?;
+        if let Some((b, nb)) = &mut self.bcf {
+            b.write_line(line).with_context(&at)?;
+            nb.write_line(line).with_context(&at)?;
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<()> {
+        self.raw.finish()?;
+        self.normed.finish()?;
+        if let Some((b, nb)) = self.bcf {
+            b.finish()?;
+            nb.finish()?;
+        }
+        Ok(())
+    }
+}
+
+/// [`generate`], with the extras in `opts`. Without them it writes exactly
+/// what [`generate`] always has.
+pub fn generate_with(seed: u64, out: &Path, records: u64, bad: bool, opts: Opts) -> Result<()> {
+    if opts.rich {
+        return generate_rich(seed, out, records, bad, opts.bcf);
+    }
+    let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    for _ in 0..4 {
+        r.next();
+    }
+    std::fs::create_dir_all(out)?;
+    let (contigs, reference) = make_reference(&mut r, seed, out)?;
+    let ncontigs = contigs.len();
+    let names = NAMES;
 
     // the header
     let mut h = Header::new();
@@ -252,11 +333,7 @@ pub fn generate(seed: u64, out: &Path, records: u64, bad: bool) -> Result<()> {
     h.alt("*", "Any other allele (gVCF)")?;
     h.sample("s1")?;
     h.sample("s2")?;
-
-    let mut raw = Writer::create(out.join("raw.vcf"), h.clone(), &WriterOpts::default())?;
-    let check_ref = if bad { CheckRef::Lenient { warn: true, exclude: false } } else { CheckRef::Exit };
-    let nopts = WriterOpts { reference: Some(Arc::clone(&reference)), check_ref, ..WriterOpts::default() };
-    let mut normed = Writer::create(out.join("norm.vcf"), h.clone(), &nopts)?;
+    let mut outs = Outs::new(out, &h, &reference, bad, opts.bcf)?;
 
     let per = (records / ncontigs as u64).max(1);
     let mut rec = Record::new();
@@ -273,18 +350,485 @@ pub fn generate(seed: u64, out: &Path, records: u64, bad: bool) -> Result<()> {
                 p += r.range(1, 60) as usize;
                 continue;
             }
-            raw.write(&rec)?;
-            normed.write(&rec).with_context(|| format!("{}:{p}", names[ci]))?;
+            outs.write(&rec, || format!("{}:{p}", names[ci]))?;
             p += r.range(0, 60) as usize;
         }
     }
-    raw.finish()?;
-    normed.finish()?;
-    Ok(())
+    outs.finish()
+}
+
+/// INFO fields of the rich mode: ID, Number, Type.
+const RICH_INFO: &[(&str, Number, Type)] = &[
+    ("I1", Number::Count(1), Type::Integer),
+    ("I3", Number::Count(3), Type::Integer),
+    ("IA", Number::A, Type::Integer),
+    ("IR", Number::R, Type::Integer),
+    ("IG", Number::G, Type::Integer),
+    ("IV", Number::Any, Type::Integer),
+    ("F1", Number::Count(1), Type::Float),
+    ("FA", Number::A, Type::Float),
+    ("FV", Number::Any, Type::Float),
+    ("C1", Number::Count(1), Type::Character),
+    ("S1", Number::Count(1), Type::String),
+    ("SV", Number::Any, Type::String),
+    ("FL", Number::Count(0), Type::Flag),
+];
+
+/// FORMAT fields of the rich mode (GT and LEN come first).
+const RICH_FORMAT: &[(&str, Number, Type)] = &[
+    ("GT", Number::Count(1), Type::String),
+    ("LEN", Number::Count(1), Type::Integer),
+    ("DP", Number::Count(1), Type::Integer),
+    ("AD", Number::R, Type::Integer),
+    ("PL", Number::G, Type::Integer),
+    ("HQ", Number::Count(2), Type::Integer),
+    ("XI", Number::Any, Type::Integer),
+    ("GL", Number::G, Type::Float),
+    ("XF", Number::Any, Type::Float),
+    ("F1", Number::Count(1), Type::Float),
+    ("FT", Number::Count(1), Type::String),
+    ("XS", Number::Any, Type::String),
+    ("XC", Number::Count(1), Type::Character),
+];
+
+/// Integers to cross every BCF type boundary (int8's top 8 values are
+/// reserved; out-of-range values become missing).
+const EDGE_INTS: &[&str] = &[
+    "0", "1", "-1", "127", "128", "-120", "-121", "-127", "-128", "-129", "255", "256", "32767", "32768", "-32760",
+    "-32761", "-32767", "-32768", "-32769", "65535", "2147483647", "-2147483640", "-2147483641", "-2147483647",
+    "-2147483648", "2147483648", "99999999999", "+5", "007", ".",
+];
+
+fn rich_int(r: &mut Rng, o: &mut Vec<u8>) {
+    match r.below(4) {
+        0 => o.extend_from_slice(r.pick(EDGE_INTS).as_bytes()),
+        1 => mmvt::num::put_int(o, r.below(300) as i64 - 150),
+        2 => mmvt::num::put_int(o, r.below(70_000) as i64 - 35_000),
+        _ => mmvt::num::put_int(o, r.below(100) as i64),
+    }
+}
+
+fn rich_float(r: &mut Rng, o: &mut Vec<u8>) {
+    match r.below(12) {
+        0 => o.push(b'.'),
+        1 => o.extend_from_slice(r.pick(&["1.50", "1e3", "2.5E-3", ".5", "5.", "-0", "0.000", "1.0e+01", "3.14159265358979", "inf", "-inf", "nan", "1e40", "1e-50"]).as_bytes()),
+        _ => mmvt::num::put_float(o, float(r)),
+    }
+}
+
+/// A vector of `n` values, `.` now and then among them.
+fn rich_vec(r: &mut Rng, o: &mut Vec<u8>, n: usize, ty: Type) {
+    for i in 0..n {
+        if i > 0 {
+            o.push(b',');
+        }
+        if r.chance(0.08) {
+            o.push(b'.');
+            continue;
+        }
+        match ty {
+            Type::Integer => rich_int(r, o),
+            Type::Float => rich_float(r, o),
+            _ => {
+                let l = r.range(1, 6);
+                for _ in 0..l {
+                    o.push(*r.pick(b"abcXYZ019_"));
+                }
+            }
+        }
+    }
+}
+
+/// How many values a Number asks for, for a record with `na` alleles and
+/// ploidy 2 (and now and then one more or less, as callers get it wrong).
+fn count(r: &mut Rng, n: Number, na: usize) -> usize {
+    let c = match n {
+        Number::Count(c) => c as usize,
+        Number::A => na - 1,
+        Number::R => na,
+        Number::G => na * (na + 1) / 2,
+        Number::Any => r.range(1, 4) as usize,
+    };
+    if r.chance(0.05) { (c + 1).saturating_sub(r.below(3) as usize).max(1) } else { c.max(1) }
+}
+
+fn shuffle<T>(r: &mut Rng, v: &mut [T]) {
+    for i in (1..v.len()).rev() {
+        let j = r.below(i as u64 + 1) as usize;
+        v.swap(i, j);
+    }
+}
+
+/// The rich mode of [`generate_with`]: the same reference and alleles as
+/// the default, but VCF text written field by field: integers across the
+/// int8/int16/int32 boundaries (and out of range), floats with missing
+/// values inside vectors and in other spellings (`1.50`, `1e3`, `.5`,
+/// `inf`), Character, String and Flag fields, INFO and FORMAT fields of
+/// every Number (1, 3, A, R, G, .) in random order, FORMAT fields in some
+/// records only, 0 to 40 samples, haploid to tetraploid GT, phased,
+/// unphased and mixed, missing alleles and whole missing GTs, per-sample
+/// vectors of different lengths, samples that leave out trailing fields,
+/// several FILTERs and missing QUAL. raw.vcf is that text; htslib writes
+/// some of it differently (so compare through `bcftools view`).
+pub fn generate_rich(seed: u64, out: &Path, records: u64, bad: bool, bcf: bool) -> Result<()> {
+    let mut r = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
+    for _ in 0..4 {
+        r.next();
+    }
+    std::fs::create_dir_all(out)?;
+    let (contigs, reference) = make_reference(&mut r, seed, out)?;
+    let ncontigs = contigs.len();
+    let names = NAMES;
+
+    let mut h = Header::new();
+    h.contigs_from(&reference)?;
+    for id in ["END", "SVLEN", "SVTYPE", "IMPRECISE", "MATEID", "DP", "AF"] {
+        h.std_info(id)?;
+    }
+    for (id, n, t) in RICH_INFO {
+        h.info(id, *n, *t, "rich")?;
+    }
+    for (id, n, t) in RICH_FORMAT {
+        if *id == "GT" {
+            h.std_format("GT")?;
+        } else {
+            h.format(id, *n, *t, "rich")?;
+        }
+    }
+    for f in ["q10", "s50", "lowDP"] {
+        h.filter(f, "a filter")?;
+    }
+    for a in ["DEL", "DUP", "INV", "CNV"] {
+        h.std_alt(a)?;
+    }
+    h.alt("DEL:ME:ALU", "Deletion of an ALU element")?;
+    h.alt("*", "Any other allele (gVCF)")?;
+    let nsamples = match seed % 5 {
+        0 => 0,
+        1 => 1,
+        2 => r.range(2, 5),
+        3 => r.range(6, 15),
+        _ => r.range(20, 40),
+    } as usize;
+    for i in 0..nsamples {
+        h.sample(&format!("S{i}"))?;
+    }
+    let mut outs = Outs::new(out, &h, &reference, bad, bcf)?;
+
+    let per = (records / ncontigs as u64).max(1);
+    let mut line = Vec::with_capacity(4096);
+    for (ci, s) in contigs.iter().enumerate() {
+        let len = s.len();
+        let mut p = if r.chance(0.5) { 1 } else { r.range(1, 5) as usize };
+        for _ in 0..per {
+            if p + 40 >= len {
+                break;
+            }
+            let Some(a) = make_alleles(&mut r, s, p, bad, &names[..ncontigs]) else {
+                p += r.range(1, 60) as usize;
+                continue;
+            };
+            line.clear();
+            rich_line(&mut r, &a, names[ci], p, nsamples, &mut line);
+            outs.write_line(&line, || format!("{}:{p}", names[ci]))?;
+            p += r.range(0, 60) as usize;
+        }
+    }
+    outs.finish()
+}
+
+fn rich_line(r: &mut Rng, a: &Alleles, chrom: &str, p: usize, nsamples: usize, o: &mut Vec<u8>) {
+    let na = 1 + a.alts.len();
+    o.extend_from_slice(chrom.as_bytes());
+    o.push(b'\t');
+    mmvt::num::put_int(o, a.pos as u64);
+    o.push(b'\t');
+    match r.below(10) {
+        0 => o.extend_from_slice(format!("rs{p}").as_bytes()),
+        1 => o.extend_from_slice(format!("v{p};w{p}").as_bytes()),
+        _ => o.push(b'.'),
+    }
+    o.push(b'\t');
+    o.extend_from_slice(&a.refa);
+    o.push(b'\t');
+    if a.alts.is_empty() {
+        o.push(b'.');
+    }
+    for (i, alt) in a.alts.iter().enumerate() {
+        if i > 0 {
+            o.push(b',');
+        }
+        o.extend_from_slice(alt);
+    }
+    o.push(b'\t');
+    if r.chance(0.2) {
+        o.push(b'.');
+    } else {
+        rich_float(r, o);
+        if o.last() == Some(&b'.') && o[o.len() - 2] == b'\t' {
+            o.pop();
+            o.extend_from_slice(b"30");
+        }
+    }
+    o.push(b'\t');
+    o.extend_from_slice(r.pick(&[".", "PASS", "q10", "q10;s50", "s50;lowDP;q10", "lowDP;"]).as_bytes());
+    o.push(b'\t');
+
+    // INFO: what the alleles need, then a random choice, in random order
+    let mut info: Vec<Vec<u8>> = Vec::new();
+    if let Some(e) = a.end {
+        info.push(format!("END={e}").into_bytes());
+    }
+    match a.svlen {
+        Some(Some(v)) => info.push(format!("SVLEN={v}").into_bytes()),
+        Some(None) => info.push(b"SVLEN=.".to_vec()),
+        None => {}
+    }
+    if let Some(t) = a.svtype {
+        info.push([&b"SVTYPE="[..], t].concat());
+    }
+    if a.bnd {
+        info.push(format!("MATEID=m{p}").into_bytes());
+    }
+    if r.chance(0.5) {
+        info.push(format!("DP={}", r.below(500)).into_bytes());
+    }
+    for (id, n, t) in RICH_INFO {
+        if !r.chance(0.3) {
+            continue;
+        }
+        let mut f = id.as_bytes().to_vec();
+        match t {
+            Type::Flag => {
+                if r.chance(0.05) {
+                    f.extend_from_slice(b"=1");
+                }
+            }
+            Type::Character => {
+                f.push(b'=');
+                f.push(*r.pick(b"AZaz09_.+"));
+            }
+            Type::String => {
+                f.push(b'=');
+                if r.chance(0.05) {
+                    // an empty value: htslib writes the key alone
+                } else if *n == Number::Any && r.chance(0.3) {
+                    f.extend_from_slice(b"a,b,cde");
+                } else {
+                    rich_vec(r, &mut f, 1, Type::String);
+                }
+            }
+            _ => {
+                f.push(b'=');
+                let c = count(r, *n, na.max(2));
+                rich_vec(r, &mut f, c, *t);
+            }
+        }
+        info.push(f);
+    }
+    shuffle(r, &mut info);
+    if info.is_empty() {
+        o.push(b'.');
+    }
+    for (i, f) in info.iter().enumerate() {
+        if i > 0 {
+            o.push(b';');
+        }
+        o.extend_from_slice(f);
+    }
+    if nsamples == 0 {
+        return;
+    }
+
+    // FORMAT: GT first mostly, LEN for gVCF, then a random choice
+    o.push(b'\t');
+    if r.chance(0.03) {
+        o.push(b'.');
+        for _ in 0..nsamples {
+            o.extend_from_slice(b"\t.");
+        }
+        return;
+    }
+    let mut keys: Vec<usize> = Vec::new();
+    if r.chance(0.85) {
+        keys.push(0);
+    }
+    if a.gvcf && r.chance(0.8) {
+        keys.push(1);
+    }
+    let mut rest: Vec<usize> = (2..RICH_FORMAT.len()).filter(|_| r.chance(0.3)).collect();
+    shuffle(r, &mut rest);
+    keys.extend(rest);
+    if keys.is_empty() {
+        keys.push(2);
+    }
+    if keys[0] == 0 && keys.len() > 1 && r.chance(0.05) {
+        keys.swap(0, 1);
+    }
+    for (i, &k) in keys.iter().enumerate() {
+        if i > 0 {
+            o.push(b':');
+        }
+        o.extend_from_slice(RICH_FORMAT[k].0.as_bytes());
+    }
+    for s in 0..nsamples {
+        o.push(b'\t');
+        // now and then a sample leaves out its trailing fields
+        let upto = if keys.len() > 1 && r.chance(0.1) { r.range(1, keys.len() as u64 - 1) as usize } else { keys.len() };
+        for (i, &k) in keys[..upto].iter().enumerate() {
+            if i > 0 {
+                o.push(b':');
+            }
+            let (id, n, t) = RICH_FORMAT[k];
+            if id == "GT" {
+                rich_gt(r, o, na);
+                continue;
+            }
+            if r.chance(0.06) {
+                o.push(b'.');
+                continue;
+            }
+            // an empty number field (missing, or 0 for a Float). Not an empty
+            // GT (an error to htslib), an empty last sample (an error too) or
+            // an empty string (htslib writes a NUL into the VCF it makes)
+            if i > 0 && matches!(t, Type::Integer | Type::Float) && r.chance(0.02) {
+                continue;
+            }
+            match t {
+                Type::Character => o.push(*r.pick(b"AZaz09_+")),
+                Type::String => rich_vec(r, o, 1, Type::String),
+                _ => {
+                    let c = count(r, n, na);
+                    // samples' vectors differ in length
+                    let c = if n == Number::Any || r.chance(0.1) { r.range(1, c as u64 + 1) as usize } else { c };
+                    rich_vec(r, o, c, t);
+                }
+            }
+        }
+        // and then ends with an empty field: htslib reads it as left out at
+        // the end of the line, as empty elsewhere
+        let number = matches!(RICH_FORMAT[keys[upto.min(keys.len() - 1)]].2, Type::Integer | Type::Float);
+        if upto < keys.len() && (number || s + 1 == nsamples) && r.chance(0.2) {
+            o.push(b':');
+        }
+    }
+}
+
+/// A GT: haploid to tetraploid, phased, unphased or mixed, with missing
+/// alleles, or `.` alone.
+fn rich_gt(r: &mut Rng, o: &mut Vec<u8>, na: usize) {
+    let ploidy = match r.below(20) {
+        0 => {
+            o.push(b'.');
+            return;
+        }
+        1..=2 => 1,
+        3 => 3,
+        4 => 4,
+        _ => 2,
+    };
+    let style = r.below(3);
+    for i in 0..ploidy {
+        if i > 0 {
+            o.push(match style {
+                0 => b'/',
+                1 => b'|',
+                _ => *r.pick(b"/|"),
+            });
+        }
+        if r.chance(0.1) {
+            o.push(b'.');
+        } else {
+            mmvt::num::put_int(o, r.below(na as u64));
+        }
+    }
+}
+
+/// The alleles of a record and what goes with them (END, SVLEN, SVTYPE),
+/// as [`make_record`] picks them.
+struct Alleles {
+    pos: usize,
+    refa: Vec<u8>,
+    alts: Vec<Vec<u8>>,
+    end: Option<i32>,
+    svlen: Option<Option<i32>>,
+    svtype: Option<&'static [u8]>,
+    gvcf: bool,
+    bnd: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
 fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: usize, bad: bool, names: &[&str]) -> Result<bool> {
+    let Some(Alleles { pos, refa, alts, end, svlen, svtype, gvcf, bnd }) = make_alleles(r, s, p, bad, names) else {
+        return Ok(false);
+    };
+    let alt_refs: Vec<&[u8]> = alts.iter().map(|a| a.as_slice()).collect();
+    rec.set_pos(tid, pos as u64);
+    if r.chance(0.2) {
+        rec.add_id(format!("v{p}").as_bytes())?;
+    }
+    rec.set_alleles(&refa, &alt_refs)?;
+    rec.set_qual(if r.chance(0.2) { None } else { Some(float(r).abs()) });
+    match r.below(3) {
+        0 => rec.pass(),
+        1 => rec.add_filter(k.q10),
+        _ => {}
+    }
+    if let Some(e) = end {
+        rec.info_int(k.end, e);
+    }
+    if let Some(l) = svlen {
+        match l {
+            Some(v) => rec.info_int(k.svlen, v),
+            None => rec.info_missing(k.svlen),
+        }
+    }
+    if let Some(t) = svtype {
+        rec.info_str(k.svtype, t)?;
+        if t != b"BND" && r.chance(0.3) {
+            rec.info_flag(k.imprecise);
+        }
+    }
+    if bnd {
+        rec.info_str(k.mateid, format!("m{p}").as_bytes())?;
+    }
+    if r.chance(0.7) {
+        rec.info_int(k.dp, r.below(500) as i32);
+    }
+    if !alts.is_empty() && r.chance(0.6) {
+        let v: Vec<f32> = alts.iter().map(|_| (r.below(1000) as f32) / 999.0).collect();
+        rec.info_floats(k.af, &v);
+    }
+    if r.chance(0.6) {
+        rec.info_float(k.xf, float(r));
+    }
+    if r.chance(0.2) {
+        rec.info_str(k.xs, b"ab_c")?;
+    }
+    let na = alts.len() as u64;
+    if gvcf {
+        rec.set_format(&[k.gt, k.fdp, k.len]);
+    } else {
+        rec.set_format(&[k.gt, k.fdp]);
+    }
+    for _ in 0..2 {
+        let ploidy = if r.chance(0.1) { 1 } else { 2 };
+        let gt: Vec<Option<u32>> = (0..ploidy).map(|_| if r.chance(0.1) { None } else { Some(r.below(na + 1) as u32) }).collect();
+        rec.gt(&gt, r.chance(0.5));
+        if r.chance(0.1) {
+            rec.fmt_missing();
+        } else {
+            rec.fmt_int(r.below(100) as i32);
+        }
+        if gvcf {
+            rec.fmt_int(r.range(1, 60) as i32);
+        }
+    }
+    Ok(true)
+}
+
+/// A record's position and alleles (None: none fits here).
+fn make_alleles(r: &mut Rng, s: &[u8], p: usize, bad: bool, names: &[&str]) -> Option<Alleles> {
     let i = p - 1;
     let keep_case = r.chance(0.1);
     let at = |a: usize, b: usize| refseq(&s[a..b], keep_case);
@@ -292,7 +836,7 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
     let mut refa: Vec<u8>;
     let mut end: Option<i32> = None;
     let mut svlen: Option<Option<i32>> = None;
-    let mut svtype: Option<&[u8]> = None;
+    let mut svtype: Option<&'static [u8]> = None;
     let mut gvcf = false;
     let mut bnd = false;
     match r.below(100) {
@@ -339,7 +883,7 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
                 a[j] = r.base();
             }
             if a.eq_ignore_ascii_case(&refa) {
-                return Ok(false);
+                return None;
             }
             alts.push(a);
         }
@@ -496,67 +1040,5 @@ fn make_record(r: &mut Rng, k: &Keys, rec: &mut Record, tid: u32, s: &[u8], p: u
             }
         }
     }
-    let alt_refs: Vec<&[u8]> = alts.iter().map(|a| a.as_slice()).collect();
-    rec.set_pos(tid, pos as u64);
-    if r.chance(0.2) {
-        rec.add_id(format!("v{p}").as_bytes())?;
-    }
-    rec.set_alleles(&refa, &alt_refs)?;
-    rec.set_qual(if r.chance(0.2) { None } else { Some(float(r).abs()) });
-    match r.below(3) {
-        0 => rec.pass(),
-        1 => rec.add_filter(k.q10),
-        _ => {}
-    }
-    if let Some(e) = end {
-        rec.info_int(k.end, e);
-    }
-    if let Some(l) = svlen {
-        match l {
-            Some(v) => rec.info_int(k.svlen, v),
-            None => rec.info_missing(k.svlen),
-        }
-    }
-    if let Some(t) = svtype {
-        rec.info_str(k.svtype, t)?;
-        if t != b"BND" && r.chance(0.3) {
-            rec.info_flag(k.imprecise);
-        }
-    }
-    if bnd {
-        rec.info_str(k.mateid, format!("m{p}").as_bytes())?;
-    }
-    if r.chance(0.7) {
-        rec.info_int(k.dp, r.below(500) as i32);
-    }
-    if !alts.is_empty() && r.chance(0.6) {
-        let v: Vec<f32> = alts.iter().map(|_| (r.below(1000) as f32) / 999.0).collect();
-        rec.info_floats(k.af, &v);
-    }
-    if r.chance(0.6) {
-        rec.info_float(k.xf, float(r));
-    }
-    if r.chance(0.2) {
-        rec.info_str(k.xs, b"ab_c")?;
-    }
-    let na = alts.len() as u64;
-    if gvcf {
-        rec.set_format(&[k.gt, k.fdp, k.len]);
-    } else {
-        rec.set_format(&[k.gt, k.fdp]);
-    }
-    for _ in 0..2 {
-        let ploidy = if r.chance(0.1) { 1 } else { 2 };
-        let gt: Vec<Option<u32>> = (0..ploidy).map(|_| if r.chance(0.1) { None } else { Some(r.below(na + 1) as u32) }).collect();
-        rec.gt(&gt, r.chance(0.5));
-        if r.chance(0.1) {
-            rec.fmt_missing();
-        } else {
-            rec.fmt_int(r.below(100) as i32);
-        }
-        if gvcf {
-            rec.fmt_int(r.range(1, 60) as i32);
-        }
-    }
-    Ok(true)
+    Some(Alleles { pos, refa, alts, end, svlen, svtype, gvcf, bnd })
 }

@@ -1,0 +1,28 @@
+# job 837111, node-14-25 (16 cores), 2026-12-29; bcftools 1.25 (htslib 1.25, release tarball, system libdeflate 1.10), mmvt 0.1.0 at 029460f; dev/bench/bcf.sh
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 145 sequences, 548,639,645 bp, plain FASTA
+# input: examples/bench_vcf --records 10000000: 10,014,197 records (1,270,218 realigned), 2 samples; 243,395,677 bytes BGZF VCF, 260,506,904 bytes BCF (the Writer's, = bcftools view -Ob after decompression)
+# norm -f REF unless 'view'; medians of 3 runs; peak anonymous RSS sampled from /proc (the memory-mapped reference left out); runs varied by up to 50% on the shared node (bcf.times.tsv has each)
+# wall_s_835683: the same script on node-13-22 at bb2af0c (before format_sites and FxHash), for scale between nodes
+# every output identical to bcftools' after decompression; BGZF BCF compressed bytes identical too (vb8 mv1 mv8 bb8 mb1 mb8); -Ou identical byte for byte
+run	wall_s_median	cpu_s_median	peak_anon_mb_median	wall_s_835683
+bcftools, BGZF VCF in, plain VCF out	44.37	44.15	1	35.69
+mmvt -j 1, BGZF VCF in, plain VCF out	5.02	6.07	8	4.33
+mmvt -j 8, BGZF VCF in and out	2.40	24.99	184	2.00
+bcftools, BCF in, plain VCF out	19.68	19.43	1	19.50
+bcftools --threads 8, BCF in, plain VCF out	28.77	31.04	4	17.09
+mmvt -j 1, BCF in, plain VCF out	17.56	18.93	17	10.36
+mmvt -j 8, BCF in, plain VCF out	2.28	17.51	245	2.49
+bcftools, BGZF VCF in, BCF out	42.69	42.57	2	38.72
+bcftools --threads 8, BGZF VCF in, BCF out	26.96	51.00	6	19.30
+mmvt -j 1, BGZF VCF in, BCF out	14.67	29.07	17	14.75
+mmvt -j 8, BGZF VCF in, BCF out	3.29	43.25	145	3.21
+bcftools, BCF in, BCF out	36.16	35.97	2	47.89
+bcftools --threads 8, BCF in, BCF out	12.01	35.73	7	10.77
+mmvt -j 1, BCF in, BCF out	13.14	22.83	27	11.96
+mmvt -j 8, BCF in, BCF out	2.96	35.66	294	2.69
+bcftools --threads 8, BCF in, -Ou out	11.84	15.25	6	10.74
+mmvt -j 8, BCF in, -Ou out	1.95	16.31	219	1.99
+bcftools view --threads 8, BGZF VCF to BCF	11.15	35.18	6	9.88
+mmvt view -j 8, BGZF VCF to BCF	2.95	40.15	166	2.74
+bcftools view --threads 8, BCF to BGZF VCF	8.02	33.91	9	7.00
+mmvt view -j 8, BCF to BGZF VCF	2.38	28.32	301	2.22

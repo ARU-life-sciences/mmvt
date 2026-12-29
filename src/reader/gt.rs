@@ -127,7 +127,8 @@ pub(crate) fn parse_gt(s: &[u8], v44: bool, out: &mut Vec<i32>) -> Result<usize,
 pub struct Gt<'a>(pub(crate) &'a [i32]);
 
 impl<'a> Gt<'a> {
-    /// The encoded values (see the [module docs](self)).
+    /// The encoded values: `(allele + 1) << 1 | phased`, 0 (or 1) for a
+    /// missing allele, [`GT_END`] after the last allele of a short sample.
     pub fn raw(&self) -> &'a [i32] {
         self.0
     }
@@ -142,8 +143,9 @@ impl<'a> Gt<'a> {
         self.0.get(i).and_then(|&x| gt_allele_of(x))
     }
 
-    /// Whether allele `i` is phased (for the first allele, see the
-    /// [module docs](self)).
+    /// Whether allele `i` is phased. The first allele follows htslib: in
+    /// VCF 4.4 and later a leading `|` or `/` says; otherwise a haploid call
+    /// is phased (unless `.`), and a larger one when all its others are.
     pub fn phased(&self, i: usize) -> bool {
         self.0.get(i).is_some_and(|&x| gt_is_phased(x))
     }
