@@ -80,6 +80,33 @@ GT. Counting records takes 0.4 to 1.3 s, where BGZF decompression sets the floor
 for noodles-vcf. Peak memory was under 80 MB in every run.
 Every run is in `dev/bench/results/2026-12-29-reader.tsv` (`dev/bench/reader.sh`).
 
+The same records as BCF (`bcftools view -Ob`), with the BGZF VCF from the same later job for
+comparison (job 850494; `dev/bench/results/2026-12-29-reader-bcf.tsv`). On BCF, `bcftools view
+-Ou` copies records without parsing them, so it is not the every-field task there.
+
+| Task | bcftools on BCF: view / query | mmvt on BCF, 1 / 8 threads | mmvt on BGZF VCF, 1 / 8 threads |
+| --- | ---: | ---: | ---: |
+| 2 samples: every field | 3.53 / 10.48 | 3.66 / 0.95 | 5.04 / 1.13 |
+| 2 samples: GT | 4.64 | 2.09 / 0.62 | 1.63 / 0.55 |
+| 2 samples: count records | | 1.85 / 0.59 | 1.06 / 0.46 |
+| 100 samples: every field | 1.61 / 12.15 | 4.60 / 1.05 | 6.79 / 1.66 |
+| 100 samples: GT | 5.43 | 1.43 / 0.44 | 1.96 / 0.65 |
+| 100 samples: count records | | 0.92 / 0.31 | 1.24 / 0.41 |
+
+On one thread, every field reads a quarter to a third faster from BCF than from VCF, and 2.6 to 2.9
+times as fast as `bcftools query` prints it. With 100 samples every task is faster from BCF. With 2 samples,
+counting records and the genotype matrix are slower from BCF: the BCF path finds every INFO and
+FORMAT field of a record and checks it for the cases it reads through text, which the VCF path
+skips when only the fixed columns or GT are asked for. Peak memory was 17 to 21 MB on one thread
+and up to 106 MB on eight. Single-thread times on that node varied up to twofold for the same
+binary, so the one-thread columns are rough.
+
+Reading BCF through the same API costs the VCF path a little. In instructions (cachegrind, on
+20,000 records of 100 samples and 200,000 of 2), reading every field takes 8.2% and 6.4% more than
+before BCF support (239d906), and counting records or the genotype matrix 0.1 to 1.2% more. In
+the same job, on eight threads, every field took 3 to 6% longer and the rest was within noise.
+`Elems` in `src/reader/value.rs` says where the cost comes from and what was tried.
+
 ## How strictly it reads
 
 The rule is that mmvt reads what bcftools 1.25 reads. A value htslib reads as a number is the same
@@ -158,13 +185,16 @@ These are noted here, not reported upstream.
   the BCF (`reader_check view`, `query` and `raw`, every text accessor included), from its values
   and with every record read through its text, on one thread and on three, must equal its dump of
   the VCF `bcftools view` writes from that BCF, errors included. `view` must also equal `bcftools
-  view` and `query` must equal `bcftools query` on the BCF. 4,000 generated files (7,982 BCFs, 2.0M
-  records): 0 differ. The cargo tests do the same on the committed fixtures and tests/data/bcf, from
+  view` and `query` must equal `bcftools query` on the BCF. Three rounds of 4,000 generated files
+  (23,930 BCFs, 6.2M records), the last on the final code: 0 differ. The cargo tests do the same on the committed fixtures and tests/data/bcf, from
   the Writer's BCF and from stdin, and check errors in parallel and the divergences above. The
   robustness fuzzer mutates BCFs too (lengths, types, numbers, the header text) and requires a BCF
-  to read the same from its values as through its text: 800,000 inputs, about half BCF, 0
-  failures. Its first round found that a header name such as `C4=Number=G` lost its guard against
-  the fast path when the test hook was turned off; `bcf_with_a_name_text_would_split` checks it.
+  to read the same from its values as through its text: 800,000 inputs a round, about half BCF.
+  Its first round found that a header name such as `C4=Number=G` lost its guard against the fast
+  path when the test hook was turned off (`bcf_with_a_name_text_would_split`). Its third found that
+  an IDX far past the others (`IDX=16666665`) made the reader take 635 MB for a 4 KB file; unused
+  dictionary numbers now cost 4 bytes each (`bcf_with_a_far_idx`). The last round, on the final
+  code: 0 failures.
 
 ## Reading BCF
 
@@ -172,7 +202,8 @@ These are noted here, not reported upstream.
 file or stdin), told from VCF by its magic as htslib tells them apart; `from_reader` takes
 uncompressed BCF. `is_bcf()` says which it got. Everything above works the same, on one thread or
 several, and gives what it gives for the VCF that `bcftools view` (1.25) writes from that BCF.
-`header()` is the `Header` of that VCF's header text.
+`header()` is the `Header` of that VCF's header text (as `bcftools view --no-version` writes it:
+without the two `##bcftools_view` lines bcftools adds otherwise).
 
 Values come straight from the record's typed vectors: integers, floats and strings are read in
 place, and GT is copied into `Genotypes` (htslib's encoding is BCF's), widened from int8 or int16.

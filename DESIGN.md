@@ -24,7 +24,9 @@ ones are stratte's insertion events, apples/haplotype-windows and tidypopgen inp
   (`Reader`, `RecordView`, `Info`, `Field`, `Genotypes`), giving for a BCF what it gives for the VCF
   `bcftools view` writes from it. A BCF record's values come straight from its typed vectors when
   they read as its text would; any other record is formatted as that text (`bcf::format_record`)
-  and read through it, so the rare cases are exact by construction (docs/reader.md).
+  and read through it, so the rare cases are exact by construction (docs/reader.md). The value
+  iterators, shared by both, try the text first and the BCF values after; that costs the VCF path
+  6 to 8% in instructions when every field is read, and about 1% otherwise (docs/reader.md, Speed).
 - **Bugs in bcftools are reproduced, and warned about.** An unsized `<DEL>`
   (docs/divergences.md) is moved to position 1; mmvt does the same and counts it. The report for
   upstream is drafted in `ISSUES.md` (not posted).

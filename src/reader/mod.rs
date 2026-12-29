@@ -480,15 +480,26 @@ fn count_bcf(data: &[u8]) -> (u64, u64) {
 
 /// Where a record is, for messages: its line in VCF text, its number in a
 /// BCF.
+/// (One word: values carry it, and the text path is hot.)
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Loc {
-    pub(crate) n: u64,
-    pub(crate) bcf: bool,
+pub(crate) struct Loc(u64);
+
+impl Loc {
+    const BCF: u64 = 1 << 63;
+
+    pub(crate) fn line(n: u64) -> Loc {
+        Loc(n & !Loc::BCF)
+    }
+
+    pub(crate) fn record(n: u64) -> Loc {
+        Loc(n | Loc::BCF)
+    }
 }
 
 impl std::fmt::Display for Loc {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.bcf { write!(f, "record {}", self.n) } else { write!(f, "line {}", self.n) }
+        let n = self.0 & !Loc::BCF;
+        if self.0 & Loc::BCF != 0 { write!(f, "record {n}") } else { write!(f, "line {n}") }
     }
 }
 
@@ -567,9 +578,9 @@ impl Meta {
         match self.infos.get(name) {
             Some(&i) => {
                 let d = &self.header.infos[i as usize];
-                Info { name, key: Some(InfoKey(i)), value, ty: d.ty, number: d.number, bcf: None }
+                Info { name, key: Some(InfoKey(i)), value, ty: d.ty, number: d.number, bcf: None, k: 0 }
             }
-            None => Info { name, key: None, value, ty: Type::String, number: Number::Count(1), bcf: None },
+            None => Info { name, key: None, value, ty: Type::String, number: Number::Count(1), bcf: None, k: 0 },
         }
     }
 }
@@ -695,9 +706,8 @@ impl Cursor {
         bcf.set(&rec, bm);
         let f = record::Fixed {
             ends: [0; 9],
-            n_cols: 0,
             pos: (rec.pos() + 1) as u64,
-            contig: usize::try_from(rec.rid()).ok().and_then(|r| bm.contigs.get(r).copied().flatten()),
+            contig: usize::try_from(rec.rid()).ok().and_then(|r| bm.contig(r)),
         };
         let bcf: &'a bcf::BcfCtx = bcf;
         Ok(RecordView { line: rec.raw(), f, meta, fmt: None, bcf: Some(bcf), line_no, record_no })
@@ -719,7 +729,7 @@ impl TextCursor {
                 id
             }
         };
-        let fmt = if meta.n_samples > 0 && f.n_cols > 8 {
+        let fmt = if meta.n_samples > 0 && f.has_format() {
             let text = &line[f.ends[7] + 1..f.ends[8]];
             let i = if self.fmts.get(self.last).is_some_and(|x| x.text == text) {
                 self.last

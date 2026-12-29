@@ -719,3 +719,30 @@ fn bcf_with_a_name_text_would_split() {
     assert!(std::fs::read(&v).unwrap().windows(16).any(|w| w == b";SVLEN=Number=.="));
     assert!(same_as_vcf(&path, &v, "odd_name.bcf") > 50);
 }
+
+/// An IDX far past the others leaves every dictionary number below it
+/// unused; the fuzzer's IDX=16666665 made the reader take 635 MB for a 4 KB
+/// file. The unit test `a_far_idx_costs_four_bytes_a_number` checks the cost.
+#[test]
+fn bcf_with_a_far_idx() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bcf");
+    let mut raw = {
+        use std::io::Read;
+        let (mut r, _) = mmft::io::input::open(d.join("in.bcf"), 1).unwrap();
+        let mut b = Vec::new();
+        r.read_to_end(&mut b).unwrap();
+        b
+    };
+    let line = b"##INFO=<ID=FAR,Number=1,Type=Integer,Description=\"far\",IDX=1000000>\n";
+    let at = raw.windows(7).position(|w| w == b"#CHROM\t").expect("#CHROM");
+    raw.splice(at..at, line.iter().copied());
+    let l_text = u32::from_le_bytes(raw[5..9].try_into().unwrap()) + line.len() as u32;
+    raw[5..9].copy_from_slice(&l_text.to_le_bytes());
+    let path = tmp("far_idx.bcf");
+    std::fs::write(&path, &raw).unwrap();
+    let v = convert(&path, &tmp("far_idx.vcf"), false);
+    let text = std::fs::read(&v).unwrap();
+    let want = b"##INFO=<ID=FAR,Number=1,Type=Integer,Description=\"far\">\n";
+    assert!(text.windows(want.len()).any(|w| w == want));
+    assert!(same_as_vcf(&path, &v, "far_idx.bcf") > 50);
+}

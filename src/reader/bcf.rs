@@ -23,11 +23,10 @@
 
 use super::gt::{GT_END, Genotypes, GtError, parse_gt};
 use super::header::VCF44;
-use super::parse::MIN_INT;
 use super::value::{Field, Info};
 use super::{Loc, Meta, RecordView};
 use crate::bcf::{
-    BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_NULL, BcfHeader, BcfRecord, Float, INT8_END, INT16_END,
+    BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BcfHeader, BcfRecord, Float, INT8_END, INT16_END,
     INT32_END, Int, Values, dec_size, dec_typed_int1, fmt_gt, format_record, shift,
 };
 use crate::header::{FormatKey, InfoKey, Number, Type};
@@ -40,12 +39,13 @@ pub(crate) struct BcfMeta {
     /// the header as htslib reads it (`bcf_hdr_dup` of the file's, as
     /// bcftools works on)
     pub(crate) hdr: Arc<BcfHeader>,
-    /// by dictionary number: the INFO definition of that name
-    infos: Vec<Option<Tag>>,
-    /// by dictionary number: the FORMAT definition of that name
-    fmts: Vec<Option<Tag>>,
-    /// by contig number: the header's contig id
-    pub(crate) contigs: Vec<Option<u32>>,
+    /// by dictionary number: where in `tags` the INFO and FORMAT
+    /// definitions of that name are (0 for neither); 4 bytes a number, as
+    /// an IDX far past the others leaves millions unused
+    tag_of: Vec<u32>,
+    tags: Vec<(Option<Tag>, Option<Tag>)>,
+    /// by contig number: the header's contig id (NO_CONTIG for none)
+    contigs: Vec<u32>,
     /// how htslib formats GT for this header (VCF 4.4's leading phase)
     v44: bool,
     /// GT's number, if htslib updates its phasing as it reads (a header
@@ -74,33 +74,59 @@ impl BcfMeta {
     /// would split or read otherwise has every record read through its
     /// text.
     pub(crate) fn new(hdr: BcfHeader, m: &Meta) -> BcfMeta {
-        let n = hdr.n_tags();
-        let (mut infos, mut fmts) = (vec![None; n], vec![None; n]);
+        let mut tag_of = vec![0; hdr.n_tags()];
+        let mut tags = vec![(None, None)];
         let mut odd = false;
-        for (id, (info, fmt)) in infos.iter_mut().zip(fmts.iter_mut()).enumerate() {
+        for (id, t) in tag_of.iter_mut().enumerate() {
             let Some(name) = hdr.tag_name(id) else { continue };
             if name.is_empty() || name == b"." || name.iter().any(|&c| matches!(c, b';' | b'=' | b',' | b':' | b'\t' | b'\n' | b'\r' | 0)) {
                 odd = true;
             }
-            if let Some(&i) = m.infos.get(name) {
+            let info = m.infos.get(name).map(|&i| {
                 let d = &m.header.infos[i as usize];
-                *info = Some(Tag { key: i, ty: d.ty, number: d.number, gt: false });
-            }
-            if let Some(&i) = m.formats.get(name) {
+                Tag { key: i, ty: d.ty, number: d.number, gt: false }
+            });
+            let fmt = m.formats.get(name).map(|&i| {
                 let d = &m.header.formats[i as usize];
-                *fmt = Some(Tag { key: i, ty: d.ty, number: d.number, gt: name == b"GT" });
+                Tag { key: i, ty: d.ty, number: d.number, gt: name == b"GT" }
+            });
+            if info.is_some() || fmt.is_some() {
+                *t = tags.len() as u32;
+                tags.push((info, fmt));
             }
         }
-        let contigs = (0..hdr.n_contigs()).map(|r| hdr.contig_name(r).and_then(|c| m.contigs.get(c).copied())).collect();
+        let contigs =
+            (0..hdr.n_contigs()).map(|r| hdr.contig_name(r).and_then(|c| m.contigs.get(c).copied()).unwrap_or(NO_CONTIG)).collect();
         for r in 0..hdr.n_contigs() {
             if hdr.contig_name(r).is_some_and(|c| c.is_empty() || c.iter().any(|&b| matches!(b, b'\t' | b'\n' | b'\r' | 0))) {
                 odd = true;
             }
         }
         let gt_phasing = if hdr.version() < VCF44 { hdr.tag_id(b"GT") } else { None };
-        BcfMeta { v44: hdr.raw_version() >= VCF44, gt_phasing, hdr: Arc::new(hdr), infos, fmts, contigs, as_text: false, odd }
+        BcfMeta { v44: hdr.raw_version() >= VCF44, gt_phasing, hdr: Arc::new(hdr), tag_of, tags, contigs, as_text: false, odd }
+    }
+
+    /// The INFO definition of dictionary number `k`.
+    #[inline]
+    fn info_tag(&self, k: usize) -> Option<Tag> {
+        self.tags[*self.tag_of.get(k)? as usize].0
+    }
+
+    /// The FORMAT definition of dictionary number `k`.
+    #[inline]
+    fn fmt_tag(&self, k: usize) -> Option<Tag> {
+        self.tags[*self.tag_of.get(k)? as usize].1
+    }
+
+    /// The header's contig id of contig number `r`.
+    #[inline]
+    pub(crate) fn contig(&self, r: usize) -> Option<u32> {
+        self.contigs.get(r).copied().filter(|&c| c != NO_CONTIG)
     }
 }
+
+/// [`BcfMeta`]'s contig id for a contig the header text does not have.
+const NO_CONTIG: u32 = u32::MAX;
 
 /// One INFO or FORMAT field of a record: its key, header definition and
 /// where its values are in the record's bytes.
@@ -298,7 +324,7 @@ impl BcfCtx {
                 return true;
             }
             p = end;
-            let Some(tag) = usize::try_from(k).ok().and_then(|k| bm.infos.get(k).copied().flatten()) else {
+            let Some(tag) = usize::try_from(k).ok().and_then(|k| bm.info_tag(k)) else {
                 text = true;
                 continue;
             };
@@ -322,7 +348,7 @@ impl BcfCtx {
                 }
                 p = end;
                 let k = k as u32;
-                let Some(tag) = bm.fmts.get(k as usize).copied().flatten() else {
+                let Some(tag) = bm.fmt_tag(k as usize) else {
                     text = true;
                     continue;
                 };
@@ -410,6 +436,11 @@ impl std::fmt::Debug for BcfRef<'_> {
 }
 
 impl<'a> BcfRef<'a> {
+    #[inline]
+    pub(crate) fn new(rec: &'a [u8], ctx: &'a BcfCtx, k: usize) -> BcfRef<'a> {
+        BcfRef { rec, ctx, k }
+    }
+
     /// An INFO entry's values.
     #[inline]
     pub(crate) fn info(&self) -> Values<'a> {
@@ -460,105 +491,11 @@ pub(crate) fn fmt_str<'a>(v: &Values<'a>) -> &'a [u8] {
     }
 }
 
-/// A FORMAT field's integers as text reads them: one missing value for a
-/// field with no values (written `.`).
-#[inline]
-pub(crate) fn fmt_ints(v: Values<'_>) -> BcfInts<'_> {
-    if v.is_empty() { BcfInts::new(Values::new(BT_INT8, 1, &[0x80])) } else { BcfInts::new(v) }
-}
-
-/// A FORMAT field's floats as text reads them (see [`fmt_ints`]).
-#[inline]
-pub(crate) fn fmt_floats(v: Values<'_>) -> BcfFloats<'_> {
-    if v.is_empty() { BcfFloats::new(Values::new(BT_FLOAT, 1, &[0x01, 0x00, 0x80, 0x7f])) } else { BcfFloats::new(v) }
-}
-
-/// Integers as the reader reads their VCF text: vector-end padding ends
-/// them (one missing value if it comes first: the text is empty), and the
-/// int32 values below VCF's range (BCF's reserved ones) are missing.
-#[derive(Clone, Debug)]
-pub(crate) struct BcfInts<'a> {
-    v: Values<'a>,
-    i: usize,
-}
-
-impl<'a> BcfInts<'a> {
-    pub(crate) fn new(v: Values<'a>) -> BcfInts<'a> {
-        BcfInts { v, i: 0 }
-    }
-
-    pub(crate) fn none() -> BcfInts<'a> {
-        BcfInts { v: Values::new(BT_NULL, 0, &[]), i: 0 }
-    }
-}
-
-impl Iterator for BcfInts<'_> {
-    type Item = Option<i32>;
-    #[inline]
-    fn next(&mut self) -> Option<Option<i32>> {
-        let i = self.i;
-        let x = self.v.int(i)?;
-        self.i += 1;
-        Some(match x {
-            Int::Value(x) => (x as i64 >= MIN_INT).then_some(x),
-            Int::Missing => None,
-            Int::End => {
-                self.i = usize::MAX;
-                if i == 0 {
-                    None
-                } else {
-                    return None;
-                }
-            }
-        })
-    }
-}
-
-/// Floats as the reader reads their VCF text (see [`BcfInts`]). A value is
-/// the stored `f32`, which can hold more digits than the text's six.
-#[derive(Clone, Debug)]
-pub(crate) struct BcfFloats<'a> {
-    v: Values<'a>,
-    i: usize,
-}
-
-impl<'a> BcfFloats<'a> {
-    pub(crate) fn new(v: Values<'a>) -> BcfFloats<'a> {
-        BcfFloats { v, i: 0 }
-    }
-
-    pub(crate) fn none() -> BcfFloats<'a> {
-        BcfFloats { v: Values::new(BT_NULL, 0, &[]), i: 0 }
-    }
-}
-
-impl Iterator for BcfFloats<'_> {
-    type Item = Option<f32>;
-    #[inline]
-    fn next(&mut self) -> Option<Option<f32>> {
-        let i = self.i;
-        let x = self.v.float(i)?;
-        self.i += 1;
-        Some(match x {
-            Float::Value(x) => Some(x),
-            Float::Missing => None,
-            Float::End => {
-                self.i = usize::MAX;
-                if i == 0 {
-                    None
-                } else {
-                    return None;
-                }
-            }
-        })
-    }
-}
-
 /// INFO entry `i` of the record.
 pub(crate) fn info_at<'a>(meta: &'a Meta, rec: &'a [u8], c: &'a BcfCtx, i: usize) -> Info<'a> {
     let e = &c.infos[i];
     let name = bcf_meta(meta).hdr.tag_name(e.dict as usize).unwrap_or(b"");
-    Info { name, key: Some(InfoKey(e.key)), value: None, ty: e.ty, number: e.number, bcf: Some(BcfRef { rec, ctx: c, k: i }) }
+    Info { name, key: Some(InfoKey(e.key)), value: Some(rec), ty: e.ty, number: e.number, bcf: Some(c), k: i as u32 }
 }
 
 /// How many INFO entries the record has.
@@ -636,7 +573,7 @@ impl<'a> RecordView<'a> {
     pub(crate) fn bcf_field(&self, c: &'a BcfCtx, j: usize, i: usize) -> Option<Field<'a>> {
         let e = c.fmts.get(i)?;
         let name = bcf_meta(self.meta).hdr.tag_name(e.dict as usize).unwrap_or(b"");
-        Some(Field { raw: b"", name, ty: e.ty, loc: self.loc(), sample: j, bcf: Some(BcfRef { rec: self.line, ctx: c, k: i }) })
+        Some(Field { raw: self.line, name, ty: e.ty, k: i as u16, loc: self.loc(), sample: j as u32, bcf: Some(c) })
     }
 
     /// Every sample's GT into `g`, as [`RecordView::genotypes`].
@@ -711,7 +648,7 @@ impl<'a> RecordView<'a> {
 
     /// Where the record is, for messages.
     pub(crate) fn loc(&self) -> Loc {
-        if self.meta.bcf.is_some() { Loc { n: self.record_no, bcf: true } } else { Loc { n: self.line_no, bcf: false } }
+        if self.meta.bcf.is_some() { Loc::record(self.record_no) } else { Loc::line(self.line_no) }
     }
 }
 
@@ -771,4 +708,32 @@ fn gt_text(v: &Values<'_>, fmt_v44: bool, v44: bool, text: &mut Vec<u8>, out: &m
     // an integer vector formats without an error
     let _ = fmt_gt(text, v, fmt_v44);
     parse_gt(text, v44, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An IDX far past the header's others (a fuzzed BCF had IDX=16666665)
+    /// leaves every number below it unused: they cost 4 bytes each, where
+    /// two tables of `Option<Tag>` took 32 (a 4 KB file needed 635 MB).
+    #[test]
+    fn a_far_idx_costs_four_bytes_a_number() {
+        let text = b"##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n\
+##INFO=<ID=DP,Number=1,Type=Integer,Description=\"d\">\n\
+##INFO=<ID=FAR,Number=1,Type=Integer,Description=\"far\",IDX=1000000>\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n";
+        let hdr = BcfHeader::parse(text).unwrap();
+        let parsed = super::super::header::parse(&hdr.meta_text(false), &hdr.columns_text()).unwrap();
+        let bm = BcfMeta::new(hdr, &Meta::new(parsed));
+        // DP, FAR and GT (the next number after FAR); PASS is no INFO or FORMAT
+        assert_eq!(bm.tag_of.len(), 1_000_002);
+        assert_eq!(bm.tag_of.iter().filter(|&&t| t != 0).count(), 3);
+        assert_eq!(bm.tags.len(), 4);
+        assert_eq!(bm.info_tag(1_000_000).map(|t| t.ty), Some(Type::Integer));
+        assert!(bm.fmt_tag(1_000_000).is_none());
+        assert_eq!(bm.fmt_tag(1_000_001).map(|t| t.gt), Some(true));
+        assert!(bm.info_tag(999_999).is_none() && bm.info_tag(2_000_000).is_none());
+    }
 }

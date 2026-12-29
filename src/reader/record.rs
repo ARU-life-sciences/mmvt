@@ -4,7 +4,7 @@
 use super::bcf::BcfCtx;
 use super::gt::{GT_END, Genotypes, Gt, parse_gt};
 use super::value::{Field, Info};
-use super::{Fmt, Meta, NO_FMT};
+use super::{Fmt, Loc, Meta, NO_FMT};
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
 use anyhow::{Result, anyhow, bail};
 use super::parse::find as memchr;
@@ -31,12 +31,20 @@ impl<L: Iterator, R: Iterator<Item = L::Item>> Iterator for Either<L, R> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Fixed {
     /// where each of CHROM..FORMAT ends (a tab or the end of the line);
-    /// `ends[8]` only if `n_cols > 8` (all 0 for BCF)
+    /// `ends[8]` is 0 when there is no FORMAT column (all 0 for BCF). (No
+    /// column count: RecordView is copied often, and at 144 bytes the
+    /// copies stay in line.)
     pub ends: [usize; 9],
-    /// 8, or 9 when there is a FORMAT column (0 for BCF)
-    pub n_cols: usize,
     pub pos: u64,
     pub contig: Option<u32>,
+}
+
+impl Fixed {
+    /// Whether there is a FORMAT column.
+    #[inline]
+    pub(crate) fn has_format(&self) -> bool {
+        self.ends[8] != 0
+    }
 }
 
 /// One record: [`Reader::next`](super::Reader::next) or
@@ -278,7 +286,7 @@ impl<'a> RecordView<'a> {
         if let Some(c) = self.bcf {
             return if self.meta.n_samples > 0 { self.bcf_column(c, 8) } else { b"" };
         }
-        if self.f.n_cols > 8 { self.col(8) } else { b"" }
+        if self.f.has_format() { self.col(8) } else { b"" }
     }
 
     /// The FORMAT keys in order, without a second copy of a key (htslib
@@ -335,7 +343,7 @@ impl<'a> RecordView<'a> {
         if let Some(e) = &fmt.err {
             bail!(self.err(e));
         }
-        if self.f.n_cols <= 8 || self.f.ends[8] >= self.line.len() {
+        if !self.f.has_format() || self.f.ends[8] >= self.line.len() {
             bail!(self.err(format_args!("no sample columns, but the header has {n} samples")));
         }
         Ok((fmt, &self.line[self.f.ends[8] + 1..]))
@@ -606,19 +614,16 @@ pub struct SampleFields<'a> {
     s: Sample<'a>,
     rest: Option<&'a [u8]>,
     index: usize,
+    loc: Loc,
 }
 
 impl<'a> Iterator for SampleFields<'a> {
     type Item = Field<'a>;
     #[inline]
     fn next(&mut self) -> Option<Field<'a>> {
-        if let Some(c) = self.s.view.bcf {
-            let f = self.s.view.bcf_field(c, self.s.index, self.index)?;
-            self.index += 1;
-            return Some(f);
-        }
-        loop {
-            let k = self.s.fmt.keys.get(self.index)?;
+        // the text first (a BCF record's samples have no FORMAT keys here),
+        // which keeps the text path's loop as fast as it was
+        while let Some(k) = self.s.fmt.keys.get(self.index) {
             self.index += 1;
             let raw: &'a [u8] = match self.rest {
                 Some(r) => {
@@ -635,15 +640,12 @@ impl<'a> Iterator for SampleFields<'a> {
             if k.dup {
                 continue;
             }
-            return Some(Field {
-                raw,
-                name: &self.s.fmt.text[k.start..k.end],
-                ty: k.ty,
-                loc: self.s.view.loc(),
-                sample: self.s.index,
-                bcf: None,
-            });
+            return Some(Field { raw, name: &self.s.fmt.text[k.start..k.end], ty: k.ty, k: 0, loc: self.loc, sample: self.s.index as u32, bcf: None });
         }
+        let c = self.s.view.bcf?;
+        let f = self.s.view.bcf_field(c, self.s.index, self.index)?;
+        self.index += 1;
+        Some(f)
     }
 }
 
@@ -688,14 +690,7 @@ impl<'a> Sample<'a> {
             return None;
         }
         let raw = self.nth(index).unwrap_or(b".");
-        Some(Field {
-            raw,
-            name: &self.fmt.text[k.start..k.end],
-            ty: k.ty,
-            loc: self.view.loc(),
-            sample: self.index,
-            bcf: None,
-        })
+        Some(Field { raw, name: &self.fmt.text[k.start..k.end], ty: k.ty, k: 0, loc: self.view.loc(), sample: self.index as u32, bcf: None })
     }
 
     /// The value of FORMAT key `name`; None if FORMAT does not have it.
@@ -708,7 +703,7 @@ impl<'a> Sample<'a> {
     /// [`RecordView::format_keys`], `.` past the column's end. Faster than
     /// [`Sample::field`] for each key, which scans from the column's start.
     pub fn fields(&self) -> SampleFields<'a> {
-        SampleFields { s: *self, rest: Some(self.raw), index: 0 }
+        SampleFields { s: *self, rest: Some(self.raw), index: 0, loc: self.view.loc() }
     }
 
     /// The GT, decoded into `buf`; None if FORMAT has no GT.
@@ -736,7 +731,6 @@ impl<'a> Sample<'a> {
 pub(crate) fn split_fixed(line: &[u8]) -> Result<Fixed, String> {
     let mut ends = [0usize; 9];
     let mut start = 0;
-    let mut n_cols = 9;
     for (i, e) in ends.iter_mut().enumerate() {
         match memchr(b'\t', &line[start..]) {
             Some(t) => {
@@ -748,14 +742,13 @@ pub(crate) fn split_fixed(line: &[u8]) -> Result<Fixed, String> {
                 if i < 7 {
                     return Err(format!("{} columns, a VCF record has at least 8", i + 1));
                 }
-                n_cols = i + 1;
                 break;
             }
         }
     }
     let p = &line[ends[0] + 1..ends[1]];
     let pos = read_pos(p).ok_or_else(|| format!("POS '{}' is not a position", String::from_utf8_lossy(p)))?;
-    Ok(Fixed { ends, n_cols, pos, contig: None })
+    Ok(Fixed { ends, pos, contig: None })
 }
 
 /// POS as htslib reads it: digits (a `+` first is allowed), at most 2^62 -
@@ -789,9 +782,9 @@ mod tests {
     fn columns() {
         assert!(split_fixed(b"1\t2\t3\t4\t5\t6\t7").is_err());
         let f = split_fixed(b"1\t2\t3\t4\t5\t6\t7\t8").unwrap();
-        assert_eq!((f.n_cols, f.ends[7]), (8, 15));
+        assert_eq!((f.has_format(), f.ends[7]), (false, 15));
         let f = split_fixed(b"1\t2\t3\t4\t5\t6\t7\t8\tGT\t0").unwrap();
-        assert_eq!((f.n_cols, f.ends[8]), (9, 18));
+        assert_eq!((f.has_format(), f.ends[8]), (true, 18));
         assert_eq!(nth_field(b"0/1:5", 1), Some(&b"5"[..]));
         assert_eq!(nth_field(b"0/1", 1), None);
         assert_eq!(nth_field(b"0/1:", 1), Some(&b""[..]));
