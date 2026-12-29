@@ -12,7 +12,8 @@ cargo install mmvt                        # the mmvt command
 cargo add mmvt --no-default-features      # the library, without the command's dependencies
 ```
 
-Building needs Rust 1.88 or later. The default `zstd` feature (zstd input) builds zstd from C.
+Binaries for Linux, macOS and Windows: [releases](https://github.com/ARU-life-sciences/mmvt/releases).
+Building needs Rust 1.88 or later; the default `zstd` feature builds zstd from C.
 
 ## Usage
 

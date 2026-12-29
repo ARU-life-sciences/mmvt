@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (Acroceras)
 
 - GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and
-  Windows x86_64, built by cargo-dist.
+  Windows x86_64, built by cargo-dist. The library and the command are unchanged from 0.1.0.
 
 ## 0.1.0 (Bonellia)
 
