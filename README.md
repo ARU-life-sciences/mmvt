@@ -82,10 +82,11 @@ while let Some(rec) = r.next()? {
 }
 ```
 
-`Reader` reads records as views into its buffer, one at a time or on several threads in file
-order (`par_map`). It reads values as bcftools 1.25 does: the same numbers, the same missing
-values and the same records refused ([docs/reader.md](docs/reader.md)). `mmvt::bcf` has BCF's
-header dictionaries, a typed view of each BCF record and the encoder
+`Reader` reads VCF or BCF, told apart by their first bytes, through one API. It reads records as
+views into its buffer, one at a time or on several threads in file order (`par_map`). It reads
+values as bcftools 1.25 does: the same numbers, the same missing values and the same records
+refused. A BCF record reads as the VCF that `bcftools view` writes from it
+([docs/reader.md](docs/reader.md)). `mmvt::bcf` has BCF's dictionaries, typed records and encoder
 ([docs/bcf.md](docs/bcf.md)). API docs: [docs.rs/mmvt](https://docs.rs/mmvt).
 
 ## Output
@@ -94,7 +95,7 @@ VCF 4.3 text to stdout, or to `-o FILE`. As in bcftools, the `-o` name decides t
 says one, even over `-O`: `.vcf` is plain, `.vcf.gz` or `.bgz` BGZF, `.bcf` BCF. `-O z`, `b` and
 `u` give BGZF VCF, BCF and uncompressed BCF; `z0` to `z9` and `b0` to `b9` set the level.
 Uncompressed BCF is bcftools' byte for byte, and BCF the same once decompressed. BCF input is
-recognised by its contents, whatever its name. Coordinates are 1-based, as in every VCF.
+recognised by its contents, not its name. Coordinates are 1-based, as in every VCF.
 
 `mmvt norm` copies the header and every byte of each record except POS, REF, ALT and INFO/END of
 the records it realigns. Under `-c c` or `-c C` it also sets the letter case of alleles. A VCF or BCF
@@ -109,7 +110,7 @@ left out, time and peak memory. Warnings name the first records concerned. Error
 ## Performance
 
 10,014,197 random records with 2 samples (241 MB BGZF VCF, 261 MB BCF) on the *Abraxas
-grossulariata* assembly GCA_976010855.1 (549 Mb), 1,270,218 of them realigned by `norm`:
+grossulariata* assembly GCA_976010855.1 (549 Mb). `norm` realigns 1,270,218 of them.
 
 | Task | bcftools 1.25 | mmvt, 1 thread | mmvt, 8 threads |
 |---|---|---|---|
@@ -118,6 +119,7 @@ grossulariata* assembly GCA_976010855.1 (549 Mb), 1,270,218 of them realigned by
 | `norm`, BCF in, VCF out | 19.7 s | 17.6 s | 2.3 s |
 | `view`, BGZF VCF to BCF | 11.2 s with `--threads 8` | | 3.0 s |
 | Read every field (`view -Ou`; mmvt's `Reader`) | 9.8 s | 4.7 s | 1.2 s |
+| Read every field from BCF (`query` of every field; `Reader`) | 10.5 s | 3.7 s | 0.95 s |
 | Read GT only (`query -f '[%GT\t]\n'`) | 11.0 s | 1.8 s | 0.7 s |
 | Read every field, 100 samples, 999,882 records | 9.6 s | 7.6 s | 1.8 s |
 
@@ -125,8 +127,8 @@ Wall times, medians of 3 runs, each group in one job on one node (`dev/bench/run
 `reader.sh`; results in `dev/bench/results`). The shared nodes varied by up to 50%, so compare
 within a row. bcftools used under 10 MB of memory, mmvt up to 300 MB on eight threads, plus the
 memory-mapped reference. Every output was bcftools' byte for byte (BCF once decompressed). On
-generated data, 142,070 `norm` checks, 616,804 BCF checks and 16,000 files read (4.8M records)
-found no difference from bcftools.
+generated data, 142,070 `norm` checks, 616,804 BCF checks and 16,000 VCFs (4.8M records) and
+7,978 BCFs (2.1M records) read found no difference from bcftools.
 
 ## Limitations
 
@@ -147,14 +149,13 @@ found no difference from bcftools.
 ## More
 
 - **Sorting.** Records that move are put back in order within `-w` bases (default 1000), as
-  bcftools does. A record that moves further is written out of order, and mmvt warns with a count.
-- **IUPAC codes in the reference** are read as their first base (R as A, Y as C), as bcftools
-  reads them.
+  bcftools does. Records that move further stay out of order, with a warning.
+- **IUPAC codes in the reference** are read as their first base (R as A, Y as C), as in bcftools.
 - **Threads.** `-j` defaults to the cores an LSF job was given, else up to 8. Reading, decoding BCF,
   normalising and BGZF writing all use them; output order never depends on the thread count.
 - **Testing.** `cargo test` compares mmvt with bcftools 1.25 outputs kept in `tests/data`, one record
   per edge case. `dev/golden/run.sh` (VCF), `dev/golden/bcf.sh` (BCF) and `dev/reader/` (the
-  reader) run the same comparisons on generated genomes and VCFs at scale, with bcftools.
+  reader) run the same comparisons at scale on generated data.
 
 ## Citation and related tools
 
