@@ -10,7 +10,10 @@
 //!   prints them, with the format `query_format` gives.
 //!
 //! Both read GT through the genotype matrix (`RecordView::genotypes`) and
-//! through each sample (`Sample::gt`), and fail if the two differ.
+//! through each sample (`Sample::gt`), and fail if the two differ; and
+//! strings through `str()`, failing if that differs from `raw()`.
+//! - `raw_line` prints the text accessors (`line`, the `*_column`s, each
+//!   `raw`), which for BCF give the record as `bcftools view` writes it.
 #![allow(dead_code)]
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -113,8 +116,10 @@ impl Copier {
                 (None, _) => rec.info_key_only(key),
                 (Some(_), Type::Integer) => rec.info_ints_opt(key, &f.ints().collect::<Vec<_>>()),
                 (Some(_), Type::Float) => rec.info_floats_opt(key, &f.floats().collect::<Vec<_>>()),
-                (Some(b""), _) => rec.info_key_only(key),
-                (Some(x), _) => rec.info_raw(key, x)?,
+                (Some(raw), _) => match info_str(&f, raw, v)? {
+                    b"" => rec.info_key_only(key),
+                    x => rec.info_raw(key, x)?,
+                },
             }
         }
         // FORMAT: the keys htslib keeps, with this header's keys
@@ -143,7 +148,7 @@ impl Copier {
                     match ty {
                         Type::Integer => rec.fmt_ints_opt(&f.ints().collect::<Result<Vec<_>>>()?),
                         Type::Float => rec.fmt_floats_opt(&f.floats().collect::<Result<Vec<_>>>()?),
-                        _ => rec.fmt_raw(f.raw())?,
+                        _ => rec.fmt_raw(field_str(&f, v)?)?,
                     }
                 }
             }
@@ -166,6 +171,65 @@ impl Copier {
         }
         rec.write_line(h, out)
     }
+}
+
+/// An INFO value through `str()`, checked against `raw()` (a Flag's value
+/// has no `str()` in BCF, where it is read through its text).
+fn info_str<'a>(f: &mmvt::reader::Info<'a>, raw: &'a [u8], v: &RecordView<'_>) -> Result<&'a [u8]> {
+    match f.str() {
+        Some(x) if x != raw => {
+            bail!("line {}: INFO/{} is {:?} by str(), {:?} by raw()", v.line_no(), s(f.name()), s(x), s(raw))
+        }
+        Some(x) => Ok(x),
+        None if f.ty() == Type::Flag => Ok(raw),
+        None => bail!("line {}: INFO/{} has no str()", v.line_no(), s(f.name())),
+    }
+}
+
+/// A FORMAT value of a type other than Integer or Float through `str()`,
+/// checked against `raw()`: equal but for an empty one, which ends the
+/// line as `.`.
+fn field_str<'a>(f: &mmvt::reader::Field<'a>, v: &RecordView<'_>) -> Result<&'a [u8]> {
+    let raw = f.raw();
+    match f.str() {
+        Some(x) if x != raw && !(x.is_empty() && raw == b".") => {
+            bail!("line {}: FORMAT/{} is {:?} by str(), {:?} by raw()", v.line_no(), s(f.name()), s(x), s(raw))
+        }
+        Some(x) => Ok(x),
+        None => Ok(raw),
+    }
+}
+
+/// Appends every text accessor of `v`, one per line: the line and record
+/// numbers, the line, ALT, FILTER, INFO and FORMAT columns, each INFO
+/// entry's `raw()`, each sample's `raw()`, and each field's `raw()`.
+pub fn raw_line(v: &RecordView<'_>, out: &mut Vec<u8>) -> Result<()> {
+    out.extend_from_slice(format!("#{} {}\n", v.line_no(), v.record_no()).as_bytes());
+    for c in [v.line(), v.alt_column(), v.filter_column(), v.info_column(), v.format_column()] {
+        out.extend_from_slice(c);
+        out.push(b'\n');
+    }
+    for f in v.info_fields() {
+        out.extend_from_slice(f.name());
+        if let Some(x) = f.raw() {
+            out.push(b'=');
+            out.extend_from_slice(x);
+        }
+        out.push(b'|');
+    }
+    out.push(b'\n');
+    if v.n_samples() > 0 {
+        for smp in v.samples()? {
+            out.extend_from_slice(smp.raw());
+            out.push(b'|');
+            for f in smp.fields() {
+                out.extend_from_slice(f.raw());
+                out.push(b'|');
+            }
+            out.push(b'\n');
+        }
+    }
+    Ok(())
 }
 
 /// Where the `n`th tab is (from 1).
@@ -270,8 +334,10 @@ pub fn query_line(v: &RecordView<'_>, gts: &mut Genotypes, one: &mut Vec<i32>, o
             (None, _) => out.push(b'1'),
             (Some(_), Type::Integer) => put_ints(out, f.ints()),
             (Some(_), Type::Float) => put_floats(out, f.floats()),
-            (Some(b""), _) => out.push(b'1'),
-            (Some(x), _) => out.extend_from_slice(x),
+            (Some(raw), _) => match info_str(&f, raw, v)? {
+                b"" => out.push(b'1'),
+                x => out.extend_from_slice(x),
+            },
         }
     }
     let fmts: Vec<_> = h.formats().map(|(_, d)| d.id.clone()).collect();
@@ -296,8 +362,10 @@ pub fn query_line(v: &RecordView<'_>, gts: &mut Genotypes, one: &mut Vec<i32>, o
                 match f.ty() {
                     Type::Integer => put_ints(out, f.ints().collect::<Result<Vec<_>>>()?.into_iter()),
                     Type::Float => put_floats(out, f.floats().collect::<Result<Vec<_>>>()?.into_iter()),
-                    _ if f.raw().is_empty() => out.push(b'.'),
-                    _ => out.extend_from_slice(f.raw()),
+                    _ => match field_str(&f, v)? {
+                        b"" => out.push(b'.'),
+                        x => out.extend_from_slice(x),
+                    },
                 }
             }
         }

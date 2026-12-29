@@ -1,6 +1,7 @@
-# Reading VCF with mmvt
+# Reading VCF and BCF with mmvt
 
-`mmvt::reader` reads VCF (plain, gzip, BGZF or zstd) as bcftools 1.25 reads it. A record is a view
+`mmvt::reader` reads VCF (plain, gzip, BGZF or zstd) as bcftools 1.25 reads it, and BCF as it
+reads the VCF bcftools writes from that BCF ("Reading BCF" below). A record is a view
 into the reader's buffer. It is split into columns only when a column is asked for, and its INFO
 and FORMAT values are typed by the header. All the samples' GTs go into one matrix in a single pass.
 Records come one at a time, or in chunks on several threads with the results handed on in file
@@ -44,7 +45,7 @@ of workers in `par_map` and `par_chunks` is the number of states.
 
 | Type | What it is |
 | --- | --- |
-| `Reader` | `open(path)` (`-` = stdin), `from_reader(impl Read)`; `header()`, `header_warnings()`, `next()`, `par_map`, `par_chunks`, `line_no()` |
+| `Reader` | `open(path)` (`-` = stdin), `from_reader(impl Read)`; `header()`, `header_warnings()`, `next()`, `par_map`, `par_chunks`, `line_no()`, `is_bcf()` |
 | `RecordView<'_>` | One record. `chrom`, `contig_id`, `pos`, `id`/`ids`, `ref_allele`, `alts`, `n_alleles`, `qual`, `filters`, `has_filter`, `is_pass`, `info(name)`, `info_by_key`, `info_fields`, `format_keys`, `format_index`, `samples()`, `sample(i)`, `genotypes(&mut g)`, `line_no`, `record_no`, `line` (the raw text). `Copy`. |
 | `Info<'_>` | One INFO entry: `name`, `key`, `ty`, `number`, `raw`, `int`, `ints`, `float`, `floats`, `str`, `strs`, `char`. Reading never fails (htslib reads INFO leniently). |
 | `Sample<'_>` | One sample column: `get(name)`, `field(index)`, `fields()` (every value in one pass), `gt(&mut buf)`, `raw`. |
@@ -152,21 +153,60 @@ These are noted here, not reported upstream.
   no panic, no hang and no allocation over 512 MB, and if both thread counts give the same records,
   values and first error. 3.2M inputs over two rounds: 0 failures. Before that, the first runs
   found that `par_map` dropped the results before an error, which one thread hands on.
+- **BCF** (`tests/reader.rs`; `ARM=bcf dev/reader/fuzz_diff.sh`; `fuzz_robust.sh`): each fixture
+  and generated file is written as BCF by bcftools (`-Ob` and `-Ou`). The reader's typed dump of
+  the BCF (`reader_check view`, `query` and `raw`, every text accessor included), from its values
+  and with every record read through its text, on one thread and on three, must equal its dump of
+  the VCF `bcftools view` writes from that BCF, errors included. `view` must also equal `bcftools
+  view` and `query` must equal `bcftools query` on the BCF. 4,000 generated files (7,982 BCFs, 2.0M
+  records): 0 differ. The cargo tests do the same on the committed fixtures and tests/data/bcf, from
+  the Writer's BCF and from stdin, and check errors in parallel and the divergences above. The
+  robustness fuzzer mutates BCFs too (lengths, types, numbers, the header text) and requires a BCF
+  to read the same from its values as through its text: 800,000 inputs, about half BCF, 0
+  failures. Its first round found that a header name such as `C4=Number=G` lost its guard against
+  the fast path when the test hook was turned off; `bcf_with_a_name_text_would_split` checks it.
 
-## Joining BCF
+## Reading BCF
 
-The record view was built so that a BCF backend can sit behind the same API:
+`Reader::open` reads BCF (BGZF, or uncompressed as `bcftools view -Ou | bgzip -dc` gives it, from a
+file or stdin), told from VCF by its magic as htslib tells them apart; `from_reader` takes
+uncompressed BCF. `is_bcf()` says which it got. Everything above works the same, on one thread or
+several, and gives what it gives for the VCF that `bcftools view` (1.25) writes from that BCF.
+`header()` is the `Header` of that VCF's header text.
 
-- `Genotypes` already holds htslib's (BCF's) encoding, so a BCF record's GT vector can be copied in
-  (or widened from int8/int16) without decoding text.
-- `Header` is shared. Its INFO, FORMAT, FILTER and contig keys are the dictionary indices that BCF
-  records refer to (`IDX` included).
-- `RecordView` hides its representation. To take BCF it needs an enum inside, text or BCF, with
-  the BCF arm holding the shared and individual blocks and the offsets of their fields. The
-  accessors that return `&[u8]` slices of the line (`chrom`, `id`, `alts`, `filters`) would return
-  names from the header, or strings in the shared block, instead.
-- `Info` and `Field` would need a BCF arm too, a typed vector (int8/16/32, float, char), keeping
-  the same methods. `raw()` and `line()` only exist for text. They would return None, or the record
-  formatted as text.
-- `par_chunks` needs BCF chunks of whole records. BGZF blocks are decompressed in parallel already,
-  so the reader thread would split the stream at record lengths, not at newlines.
+Values come straight from the record's typed vectors: integers, floats and strings are read in
+place, and GT is copied into `Genotypes` (htslib's encoding is BCF's), widened from int8 or int16.
+A record whose values would not read back the same from its VCF text is formatted as that text
+(`mmvt::bcf::format_record`) and read through it, so those cases are exact by construction. A
+record goes that way if it has a Flag with a value, a value whose BCF type is not its header Type
+(an Integer stored as float, a String as int), a String holding a separator (`;` in INFO, `:` in
+FORMAT, a tab or line break), an empty String in one sample of a multi-character FORMAT field, a GT
+not stored as integers or not of Type String, a tag the header does not define as INFO (or
+FORMAT), a repeated FORMAT field, an ALT of `.`, a tab, comma or line break in ID or the alleles,
+or a lone number FORMAT field the last sample has no value for (its text is an empty last column).
+Every record goes that way if a header name is one VCF text would split or read otherwise (empty,
+`.`, or holding `;`, `=`, `,`, `:`, a tab, a line break or NUL). On generated files with every Type
+and Number and junk values this was 0 to 4% of records (mostly Flags with a value); on bcftools'
+BCF of `examples/bench_vcf` output, none.
+
+Where a text notion has no BCF counterpart:
+
+- The text accessors (`line`, `alt_column`, `filter_column`, `info_column`, `format_column`,
+  `Info::raw`, `Sample::raw`, `Field::raw`) give the text `bcftools view` writes for the record,
+  formatted when first asked for and kept for the record. `raw()` of a float is that text (six
+  significant digits).
+- Floats are the stored f32: `qual()`, `float()` and `floats()` can hold more digits than the
+  VCF's six (a BCF made from VCF text holds the text's values, so the two agree). NaN payloads are
+  kept; htslib's missing and vector-end NaNs are read as missing and the end.
+- Text leniency does not arise: there is no `12abc` to read as 12, and no FORMAT number to refuse.
+  An integer in htslib's reserved range (below -2147483640) reads as missing, as its text does.
+- A String holding a line break is read as one record; the VCF bcftools writes for it would
+  split into two lines.
+- An empty FORMAT String that htslib wrote as a NUL byte (docs/bcf.md, BCF-05) reads as that
+  one byte, as it does from the VCF bcftools writes.
+- Errors say `record N` (the record's number in the file) where VCF says `line N`. `line_no()` is
+  still the record's line in the VCF bcftools writes (header lines plus the record number), and
+  `record_no()` its number. A record htslib refuses gets `bcf_record_check`'s message (from
+  `mmvt::bcf`), and a cut-short file says which record is incomplete.
+- `header_warnings()` gives the warnings from reading the BCF's dictionary, then those from
+  reading its header text.

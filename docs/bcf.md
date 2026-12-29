@@ -69,6 +69,10 @@ while let Some(mut chunk) = r.next_chunk()? {
 The reader is single-threaded and hands out chunks; the command parses, formats and normalises
 chunks on all threads and writes BGZF on all threads.
 
+To read a BCF's values, use `mmvt::Reader` rather than this module: it opens BCF as it opens VCF
+(sniffed), with the same API, typed values and genotype matrix, on several threads, giving what it
+gives for the VCF `bcftools view` writes from the BCF (docs/reader.md, "Reading BCF").
+
 ## htslib behaviour copied
 
 - **Reading.** `bcf_hdr_read` (the header text up to its NUL), `bcf_record_check` (types, sizes,

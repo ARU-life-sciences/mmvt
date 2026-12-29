@@ -255,7 +255,7 @@ fn fmt_array(out: &mut Vec<u8>, v: &Values) -> Result<()> {
 
 /// `bcf_format_gt_v2`: one sample's GT, with VCF 4.4's leading phase mark
 /// where it is needed.
-fn fmt_gt(out: &mut Vec<u8>, v: &Values, v44: bool) -> Result<()> {
+pub(crate) fn fmt_gt(out: &mut Vec<u8>, v: &Values, v44: bool) -> Result<()> {
     let start = out.len();
     let (mut val0, mut ploidy, mut anyunphased) = (0i32, 0usize, false);
     if v.type_code() == BT_NULL {

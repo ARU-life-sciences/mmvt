@@ -4,7 +4,13 @@
 //! reader_check view FILE [-j N]    # = bcftools view --no-version FILE
 //! reader_check query FILE [-j N]   # = bcftools query -f "$(reader_check format FILE)" FILE
 //! reader_check format FILE         # the query format
+//! reader_check raw FILE [-j N]     # every text accessor of each record
 //! ```
+//!
+//! FILE is VCF or BCF. For a BCF, every mode must print what it prints for
+//! the VCF `bcftools view` writes from it; `--bcf-text` reads every BCF
+//! record through its VCF text (as the reader reads the records its typed
+//! path cannot give exactly), which must not change the output either.
 //!
 //! `view` copies every field through its typed accessor into a `Record`
 //! and writes that; `query` prints the typed values. Both take GT from the
@@ -32,8 +38,9 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (mode, path) = match args.as_slice() {
         [m, p, ..] => (m.as_str(), PathBuf::from(p)),
-        _ => bail!("usage: reader_check view|query|format FILE [-j N]"),
+        _ => bail!("usage: reader_check view|query|format|raw FILE [-j N] [--bcf-text]"),
     };
+    let as_text = args.iter().any(|a| a == "--bcf-text");
     let threads: usize = match args.iter().position(|a| a == "-j") {
         Some(i) => args.get(i + 1).map_or(Ok(1), |x| x.parse())?,
         None => 1,
@@ -49,6 +56,7 @@ fn run() -> Result<()> {
         "view" => {
             let wh = copy::writing_header(&path)?;
             let mut r = Reader::open(&path, &opts)?;
+            r.read_bcf_as_text(as_text);
             out.write_all(&r.header().to_bytes())?;
             let states: Vec<copy::Copier> = (0..threads.max(1)).map(|_| copy::Copier::new(wh.clone())).collect();
             r.par_map(
@@ -62,8 +70,22 @@ fn run() -> Result<()> {
                 |line| Ok(out.write_all(&line)?),
             )?;
         }
+        "raw" => {
+            let mut r = Reader::open(&path, &opts)?;
+            r.read_bcf_as_text(as_text);
+            r.par_map(
+                vec![(); threads.max(1)],
+                |_, v| {
+                    let mut line = Vec::new();
+                    copy::raw_line(v, &mut line)?;
+                    Ok(line)
+                },
+                |line| Ok(out.write_all(&line)?),
+            )?;
+        }
         "query" => {
             let mut r = Reader::open(&path, &opts)?;
+            r.read_bcf_as_text(as_text);
             let states: Vec<(Genotypes, Vec<i32>)> = (0..threads.max(1)).map(|_| (Genotypes::new(), Vec::new())).collect();
             r.par_map(
                 states,

@@ -151,7 +151,7 @@ impl BcfReader {
 /// The length of the record at the start of `b` (its 8 length bytes
 /// included), if those bytes are there.
 #[inline]
-fn record_len(b: &[u8]) -> Option<u64> {
+pub(crate) fn record_len(b: &[u8]) -> Option<u64> {
     if b.len() < 8 {
         return None;
     }

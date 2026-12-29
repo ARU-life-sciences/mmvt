@@ -1,46 +1,69 @@
 //! A record as it sits in the reader's buffer, split into columns on
-//! demand.
+//! demand; or a BCF record, read from its typed values (see `bcf.rs`).
 
+use super::bcf::BcfCtx;
 use super::gt::{GT_END, Genotypes, Gt, parse_gt};
 use super::value::{Field, Info};
-use super::{Fmt, Meta};
+use super::{Fmt, Meta, NO_FMT};
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
 use anyhow::{Result, anyhow, bail};
 use super::parse::find as memchr;
+
+/// One of two iterators.
+#[derive(Clone, Debug)]
+pub(crate) enum Either<L, R> {
+    L(L),
+    R(R),
+}
+
+impl<L: Iterator, R: Iterator<Item = L::Item>> Iterator for Either<L, R> {
+    type Item = L::Item;
+    #[inline]
+    fn next(&mut self) -> Option<L::Item> {
+        match self {
+            Either::L(l) => l.next(),
+            Either::R(r) => r.next(),
+        }
+    }
+}
 
 /// The fixed columns, found when the record is read.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Fixed {
     /// where each of CHROM..FORMAT ends (a tab or the end of the line);
-    /// `ends[8]` only if `n_cols > 8`
+    /// `ends[8]` only if `n_cols > 8` (all 0 for BCF)
     pub ends: [usize; 9],
-    /// 8, or 9 when there is a FORMAT column
+    /// 8, or 9 when there is a FORMAT column (0 for BCF)
     pub n_cols: usize,
     pub pos: u64,
     pub contig: Option<u32>,
 }
 
-/// One data line: [`Reader::next`](super::Reader::next) or
+/// One record: [`Reader::next`](super::Reader::next) or
 /// [`Records::next`](super::Records::next) hands it out, borrowing the
 /// reader's buffer until the next call.
 ///
 /// CHROM, POS and the number of columns are checked when the record is
 /// read; everything else is read when asked for, so a record costs only
 /// what is taken from it. Values are read as bcftools 1.25 reads them
-/// (see the [module docs](super) for where mmvt differs).
+/// (see the [module docs](super) for where mmvt differs). A BCF record
+/// gives what the VCF line `bcftools view` writes for it gives.
 #[derive(Clone, Copy)]
 pub struct RecordView<'a> {
+    /// the line (VCF), or the record's bytes (BCF)
     pub(crate) line: &'a [u8],
     pub(crate) f: Fixed,
     pub(crate) meta: &'a Meta,
     pub(crate) fmt: Option<&'a Fmt>,
+    /// a BCF record read from its values
+    pub(crate) bcf: Option<&'a BcfCtx>,
     pub(crate) line_no: u64,
     pub(crate) record_no: u64,
 }
 
 impl std::fmt::Debug for RecordView<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RecordView(line {}: {})", self.line_no, String::from_utf8_lossy(self.line))
+        write!(f, "RecordView({}: {})", self.loc(), String::from_utf8_lossy(self.line()))
     }
 }
 
@@ -55,7 +78,8 @@ impl<'a> RecordView<'a> {
         &self.meta.header
     }
 
-    /// The line number in the file (1-based, header lines counted).
+    /// The line number in the file (1-based, header lines counted). For
+    /// BCF, the line of the VCF `bcftools view` would write.
     pub fn line_no(&self) -> u64 {
         self.line_no
     }
@@ -65,13 +89,20 @@ impl<'a> RecordView<'a> {
         self.record_no
     }
 
-    /// The whole line, without its line break.
+    /// The whole line, without its line break. For BCF, the record as
+    /// `bcftools view` writes it (made when first asked for).
     pub fn line(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return c.text(self.line);
+        }
         self.line
     }
 
     /// CHROM.
     pub fn chrom(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_chrom(c);
+        }
         self.col(0)
     }
 
@@ -89,48 +120,69 @@ impl<'a> RecordView<'a> {
 
     /// The ID column as it is (`.` when there is none).
     pub fn id(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_id(c);
+        }
         self.col(2)
     }
 
     /// The IDs: the ID column split at `;`, none for `.` or empty.
     pub fn ids(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
-        let c = self.col(2);
+        let c = self.id();
         let none = c == b"." || c.is_empty();
         c.split(|&b| b == b';').filter(move |_| !none)
     }
 
     /// REF.
     pub fn ref_allele(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_alleles(c).next().unwrap_or(b".");
+        }
         self.col(3)
     }
 
-    /// The ALT column as it is.
+    /// The ALT column as it is. For BCF, as `bcftools view` writes it.
     pub fn alt_column(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_column(c, 4);
+        }
         self.col(4)
     }
 
     /// The ALT alleles, none for `.`.
     pub fn alts(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        if let Some(c) = self.bcf {
+            return Either::R(self.bcf_alleles(c).skip(1));
+        }
         let c = self.col(4);
         let none = c == b".";
-        c.split(|&b| b == b',').filter(move |_| !none)
+        Either::L(c.split(|&b| b == b',').filter(move |_| !none))
     }
 
     /// REF and the ALTs.
     pub fn n_alleles(&self) -> usize {
+        if let Some(c) = self.bcf {
+            return self.bcf_n_alleles(c);
+        }
         let c = self.col(4);
         if c == b"." { 1 } else { 2 + memchr::memchr_iter(b',', c).count() }
     }
 
     /// QUAL; None for `.`. Read as htslib reads it (`atof`): `30x` is 30
-    /// and text that is not a number is 0.
+    /// and text that is not a number is 0. For BCF, the stored value.
     pub fn qual(&self) -> Option<f32> {
+        if let Some(c) = self.bcf {
+            return self.bcf_qual(c);
+        }
         let c = self.col(5);
         if c == b"." { None } else { Some(super::parse::atof(c) as f32) }
     }
 
-    /// The FILTER column as it is.
+    /// The FILTER column as it is. For BCF, as `bcftools view` writes it.
     pub fn filter_column(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_column(c, 6);
+        }
         self.col(6)
     }
 
@@ -138,10 +190,13 @@ impl<'a> RecordView<'a> {
     /// after dropping one `;` at the end (as htslib does; an empty name
     /// between two `;` is kept, as htslib keeps it).
     pub fn filters(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        if let Some(c) = self.bcf {
+            return Either::R(self.bcf_filters(c));
+        }
         let c = self.col(6);
         let none = c == b".";
         let c = c.strip_suffix(b";").unwrap_or(c);
-        c.split(|&b| b == b';').filter(move |_| !none)
+        Either::L(c.split(|&b| b == b';').filter(move |_| !none))
     }
 
     /// Whether FILTER `name` is set.
@@ -151,12 +206,18 @@ impl<'a> RecordView<'a> {
 
     /// FILTER is `PASS` alone.
     pub fn is_pass(&self) -> bool {
+        if let Some(c) = self.bcf {
+            return self.bcf_is_pass(c);
+        }
         let c = self.col(6);
         c == b"PASS" || c == b"PASS;"
     }
 
-    /// The INFO column as it is.
+    /// The INFO column as it is. For BCF, as `bcftools view` writes it.
     pub fn info_column(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return self.bcf_column(c, 7);
+        }
         self.col(7)
     }
 
@@ -164,12 +225,18 @@ impl<'a> RecordView<'a> {
     /// entries (`;;`) and entries without a key (`=5`) are passed over, and
     /// a key given twice is there twice.
     pub fn info_fields(&self) -> InfoFields<'a> {
+        if let Some(c) = self.bcf {
+            return InfoFields { rest: b"", meta: self.meta, bcf: Some((self.line, c)), at: 0 };
+        }
         let c = self.col(7);
-        InfoFields { rest: if c == b"." { b"" } else { c }, meta: self.meta }
+        InfoFields { rest: if c == b"." { b"" } else { c }, meta: self.meta, bcf: None, at: 0 }
     }
 
     /// INFO field `name` (the first, if it is there twice).
     pub fn info(&self, name: &[u8]) -> Option<Info<'a>> {
+        if let Some(c) = self.bcf {
+            return self.bcf_info(c, name);
+        }
         let c = self.col(7);
         if c == b"." || name.is_empty() {
             return None;
@@ -205,8 +272,12 @@ impl<'a> RecordView<'a> {
         self.info(name).is_some()
     }
 
-    /// The FORMAT column as it is (empty if there is none).
+    /// The FORMAT column as it is (empty if there is none). For BCF, as
+    /// `bcftools view` writes it.
     pub fn format_column(&self) -> &'a [u8] {
+        if let Some(c) = self.bcf {
+            return if self.meta.n_samples > 0 { self.bcf_column(c, 8) } else { b"" };
+        }
         if self.f.n_cols > 8 { self.col(8) } else { b"" }
     }
 
@@ -215,8 +286,11 @@ impl<'a> RecordView<'a> {
     /// (htslib then ignores FORMAT and the sample columns) or FORMAT is
     /// `.`.
     pub fn format_keys(&self) -> impl Iterator<Item = FormatField<'a>> + use<'a> {
+        if let Some(c) = self.bcf {
+            return Either::R(self.bcf_format_keys(c));
+        }
         let fmt = self.fmt;
-        fmt.into_iter().flat_map(|f| {
+        Either::L(fmt.into_iter().flat_map(|f| {
             f.keys.iter().enumerate().filter(|(_, k)| !k.dup).map(move |(i, k)| FormatField {
                 name: &f.text[k.start..k.end],
                 key: k.key,
@@ -224,12 +298,15 @@ impl<'a> RecordView<'a> {
                 number: k.number,
                 index: i,
             })
-        })
+        }))
     }
 
     /// Where FORMAT key `name` is in the FORMAT column (for
     /// [`Sample::field`]).
     pub fn format_index(&self, name: &[u8]) -> Option<usize> {
+        if let Some(c) = self.bcf {
+            return self.bcf_format_index(c, name);
+        }
         let f = self.fmt?;
         f.keys.iter().position(|k| !k.dup && &f.text[k.start..k.end] == name)
     }
@@ -245,7 +322,7 @@ impl<'a> RecordView<'a> {
     }
 
     pub(crate) fn err(&self, msg: impl std::fmt::Display) -> anyhow::Error {
-        anyhow!("line {}: {}:{}: {msg}", self.line_no, String::from_utf8_lossy(self.chrom()), self.f.pos)
+        anyhow!("{}: {}:{}: {msg}", self.loc(), String::from_utf8_lossy(self.chrom()), self.f.pos)
     }
 
     /// The sample columns, after checking there are as many as the header
@@ -281,6 +358,9 @@ impl<'a> RecordView<'a> {
         if n == 0 {
             return Ok(Samples { rest: b"", left: 0, index: 0, fmt: None, view: *self });
         }
+        if self.bcf.is_some() {
+            return Ok(Samples { rest: b"", left: n, index: 0, fmt: Some(&NO_FMT), view: *self });
+        }
         let (fmt, text) = self.sample_text()?;
         if !fmt.keys.is_empty() {
             // n columns: n - 1 tabs, and the last column not empty at the end
@@ -309,6 +389,9 @@ impl<'a> RecordView<'a> {
     /// A sample whose column stops before GT has a missing GT (`.`, ploidy
     /// 1); htslib reads it as the number -65.
     pub fn genotypes(&self, g: &mut Genotypes) -> Result<bool> {
+        if let Some(c) = self.bcf {
+            return self.bcf_genotypes(c, g);
+        }
         let n = self.meta.n_samples;
         if n == 0 {
             g.start(0, 0);
@@ -416,11 +499,21 @@ fn nth_field(col: &[u8], k: usize) -> Option<&[u8]> {
 pub struct InfoFields<'a> {
     rest: &'a [u8],
     meta: &'a Meta,
+    /// a BCF record's bytes and entries, and the next entry
+    bcf: Option<(&'a [u8], &'a BcfCtx)>,
+    at: usize,
 }
 
 impl<'a> Iterator for InfoFields<'a> {
     type Item = Info<'a>;
     fn next(&mut self) -> Option<Info<'a>> {
+        if let Some((rec, c)) = self.bcf {
+            if self.at >= super::bcf::n_infos(c) {
+                return None;
+            }
+            self.at += 1;
+            return Some(super::bcf::info_at(self.meta, rec, c, self.at - 1));
+        }
         loop {
             if self.rest.is_empty() {
                 return None;
@@ -473,6 +566,11 @@ impl<'a> Iterator for Samples<'a> {
             return None;
         }
         let fmt = self.fmt?;
+        if self.view.bcf.is_some() {
+            self.left -= 1;
+            self.index += 1;
+            return Some(Sample { raw: b"", index: self.index - 1, fmt, view: self.view, at_end: false });
+        }
         let (end, at_end) = match memchr(b'\t', self.rest) {
             Some(i) => (i, false),
             None => (self.rest.len(), true),
@@ -514,6 +612,11 @@ impl<'a> Iterator for SampleFields<'a> {
     type Item = Field<'a>;
     #[inline]
     fn next(&mut self) -> Option<Field<'a>> {
+        if let Some(c) = self.s.view.bcf {
+            let f = self.s.view.bcf_field(c, self.s.index, self.index)?;
+            self.index += 1;
+            return Some(f);
+        }
         loop {
             let k = self.s.fmt.keys.get(self.index)?;
             self.index += 1;
@@ -536,8 +639,9 @@ impl<'a> Iterator for SampleFields<'a> {
                 raw,
                 name: &self.s.fmt.text[k.start..k.end],
                 ty: k.ty,
-                line: self.s.view.line_no,
+                loc: self.s.view.loc(),
                 sample: self.s.index,
+                bcf: None,
             });
         }
     }
@@ -555,8 +659,11 @@ impl<'a> Sample<'a> {
         self.index
     }
 
-    /// The column as it is.
+    /// The column as it is. For BCF, as `bcftools view` writes it.
     pub fn raw(&self) -> &'a [u8] {
+        if let Some(c) = self.view.bcf {
+            return self.view.bcf_column(c, 9 + self.index);
+        }
         self.raw
     }
 
@@ -573,6 +680,9 @@ impl<'a> Sample<'a> {
     /// if the column stops before it. None past the last key, or for a
     /// second copy of a key.
     pub fn field(&self, index: usize) -> Option<Field<'a>> {
+        if let Some(c) = self.view.bcf {
+            return self.view.bcf_field(c, self.index, index);
+        }
         let k = self.fmt.keys.get(index)?;
         if k.dup {
             return None;
@@ -582,8 +692,9 @@ impl<'a> Sample<'a> {
             raw,
             name: &self.fmt.text[k.start..k.end],
             ty: k.ty,
-            line: self.view.line_no,
+            loc: self.view.loc(),
             sample: self.index,
+            bcf: None,
         })
     }
 
@@ -602,6 +713,9 @@ impl<'a> Sample<'a> {
 
     /// The GT, decoded into `buf`; None if FORMAT has no GT.
     pub fn gt<'b>(&self, buf: &'b mut Vec<i32>) -> Result<Option<Gt<'b>>> {
+        if let Some(c) = self.view.bcf {
+            return Ok(self.view.bcf_gt(c, self.index, buf)?.then_some(Gt(buf)));
+        }
         let Some(k) = self.fmt.gt else { return Ok(None) };
         buf.clear();
         match self.nth(k) {

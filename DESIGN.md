@@ -20,8 +20,11 @@ ones are stratte's insertion events, apples/haplotype-windows and tidypopgen inp
 - **Indexing is mmbt's.** mmbt adds `index -p vcf` (tabix's VCF preset, .tbi and .csi). mmvt v1
   writes BGZF and leaves the index to `mmbt index` or `tabix -p vcf`. Once mmbt has a public push
   API, the Writer can index while it writes.
-- **Reading VCF/BCF is later.** v1 reads VCF text only to normalise it; there is no record parser
-  for users. BCF is refused.
+- **One reader for VCF and BCF.** `mmvt::reader` reads VCF text, and BCF behind the same API
+  (`Reader`, `RecordView`, `Info`, `Field`, `Genotypes`), giving for a BCF what it gives for the VCF
+  `bcftools view` writes from it. A BCF record's values come straight from its typed vectors when
+  they read as its text would; any other record is formatted as that text (`bcf::format_record`)
+  and read through it, so the rare cases are exact by construction (docs/reader.md).
 - **Bugs in bcftools are reproduced, and warned about.** An unsized `<DEL>`
   (docs/divergences.md) is moved to position 1; mmvt does the same and counts it. The report for
   upstream is drafted in `ISSUES.md` (not posted).

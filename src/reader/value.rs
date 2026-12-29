@@ -4,7 +4,13 @@
 //! text after a number is ignored (`DP=12abc` is 12), as in htslib.
 //! FORMAT values fail where htslib fails (`DP=1.5` for an Integer, `x` for
 //! a Float), and an empty Float is 0, as in htslib.
+//!
+//! A BCF record's values come typed: they are read as the reader reads
+//! the VCF text `bcftools view` writes for them (see `bcf.rs`), so text
+//! notions such as `12abc` have nothing to apply to, and nothing fails.
 
+use super::Loc;
+use super::bcf::{BcfFloats, BcfInts, BcfRef, fmt_floats, fmt_ints, fmt_str};
 use super::parse::{MAX_INT, MIN_INT, str2int, strtod};
 use crate::header::{InfoKey, Number, Type};
 use anyhow::{Result, anyhow};
@@ -22,6 +28,8 @@ pub struct Info<'a> {
     pub(crate) value: Option<&'a [u8]>,
     pub(crate) ty: Type,
     pub(crate) number: Number,
+    /// a BCF record's entry
+    pub(crate) bcf: Option<BcfRef<'a>>,
 }
 
 impl<'a> Info<'a> {
@@ -46,8 +54,11 @@ impl<'a> Info<'a> {
     }
 
     /// The text after `=`; None for a tag without `=` (a flag, or `DP` on
-    /// its own, which htslib keeps).
+    /// its own, which htslib keeps). For BCF, as `bcftools view` writes it.
     pub fn raw(&self) -> Option<&'a [u8]> {
+        if let Some(b) = &self.bcf {
+            return b.info_raw();
+        }
         self.value
     }
 
@@ -59,7 +70,11 @@ impl<'a> Info<'a> {
 
     /// Every Integer, `None` for missing ones: `1,.,3`.
     pub fn ints(&self) -> InfoInts<'a> {
-        InfoInts(self.numeric(Type::Integer))
+        if let Some(b) = &self.bcf {
+            let v = if self.ty == Type::Integer { BcfInts::new(b.info()) } else { BcfInts::none() };
+            return InfoInts(Nums::Bcf(v));
+        }
+        InfoInts(Nums::Text(self.numeric(Type::Integer)))
     }
 
     /// The first Float.
@@ -69,7 +84,11 @@ impl<'a> Info<'a> {
 
     /// Every Float, `None` for missing ones.
     pub fn floats(&self) -> InfoFloats<'a> {
-        InfoFloats(self.numeric(Type::Float))
+        if let Some(b) = &self.bcf {
+            let v = if self.ty == Type::Float { BcfFloats::new(b.info()) } else { BcfFloats::none() };
+            return InfoFloats(Nums::Bcf(v));
+        }
+        InfoFloats(Nums::Text(self.numeric(Type::Float)))
     }
 
     fn numeric(&self, want: Type) -> Elems<'a> {
@@ -83,6 +102,11 @@ impl<'a> Info<'a> {
     /// escapes, and neither does mmvt); also a Flag's value, which htslib
     /// keeps as a string (`F=1`).
     pub fn str(&self) -> Option<&'a [u8]> {
+        if let Some(b) = &self.bcf {
+            // a Flag with a value is read through its text
+            let v = b.info();
+            return (matches!(self.ty, Type::String | Type::Character) && !v.is_empty()).then(|| v.str());
+        }
         match self.ty {
             Type::String | Type::Character | Type::Flag => self.value,
             _ => None,
@@ -99,7 +123,7 @@ impl<'a> Info<'a> {
         if self.ty != Type::Character {
             return None;
         }
-        self.value.and_then(|v| v.first().copied())
+        self.str().and_then(|v| v.first().copied())
     }
 }
 
@@ -140,27 +164,40 @@ impl<'a> Iterator for Elems<'a> {
     }
 }
 
+/// Numbers from text or from a BCF record.
+#[derive(Clone, Debug)]
+enum Nums<'a, T> {
+    Text(Elems<'a>),
+    Bcf(T),
+}
+
 /// INFO Integers as htslib reads them ([`Info::ints`]).
 #[derive(Clone, Debug)]
-pub struct InfoInts<'a>(Elems<'a>);
+pub struct InfoInts<'a>(Nums<'a, BcfInts<'a>>);
 
 impl Iterator for InfoInts<'_> {
     type Item = Option<i32>;
     #[inline]
     fn next(&mut self) -> Option<Option<i32>> {
-        self.0.next().map(info_int)
+        match &mut self.0 {
+            Nums::Text(e) => e.next().map(info_int),
+            Nums::Bcf(b) => b.next(),
+        }
     }
 }
 
 /// INFO Floats as htslib reads them ([`Info::floats`]).
 #[derive(Clone, Debug)]
-pub struct InfoFloats<'a>(Elems<'a>);
+pub struct InfoFloats<'a>(Nums<'a, BcfFloats<'a>>);
 
 impl Iterator for InfoFloats<'_> {
     type Item = Option<f32>;
     #[inline]
     fn next(&mut self) -> Option<Option<f32>> {
-        self.0.next().map(info_float)
+        match &mut self.0 {
+            Nums::Text(e) => e.next().map(info_float),
+            Nums::Bcf(b) => b.next(),
+        }
     }
 }
 
@@ -245,8 +282,10 @@ pub struct Field<'a> {
     pub(crate) raw: &'a [u8],
     pub(crate) name: &'a [u8],
     pub(crate) ty: Type,
-    pub(crate) line: u64,
+    pub(crate) loc: Loc,
     pub(crate) sample: usize,
+    /// a BCF record's field
+    pub(crate) bcf: Option<BcfRef<'a>>,
 }
 
 impl<'a> Field<'a> {
@@ -260,15 +299,26 @@ impl<'a> Field<'a> {
         self.ty
     }
 
-    /// The text, as it is (`.` for a key left out).
+    /// The text, as it is (`.` for a key left out). For BCF, as `bcftools
+    /// view` writes it.
     pub fn raw(&self) -> &'a [u8] {
+        if let Some(b) = &self.bcf {
+            return b.field_raw(self.sample);
+        }
         self.raw
     }
 
     /// A String or Character value as it is; empty is empty (htslib writes
-    /// it back as `.`).
+    /// it back as `.`). For BCF, up to a NUL (a value of one byte is that
+    /// byte), and a GT as `bcftools view` writes it.
     pub fn str(&self) -> Option<&'a [u8]> {
-        matches!(self.ty, Type::String | Type::Character).then_some(self.raw)
+        if !matches!(self.ty, Type::String | Type::Character) {
+            return None;
+        }
+        if let Some(b) = &self.bcf {
+            return Some(if b.is_gt() { b.field_raw(self.sample) } else { fmt_str(&b.sample(self.sample)) });
+        }
+        Some(self.raw)
     }
 
     /// The first Integer; None if missing or not an Integer field.
@@ -278,7 +328,11 @@ impl<'a> Field<'a> {
 
     /// Every Integer (`None` for `.`), each checked as htslib checks them.
     pub fn ints(&self) -> FieldInts<'a> {
-        FieldInts { f: *self, e: if self.ty == Type::Integer { Elems::new(self.raw) } else { Elems::done() } }
+        if let Some(b) = &self.bcf {
+            let v = if self.ty == Type::Integer && !b.is_gt() { fmt_ints(b.sample(self.sample)) } else { BcfInts::none() };
+            return FieldInts { f: *self, e: Elems::done(), b: Some(v) };
+        }
+        FieldInts { f: *self, e: if self.ty == Type::Integer { Elems::new(self.raw) } else { Elems::done() }, b: None }
     }
 
     /// The first Float.
@@ -288,16 +342,20 @@ impl<'a> Field<'a> {
 
     /// Every Float (`None` for `.`).
     pub fn floats(&self) -> FieldFloats<'a> {
-        FieldFloats { f: *self, e: if self.ty == Type::Float { Elems::new(self.raw) } else { Elems::done() } }
+        if let Some(b) = &self.bcf {
+            let v = if self.ty == Type::Float { fmt_floats(b.sample(self.sample)) } else { BcfFloats::none() };
+            return FieldFloats { f: *self, e: Elems::done(), b: Some(v) };
+        }
+        FieldFloats { f: *self, e: if self.ty == Type::Float { Elems::new(self.raw) } else { Elems::done() }, b: None }
     }
 
     pub(crate) fn error(&self, what: &str) -> anyhow::Error {
         anyhow!(
-            "line {}: sample {}: FORMAT/{} '{}' is not {what}",
-            self.line,
+            "{}: sample {}: FORMAT/{} '{}' is not {what}",
+            self.loc,
             self.sample + 1,
             String::from_utf8_lossy(self.name),
-            String::from_utf8_lossy(self.raw)
+            String::from_utf8_lossy(self.raw())
         )
     }
 }
@@ -307,12 +365,16 @@ impl<'a> Field<'a> {
 pub struct FieldInts<'a> {
     f: Field<'a>,
     e: Elems<'a>,
+    b: Option<BcfInts<'a>>,
 }
 
 impl Iterator for FieldInts<'_> {
     type Item = Result<Option<i32>>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(b) = &mut self.b {
+            return b.next().map(Ok);
+        }
         let e = self.e.next()?;
         Some(fmt_int(e).map_err(|_| self.f.error("an Integer")))
     }
@@ -323,12 +385,16 @@ impl Iterator for FieldInts<'_> {
 pub struct FieldFloats<'a> {
     f: Field<'a>,
     e: Elems<'a>,
+    b: Option<BcfFloats<'a>>,
 }
 
 impl Iterator for FieldFloats<'_> {
     type Item = Result<Option<f32>>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(b) = &mut self.b {
+            return b.next().map(Ok);
+        }
         let e = self.e.next()?;
         Some(fmt_float(e).map_err(|_| self.f.error("a Float")))
     }
