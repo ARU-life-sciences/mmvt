@@ -164,10 +164,10 @@ for seed in $(seq "$first" "$last"); do
             sed '1s/^##fileformat=VCFv4.3$/##fileformat=VCFv4.4/' raw.vcf >v44.vcf
             bcftools view --no-version -Ob v44.vcf -o v44.bcf 2>/dev/null
             bcftools view --no-version -Ou v44.vcf -o bv44.u.bcf 2>/dev/null
-            mmvt view -q --no-provenance -Ou -j 2 --chunk-bytes 4096 v44.vcf -o mv44.u.bcf 2>/dev/null
+            mmvt view --quiet --no-provenance -Ou -j 2 --chunk-bytes 4096 v44.vcf -o mv44.u.bcf 2>/dev/null
             check "$mode 4.4 view VCF to BCF -O u" same bv44.u.bcf mv44.u.bcf
             bcftools view --no-version v44.bcf >b44.vcf 2>/dev/null
-            mmvt view -q --no-provenance -j 3 --chunk-bytes 4096 v44.bcf >m44.vcf 2>/dev/null
+            mmvt view --quiet --no-provenance -j 3 --chunk-bytes 4096 v44.bcf >m44.vcf 2>/dev/null
             check "$mode 4.4 view BCF to VCF" same b44.vcf m44.vcf
             for c in $cw ${cw}c; do
                 bcftools norm -f ref.fa --no-version -c $c v44.bcf >b44.vcf 2>/dev/null
@@ -190,19 +190,19 @@ for seed in $(seq "$first" "$last"); do
         # mmvt view
         bcftools view --no-version raw.vcf >bview.vcf 2>/dev/null
         bs=$?
-        mmvt view -q --no-provenance -j 2 --chunk-bytes 4096 raw.vcf >mview.vcf 2>/dev/null
+        mmvt view --quiet --no-provenance -j 2 --chunk-bytes 4096 raw.vcf >mview.vcf 2>/dev/null
         ms=$?
         check "$mode view VCF to VCF exit status (bcftools $bs, mmvt $ms)" both $bs $ms
         [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode view VCF to VCF" same bview.vcf mview.vcf
-        mmvt view -q --no-provenance -Ou raw.vcf -o mview.u.bcf 2>/dev/null
+        mmvt view --quiet --no-provenance -Ou raw.vcf -o mview.u.bcf 2>/dev/null
         check "$mode view VCF to BCF -O u" same v.u.bcf mview.u.bcf
-        mmvt view -q --no-provenance -Ob -j 3 raw.vcf -o mview.b.bcf 2>/dev/null
+        mmvt view --quiet --no-provenance -Ob -j 3 raw.vcf -o mview.b.bcf 2>/dev/null
         checkz "$mode view VCF to BCF -O b" same v.b.bcf mview.b.bcf
         bcftools view --no-version v.b.bcf >bview2.vcf 2>/dev/null
-        mmvt view -q --no-provenance -j 3 --chunk-bytes 4096 v.b.bcf >mview2.vcf 2>/dev/null
+        mmvt view --quiet --no-provenance -j 3 --chunk-bytes 4096 v.b.bcf >mview2.vcf 2>/dev/null
         check "$mode view BCF to VCF" same bview2.vcf mview2.vcf
         bcftools view --no-version -Ou v.b.bcf -o bview2.u.bcf 2>/dev/null
-        mmvt view -q --no-provenance -Ou v.b.bcf -o mview2.u.bcf 2>/dev/null
+        mmvt view --quiet --no-provenance -Ou v.b.bcf -o mview2.u.bcf 2>/dev/null
         check "$mode view BCF to BCF -O u" same bview2.u.bcf mview2.u.bcf
         cd "$w" || exit 2
     done

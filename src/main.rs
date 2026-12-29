@@ -7,6 +7,8 @@ use mmvt::{AlleleCase, CheckRef, NormOpts};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod cli_view;
+
 /// What `mmvt --help` adds below the commands.
 const AFTER_HELP: &str = "\
 Input is VCF text (plain, gzip, BGZF or zstd) or BCF (compressed or not); `-` or nothing reads
@@ -25,8 +27,9 @@ every other byte. bcftools reformats every line through htslib, so on other VCF 
 differ in formatting (float digits, header lines).
 
 stderr says what mmvt is doing: a start line, progress on runs of more than 2 s, and a summary
-(time, CPU, peak memory). Errors come last, as `mmvt: error: ...`. -q keeps stderr to warnings and
-errors, -v adds details, --log FILE writes everything to FILE. stdout carries only the data.
+(time, CPU, peak memory). Errors come last, as `mmvt: error: ...`. --quiet keeps stderr to
+warnings and errors, --verbose adds details (-q and -v too for norm; for view they are bcftools'
+--min-af and --types), --log FILE writes everything to FILE. stdout carries only the data.
 
 Each file written carries a provenance line, `##mm={json}` (tool, version, command, input
 fingerprints), last among the ## lines; --no-provenance or MM_NO_PROVENANCE=1 leaves it out.
@@ -48,17 +51,19 @@ struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
     #[command(flatten)]
-    log: mmio::log::LogArgs,
+    log: mmio::log::LongLogArgs,
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)] // parsed once
 enum Cmd {
     /// Left-align and trim indels, and check REF, against the reference
     /// (bcftools norm -f REF)
     #[command(after_help = NORM_HELP)]
     Norm(NormArgs),
-    /// Convert between VCF and BCF, as bcftools view does (no filtering)
-    #[command(after_help = VIEW_HELP)]
+    /// Convert between VCF and BCF, subset samples and filter records, as
+    /// bcftools view does
+    #[command(after_help = VIEW_HELP, disable_version_flag = true)]
     View(ViewArgs),
 }
 
@@ -66,11 +71,15 @@ const VIEW_HELP: &str = "\
 Examples:
   mmvt view calls.vcf.gz -o calls.bcf
   mmvt view -O u calls.bcf | some-tool
+  mmvt view -s NA1,NA2 -v snps -m2 -M2 -c 1 calls.vcf.gz -Ob -o out.bcf
 
 Every record is read and written again as htslib does (`bcftools view --no-version`), so VCF
 text comes out as htslib formats it (floats, header lines). Records are not checked against a
 reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is an
-error (bcftools adds a header line for it, but not to the header it has already written).";
+error (bcftools adds a header line for it, but not to the header it has already written).
+The subsetting and filtering options are bcftools view's, with its letters and its output:
+-s/-S/-G recount INFO/AC and AN unless -I; -v/-q here are --types/--min-af, not --verbose and
+--quiet. See docs/view.md.";
 
 #[derive(clap::Args)]
 struct ViewArgs {
@@ -100,6 +109,8 @@ struct ViewArgs {
     /// Bytes of input per chunk handed to a thread
     #[arg(long, hide = true, value_name = "BYTES")]
     chunk_bytes: Option<usize>,
+    #[command(flatten)]
+    filter: cli_view::FilterArgs,
 }
 
 const NORM_HELP: &str = "\
@@ -158,6 +169,12 @@ struct NormArgs {
     /// chunks run the threaded path on small files)
     #[arg(long, hide = true, value_name = "BYTES")]
     chunk_bytes: Option<usize>,
+    /// Only warnings and errors on stderr (as --quiet)
+    #[arg(short = 'q', hide = true)]
+    quiet_short: bool,
+    /// More on stderr (as --verbose)
+    #[arg(short = 'v', action = clap::ArgAction::Count, hide = true)]
+    verbose_short: u8,
 }
 
 impl NormArgs {
@@ -229,6 +246,24 @@ impl ViewArgs {
 
 fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
     let (bcf, bgzf, level) = output_format(a.output_type.as_deref(), a.output.as_deref())?;
+    if let Some(v) = a.filter.opts()? {
+        let opts = mmvt::view::ViewOpts {
+            threads: a.threads(),
+            bgzf,
+            level,
+            bcf,
+            provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
+            chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
+            ..v
+        };
+        let s = mmvt::view::view_file(a.input(), a.output(), &opts)?;
+        step!("{} records written", fmt::count(s.records));
+        if let Some(p) = &s.path {
+            let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
+            step!("wrote {} ({size})", p.display());
+        }
+        return Ok(());
+    }
     let opts = NormOpts {
         threads: a.threads(),
         bgzf,
@@ -406,10 +441,14 @@ fn main() {
         .off(no_prov)
         .full(prov_full)
         .inputs(inputs.iter().filter(|p| p.as_os_str() != "-"));
+    let level = match &cli.cmd {
+        Cmd::Norm(a) => mmio::log::Level::from_flags(cli.log.verbose + a.verbose_short, cli.log.quiet || a.quiet_short),
+        Cmd::View(_) => cli.log.level(),
+    };
     let run_log = mmio::log::init(
         mmio::log::config!()
             .command(name)
-            .level(cli.log.level())
+            .level(level)
             .log_file(cli.log.file())
             .threads(threads)
             .data_to_stdout(output.as_deref().is_none_or(|o| o.as_os_str() == "-"))

@@ -24,6 +24,8 @@
 //! - [`bcf`] reads and writes BCF 2.2 as htslib does: the header's
 //!   dictionaries, a typed view of each record, VCF text from BCF and BCF
 //!   from VCF text. `mmvt norm` reads BCF and writes it (`-O b`, `-O u`).
+//! - [`view`] subsets samples and filters records as `bcftools view` does
+//!   (the `mmvt view` command's options), VCF or BCF in and out.
 //!
 //! ```
 //! use mmvt::{Header, Record, Writer, WriterOpts};
@@ -58,6 +60,7 @@ pub mod record;
 pub mod run;
 pub mod sort;
 pub mod text;
+pub mod view;
 pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
