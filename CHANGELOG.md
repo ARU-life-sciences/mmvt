@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and
+  Windows x86_64, built by cargo-dist.
+
 ## 0.1.0 (Bonellia)
 
 - First version. `mmvt norm -f REF` left-aligns and trims indels and checks REF as
