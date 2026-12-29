@@ -1,0 +1,61 @@
+# job 834782, node-12-5-2 (8 cores), 2026-12-29; bcftools 1.25 (htslib 1.25); mmvt at e8a557c (examples/reader_bench); noodles-vcf 0.99.0 + noodles-bgzf 0.55.0 (a throwaway crate, not an mmvt dependency)
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); inputs from examples/bench_vcf --seed 1, GT:DP:GQ per sample, INFO DP and AF
+# 2 samples: 10,014,197 records, 817 MiB plain, 233 MiB BGZF; 100 samples: 999,882 records, 977 MiB plain, 329 MiB BGZF
+# bcftools view -Ou -o /dev/null parses every field (to uncompressed BCF); query every field = '%CHROM %POS %ID %REF %ALT %QUAL %FILTER %INFO/DP %INFO/AF [%GT %DP %GQ]'; query GT = '[%GT\t]\n'
+# mmvt: count = records (fixed columns split, POS, contig); fields = every field typed (INFO and FORMAT values as numbers, GT matrix); gt = GT matrix and ALT calls from it
+# -j 8: mmvt reads records on 8 threads (par_chunks) and decompresses on 8; bcftools --threads 8 and noodles -j 8 decompress on 8 threads only
+# record counts agree (bcftools, mmvt, noodles); mmvt -j 1 and -j 8, BGZF and plain give the same checksums; mmvt and noodles give the same ALT-call count (gt)
+# medians of 3 runs, wall and CPU seconds, peak RSS in MB from /usr/bin/time; every run is in 2026-12-29-reader.times.tsv
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+2 samples, BGZF: bcftools view -Ou	9.81	9.80	4
+2 samples, BGZF: bcftools view -Ou --threads 8	8.39	12.74	6
+2 samples, BGZF: bcftools query, every field	16.02	15.94	4
+2 samples, BGZF: bcftools query, GT	11.00	10.99	4
+2 samples, BGZF: mmvt count -j 1	1.27	2.40	11
+2 samples, BGZF: mmvt count -j 8	0.60	3.64	56
+2 samples, BGZF: noodles count -j 1	3.76	3.75	2
+2 samples, BGZF: noodles count -j 8	2.74	6.65	13
+2 samples, BGZF: mmvt fields -j 1	4.72	7.61	11
+2 samples, BGZF: mmvt fields -j 8	1.22	9.56	74
+2 samples, BGZF: noodles fields -j 1	11.91	11.91	2
+2 samples, BGZF: noodles fields -j 8	14.31	18.56	13
+2 samples, BGZF: mmvt gt -j 1	1.81	3.26	11
+2 samples, BGZF: mmvt gt -j 8	0.67	4.73	60
+2 samples, BGZF: noodles gt -j 1	7.02	6.97	2
+2 samples, BGZF: noodles gt -j 8	5.38	9.17	13
+2 samples, plain: bcftools view -Ou	8.56	8.55	4
+2 samples, plain: mmvt count -j 1	1.20	1.19	4
+2 samples, plain: mmvt count -j 8	0.48	1.90	12
+2 samples, plain: noodles count -j 1	2.23	2.22	3
+2 samples, plain: mmvt fields -j 1	4.69	4.68	4
+2 samples, plain: mmvt fields -j 8	1.01	7.92	35
+2 samples, plain: noodles fields -j 1	10.47	10.46	3
+2 samples, plain: mmvt gt -j 1	1.75	1.74	4
+2 samples, plain: mmvt gt -j 8	0.52	2.82	15
+2 samples, plain: noodles gt -j 1	5.44	5.43	3
+100 samples, BGZF: bcftools view -Ou	9.59	9.58	4
+100 samples, BGZF: bcftools view -Ou --threads 8	7.65	12.93	7
+100 samples, BGZF: bcftools query, every field	19.10	19.09	4
+100 samples, BGZF: bcftools query, GT	13.37	13.36	4
+100 samples, BGZF: mmvt count -j 1	1.26	2.20	11
+100 samples, BGZF: mmvt count -j 8	0.46	2.62	51
+100 samples, BGZF: noodles count -j 1	4.19	4.19	2
+100 samples, BGZF: noodles count -j 8	2.50	7.05	11
+100 samples, BGZF: mmvt fields -j 1	7.56	11.17	11
+100 samples, BGZF: mmvt fields -j 8	1.83	14.42	70
+100 samples, BGZF: noodles fields -j 1	26.38	26.37	2
+100 samples, BGZF: noodles fields -j 8	24.43	29.16	12
+100 samples, BGZF: mmvt gt -j 1	2.51	4.43	11
+100 samples, BGZF: mmvt gt -j 8	0.79	5.92	65
+100 samples, BGZF: noodles gt -j 1	16.95	16.95	2
+100 samples, BGZF: noodles gt -j 8	15.17	20.68	12
+100 samples, plain: bcftools view -Ou	7.72	7.72	4
+100 samples, plain: mmvt count -j 1	0.38	0.37	4
+100 samples, plain: mmvt count -j 8	0.35	0.61	8
+100 samples, plain: noodles count -j 1	2.01	2.01	3
+100 samples, plain: mmvt fields -j 1	7.55	7.55	4
+100 samples, plain: mmvt fields -j 8	1.54	12.09	30
+100 samples, plain: noodles fields -j 1	24.28	24.27	3
+100 samples, plain: mmvt gt -j 1	2.44	2.44	4
+100 samples, plain: mmvt gt -j 8	0.49	3.65	28
+100 samples, plain: noodles gt -j 1	14.63	14.61	3

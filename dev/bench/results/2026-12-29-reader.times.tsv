@@ -1,0 +1,156 @@
+2 samples, BGZF: bcftools view -Ou	1	9.79	4012	9.75	0.03
+2 samples, BGZF: bcftools view -Ou	2	9.81	3908	9.72	0.08
+2 samples, BGZF: bcftools view -Ou	3	9.84	3776	9.76	0.07
+2 samples, BGZF: bcftools view -Ou --threads 8	1	8.66	6624	12.53	0.33
+2 samples, BGZF: bcftools view -Ou --threads 8	2	8.39	6772	12.49	0.25
+2 samples, BGZF: bcftools view -Ou --threads 8	3	8.28	6472	12.02	0.26
+2 samples, BGZF: bcftools query, every field	1	15.74	3960	14.49	1.24
+2 samples, BGZF: bcftools query, every field	2	16.02	3924	14.60	1.34
+2 samples, BGZF: bcftools query, every field	3	16.21	3852	14.64	1.42
+2 samples, BGZF: bcftools query, GT	1	11.91	3828	11.45	0.32
+2 samples, BGZF: bcftools query, GT	2	11.00	3800	10.80	0.19
+2 samples, BGZF: bcftools query, GT	3	10.99	3820	10.76	0.22
+2 samples, BGZF: mmvt count -j 1	1	1.66	11172	2.68	0.06
+2 samples, BGZF: mmvt count -j 1	2	1.27	11336	2.29	0.11
+2 samples, BGZF: mmvt count -j 1	3	1.26	11268	2.32	0.07
+2 samples, BGZF: mmvt count -j 8	1	0.60	58024	3.42	0.24
+2 samples, BGZF: mmvt count -j 8	2	0.60	57492	3.38	0.26
+2 samples, BGZF: mmvt count -j 8	3	0.60	51872	3.28	0.22
+2 samples, BGZF: noodles count -j 1	1	3.91	2456	3.74	0.02
+2 samples, BGZF: noodles count -j 1	2	3.72	2456	3.67	0.05
+2 samples, BGZF: noodles count -j 1	3	3.76	2344	3.71	0.04
+2 samples, BGZF: noodles count -j 8	1	2.94	12896	6.51	0.14
+2 samples, BGZF: noodles count -j 8	2	2.30	12700	5.23	0.15
+2 samples, BGZF: noodles count -j 8	3	2.74	12828	6.55	0.11
+2 samples, BGZF: mmvt fields -j 1	1	4.76	11176	7.50	0.11
+2 samples, BGZF: mmvt fields -j 1	2	4.69	11280	7.60	0.08
+2 samples, BGZF: mmvt fields -j 1	3	4.72	11360	7.22	0.13
+2 samples, BGZF: mmvt fields -j 8	1	1.23	72104	9.49	0.15
+2 samples, BGZF: mmvt fields -j 8	2	1.22	75496	9.32	0.24
+2 samples, BGZF: mmvt fields -j 8	3	1.18	75384	9.04	0.19
+2 samples, BGZF: noodles fields -j 1	1	11.91	2292	11.87	0.04
+2 samples, BGZF: noodles fields -j 1	2	12.08	2360	12.01	0.06
+2 samples, BGZF: noodles fields -j 1	3	11.91	2476	11.84	0.07
+2 samples, BGZF: noodles fields -j 8	1	15.40	13064	19.53	0.18
+2 samples, BGZF: noodles fields -j 8	2	14.31	13084	18.37	0.19
+2 samples, BGZF: noodles fields -j 8	3	10.29	13000	13.97	0.14
+2 samples, BGZF: mmvt gt -j 1	1	1.81	11188	3.16	0.10
+2 samples, BGZF: mmvt gt -j 1	2	1.81	11128	3.18	0.07
+2 samples, BGZF: mmvt gt -j 1	3	1.82	11156	3.19	0.09
+2 samples, BGZF: mmvt gt -j 8	1	0.67	63044	4.43	0.28
+2 samples, BGZF: mmvt gt -j 8	2	0.67	59744	4.50	0.23
+2 samples, BGZF: mmvt gt -j 8	3	0.64	61036	4.55	0.20
+2 samples, BGZF: noodles gt -j 1	1	7.02	2464	6.89	0.05
+2 samples, BGZF: noodles gt -j 1	2	6.97	2584	6.91	0.06
+2 samples, BGZF: noodles gt -j 1	3	7.09	2512	7.01	0.08
+2 samples, BGZF: noodles gt -j 8	1	5.46	12936	9.15	0.13
+2 samples, BGZF: noodles gt -j 8	2	5.38	12964	9.02	0.15
+2 samples, BGZF: noodles gt -j 8	3	5.31	13000	8.86	0.12
+2 samples, plain: bcftools view -Ou	1	8.94	3832	8.30	0.41
+2 samples, plain: bcftools view -Ou	2	8.53	3672	8.37	0.16
+2 samples, plain: bcftools view -Ou	3	8.56	3808	8.36	0.19
+2 samples, plain: mmvt count -j 1	1	1.23	4140	1.01	0.18
+2 samples, plain: mmvt count -j 1	2	1.18	4164	1.01	0.17
+2 samples, plain: mmvt count -j 1	3	1.20	4048	1.00	0.20
+2 samples, plain: mmvt count -j 8	1	0.64	12260	1.57	0.30
+2 samples, plain: mmvt count -j 8	2	0.48	12124	1.57	0.33
+2 samples, plain: mmvt count -j 8	3	0.48	12116	1.63	0.31
+2 samples, plain: noodles count -j 1	1	2.27	3100	2.10	0.12
+2 samples, plain: noodles count -j 1	2	2.23	3056	2.03	0.19
+2 samples, plain: noodles count -j 1	3	2.20	2980	1.98	0.22
+2 samples, plain: mmvt fields -j 1	1	4.69	4292	4.46	0.22
+2 samples, plain: mmvt fields -j 1	2	4.71	4112	4.51	0.19
+2 samples, plain: mmvt fields -j 1	3	4.64	4172	4.48	0.16
+2 samples, plain: mmvt fields -j 8	1	1.01	35832	7.68	0.24
+2 samples, plain: mmvt fields -j 8	2	1.03	39904	7.76	0.24
+2 samples, plain: mmvt fields -j 8	3	1.01	34700	7.58	0.23
+2 samples, plain: noodles fields -j 1	1	10.48	2972	10.26	0.19
+2 samples, plain: noodles fields -j 1	2	10.47	2920	10.27	0.19
+2 samples, plain: noodles fields -j 1	3	10.46	3008	10.26	0.20
+2 samples, plain: mmvt gt -j 1	1	1.77	4140	1.57	0.17
+2 samples, plain: mmvt gt -j 1	2	1.72	4132	1.54	0.18
+2 samples, plain: mmvt gt -j 1	3	1.75	4100	1.53	0.21
+2 samples, plain: mmvt gt -j 8	1	0.53	13312	2.48	0.28
+2 samples, plain: mmvt gt -j 8	2	0.44	19156	2.71	0.27
+2 samples, plain: mmvt gt -j 8	3	0.52	15164	2.52	0.30
+2 samples, plain: noodles gt -j 1	1	5.37	3056	5.17	0.20
+2 samples, plain: noodles gt -j 1	2	5.44	3056	5.19	0.24
+2 samples, plain: noodles gt -j 1	3	5.49	3060	5.29	0.19
+100 samples, BGZF: bcftools view -Ou	1	9.94	4104	9.47	0.25
+100 samples, BGZF: bcftools view -Ou	2	9.59	4024	9.48	0.10
+100 samples, BGZF: bcftools view -Ou	3	9.49	4124	9.38	0.11
+100 samples, BGZF: bcftools view -Ou --threads 8	1	10.52	6996	16.59	0.40
+100 samples, BGZF: bcftools view -Ou --threads 8	2	7.65	6968	12.63	0.30
+100 samples, BGZF: bcftools view -Ou --threads 8	3	7.54	6496	11.08	0.30
+100 samples, BGZF: bcftools query, every field	1	19.10	3896	17.36	1.73
+100 samples, BGZF: bcftools query, every field	2	18.97	3988	17.22	1.74
+100 samples, BGZF: bcftools query, every field	3	19.20	4096	17.63	1.57
+100 samples, BGZF: bcftools query, GT	1	14.01	3960	13.08	0.89
+100 samples, BGZF: bcftools query, GT	2	13.23	3916	12.42	0.80
+100 samples, BGZF: bcftools query, GT	3	13.37	3956	12.73	0.63
+100 samples, BGZF: mmvt count -j 1	1	1.36	11404	2.05	0.06
+100 samples, BGZF: mmvt count -j 1	2	1.26	11548	2.05	0.16
+100 samples, BGZF: mmvt count -j 1	3	1.25	11460	2.08	0.12
+100 samples, BGZF: mmvt count -j 8	1	0.54	51772	2.54	0.19
+100 samples, BGZF: mmvt count -j 8	2	0.46	49900	2.42	0.16
+100 samples, BGZF: mmvt count -j 8	3	0.43	54716	2.49	0.13
+100 samples, BGZF: noodles count -j 1	1	4.13	2464	4.08	0.04
+100 samples, BGZF: noodles count -j 1	2	4.22	2368	4.16	0.05
+100 samples, BGZF: noodles count -j 1	3	4.19	2368	4.13	0.06
+100 samples, BGZF: noodles count -j 8	1	2.50	11536	6.87	0.18
+100 samples, BGZF: noodles count -j 8	2	2.80	11600	8.17	0.18
+100 samples, BGZF: noodles count -j 8	3	2.12	11604	6.05	0.15
+100 samples, BGZF: mmvt fields -j 1	1	7.56	11016	11.06	0.11
+100 samples, BGZF: mmvt fields -j 1	2	7.53	10816	11.04	0.15
+100 samples, BGZF: mmvt fields -j 1	3	7.57	11016	10.77	0.13
+100 samples, BGZF: mmvt fields -j 8	1	1.90	71020	14.30	0.12
+100 samples, BGZF: mmvt fields -j 8	2	1.79	72004	14.01	0.10
+100 samples, BGZF: mmvt fields -j 8	3	1.83	71400	14.31	0.11
+100 samples, BGZF: noodles fields -j 1	1	26.25	2284	26.15	0.08
+100 samples, BGZF: noodles fields -j 1	2	26.93	2284	26.82	0.10
+100 samples, BGZF: noodles fields -j 1	3	26.38	2500	26.30	0.07
+100 samples, BGZF: noodles fields -j 8	1	24.43	11964	29.37	0.20
+100 samples, BGZF: noodles fields -j 8	2	24.44	11964	28.94	0.22
+100 samples, BGZF: noodles fields -j 8	3	24.11	11948	28.22	0.21
+100 samples, BGZF: mmvt gt -j 1	1	2.51	11628	4.31	0.12
+100 samples, BGZF: mmvt gt -j 1	2	2.50	11496	4.20	0.10
+100 samples, BGZF: mmvt gt -j 1	3	2.54	11460	4.40	0.14
+100 samples, BGZF: mmvt gt -j 8	1	0.82	70692	5.90	0.26
+100 samples, BGZF: mmvt gt -j 8	2	0.79	65768	5.66	0.26
+100 samples, BGZF: mmvt gt -j 8	3	0.78	66980	5.58	0.26
+100 samples, BGZF: noodles gt -j 1	1	17.14	2376	17.07	0.05
+100 samples, BGZF: noodles gt -j 1	2	16.95	2356	16.88	0.07
+100 samples, BGZF: noodles gt -j 1	3	16.69	2356	16.63	0.06
+100 samples, BGZF: noodles gt -j 8	1	15.17	11840	19.45	0.17
+100 samples, BGZF: noodles gt -j 8	2	14.98	11884	20.50	0.18
+100 samples, BGZF: noodles gt -j 8	3	16.12	11944	21.01	0.24
+100 samples, plain: bcftools view -Ou	1	8.13	4012	7.51	0.43
+100 samples, plain: bcftools view -Ou	2	7.68	3920	7.42	0.26
+100 samples, plain: bcftools view -Ou	3	7.72	3924	7.46	0.26
+100 samples, plain: mmvt count -j 1	1	0.65	4204	0.17	0.22
+100 samples, plain: mmvt count -j 1	2	0.37	4008	0.15	0.21
+100 samples, plain: mmvt count -j 1	3	0.38	4204	0.14	0.23
+100 samples, plain: mmvt count -j 8	1	0.51	7880	0.35	0.26
+100 samples, plain: mmvt count -j 8	2	0.34	7960	0.33	0.25
+100 samples, plain: mmvt count -j 8	3	0.35	7104	0.40	0.23
+100 samples, plain: noodles count -j 1	1	2.01	3100	1.83	0.18
+100 samples, plain: noodles count -j 1	2	2.01	3060	1.80	0.20
+100 samples, plain: noodles count -j 1	3	2.03	2920	1.87	0.15
+100 samples, plain: mmvt fields -j 1	1	7.62	4180	7.37	0.18
+100 samples, plain: mmvt fields -j 1	2	7.55	4172	7.31	0.24
+100 samples, plain: mmvt fields -j 1	3	7.53	4036	7.24	0.29
+100 samples, plain: mmvt fields -j 8	1	1.56	30656	12.01	0.08
+100 samples, plain: mmvt fields -j 8	2	1.54	30732	12.19	0.07
+100 samples, plain: mmvt fields -j 8	3	1.49	30788	11.50	0.09
+100 samples, plain: noodles fields -j 1	1	24.20	3124	23.92	0.24
+100 samples, plain: noodles fields -j 1	2	25.21	3060	24.88	0.32
+100 samples, plain: noodles fields -j 1	3	24.28	2972	24.00	0.27
+100 samples, plain: mmvt gt -j 1	1	2.44	4240	2.18	0.25
+100 samples, plain: mmvt gt -j 1	2	2.44	4168	2.21	0.23
+100 samples, plain: mmvt gt -j 1	3	2.46	4076	2.16	0.29
+100 samples, plain: mmvt gt -j 8	1	0.49	26872	3.39	0.26
+100 samples, plain: mmvt gt -j 8	2	0.49	28676	3.40	0.31
+100 samples, plain: mmvt gt -j 8	3	0.47	28488	3.36	0.27
+100 samples, plain: noodles gt -j 1	1	14.63	2960	14.40	0.21
+100 samples, plain: noodles gt -j 1	2	14.57	2964	14.33	0.24
+100 samples, plain: noodles gt -j 1	3	14.64	3100	14.37	0.27

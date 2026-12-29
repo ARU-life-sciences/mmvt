@@ -64,4 +64,4 @@ BCFTOOLS=... dev/bench/reader.sh GENOME.fa.gz WORKDIR 10000000 1000000 100   # i
 Times `bcftools view -Ou`, `bcftools query` (every field, GT only) and `examples/reader_bench`
 (`count`, `fields`, `gt`, at 1 and 8 threads) on 10M records with 2 samples and 1M records with 100
 samples, BGZF and plain. With `NOODLES=` set to a binary built from a throwaway noodles-vcf crate,
-it times that too. Results: `bench/results/reader.tsv`.
+it times that too. Results: `bench/results/2026-12-29-reader.tsv`.

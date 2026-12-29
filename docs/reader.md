@@ -54,6 +54,31 @@ of workers in `par_map` and `par_chunks` is the number of states.
 Lookups (`info(name)`, `format_index(name)`, `contig_id`) go through the header's hash tables, with
 the last contig and the last eight FORMAT columns cached per thread.
 
+## Speed
+
+Wall seconds (medians of 3) on random records across a real genome (`examples/bench_vcf`: GT, DP
+and GQ per sample, INFO DP and AF), BGZF input, in one 8-core job. "Every field" is `bcftools view
+-Ou -o /dev/null` (htslib parses every field) or `bcftools query` printing every field, and for
+mmvt and noodles-vcf every value read as its type. "GT" is `bcftools query -f '[%GT\t]\n'`, or the
+genotype matrix. bcftools and noodles use 8 threads only to decompress; mmvt reads records on them
+too.
+
+| Task | bcftools view / query | mmvt, 1 thread | mmvt, 8 threads | noodles-vcf 0.99 |
+| --- | ---: | ---: | ---: | ---: |
+| 2 samples, 10.0M records: every field | 9.81 / 16.02 | 4.72 | 1.22 | 11.91 |
+| 2 samples: GT | 11.00 | 1.81 | 0.67 | 7.02 |
+| 2 samples: count records | | 1.27 | 0.60 | 3.76 |
+| 100 samples, 1.0M records: every field | 9.59 / 19.10 | 7.56 | 1.83 | 26.38 |
+| 100 samples: GT | 13.37 | 2.51 | 0.79 | 16.95 |
+| 100 samples: count records | | 1.26 | 0.46 | 4.19 |
+
+On one thread, reading every field of 100 samples costs about what htslib's parse costs (7.55 s
+against 7.72 s on plain text). Most of mmvt's advantage there comes from the threads. On one
+thread, the genotype matrix takes a fifth to a sixth of the time `bcftools query` takes to print
+GT. Counting records takes 0.4 to 1.3 s, where BGZF decompression sets the floor, against 2 to 4 s
+for noodles-vcf. Peak memory was under 80 MB in every run.
+Every run is in `dev/bench/results/2026-12-29-reader.tsv` (`dev/bench/reader.sh`).
+
 ## How strictly it reads
 
 The rule is that mmvt reads what bcftools 1.25 reads. A value htslib reads as a number is the same
@@ -120,11 +145,13 @@ These are noted here, not reported upstream.
   VCFs. They have every Type and Number, junk and extreme numbers, undefined tags, mixed ploidy and
   phasing, short sample columns and FORMAT keys in any order. `examples/reader_check.rs` reads each
   one and writes it back as `bcftools view` and `bcftools query` would. The output is compared with
-  bcftools 1.25's, on one thread and on three.
+  bcftools 1.25's, on one thread and on three. 16,000 files (4.8M records, 0 to 4 samples):
+  0 differ, and 191 that both refuse are refused at the same record.
 - **Robustness fuzzing** (`examples/reader_fuzz.rs`, `dev/reader/fuzz_robust.sh`): mutated fixtures
   and generated files go through every accessor on one thread and on three. A run passes if there is
   no panic, no hang and no allocation over 512 MB, and if both thread counts give the same records,
-  values and first error.
+  values and first error. 3.2M inputs over two rounds: 0 failures. Before that, the first runs
+  found that `par_map` dropped the results before an error, which one thread hands on.
 
 ## Joining BCF
 
