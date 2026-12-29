@@ -290,24 +290,42 @@ impl<'a> FormatField<'a> {
 }
 
 /// One BCF record, checked. See the [module docs](crate::bcf).
+///
+/// (The fields are the crate's so that the reader's walk over a common
+/// record, which checks what [`BcfRecord::parse`] checks, can make one.)
 #[derive(Clone, Copy, Debug)]
 pub struct BcfRecord<'a> {
-    raw: &'a [u8],
-    rid: i32,
-    pos: i64,
-    rlen: i64,
-    rlen_raw: i32,
-    qual: u32,
-    n_info: u16,
-    n_allele: u16,
-    n_sample: u32,
-    n_fmt: u8,
+    pub(crate) raw: &'a [u8],
+    pub(crate) rid: i32,
+    pub(crate) pos: i64,
+    pub(crate) rlen: i64,
+    pub(crate) rlen_raw: i32,
+    pub(crate) qual: u32,
+    pub(crate) n_info: u16,
+    pub(crate) n_allele: u16,
+    pub(crate) n_sample: u32,
+    pub(crate) n_fmt: u8,
     /// where the shared section and the samples' start
-    shared: usize,
-    indiv: usize,
-    alleles: usize,
-    filter: usize,
-    info: usize,
+    pub(crate) shared: usize,
+    pub(crate) indiv: usize,
+    pub(crate) alleles: usize,
+    pub(crate) filter: usize,
+    pub(crate) info: usize,
+}
+
+/// One INFO or FORMAT field of a record as [`BcfRecord::parse_fields`]
+/// finds it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RawField {
+    /// its number in the header's dictionary
+    pub(crate) key: i32,
+    /// the BCF type of its values
+    pub(crate) t: u8,
+    /// values (per sample, for FORMAT)
+    pub(crate) n: usize,
+    /// where its values start in the record's bytes (every sample's, for
+    /// FORMAT)
+    pub(crate) off: usize,
 }
 
 /// Bytes before the shared section: two lengths and the six fixed fields.
@@ -320,6 +338,19 @@ impl<'a> BcfRecord<'a> {
     /// negative `rlen` is put right as htslib does (from END, SVLEN and
     /// REF), and FORMAT fields are dropped from a record with no samples.
     pub fn parse(raw: &'a [u8], hdr: &BcfHeader) -> Result<BcfRecord<'a>> {
+        BcfRecord::parse_with(raw, hdr, |_| {}, |_| {})
+    }
+
+    /// [`BcfRecord::parse`], handing each INFO field to `on_info` and each
+    /// FORMAT field to `on_fmt` as the check walks past it (on an error,
+    /// some may have been handed on already).
+    #[inline]
+    fn parse_with(
+        raw: &'a [u8],
+        hdr: &BcfHeader,
+        on_info: impl FnMut(RawField),
+        on_fmt: impl FnMut(RawField),
+    ) -> Result<BcfRecord<'a>> {
         if raw.len() < FIXED {
             bail!("a BCF record is shorter than its 32 fixed bytes");
         }
@@ -354,7 +385,7 @@ impl<'a> BcfRecord<'a> {
         if (l_indiv == 0 || r.n_sample == 0) && r.n_fmt > 0 {
             r.n_fmt = 0;
         }
-        r.check(hdr)?;
+        r.check(hdr, on_info, on_fmt)?;
         if r.rlen < 0 {
             r.rlen = get_rlen(
                 hdr,
@@ -372,13 +403,25 @@ impl<'a> BcfRecord<'a> {
     }
 
     /// `bcf_record_check`, without the GT phasing update (see
-    /// [`BcfRecord::fix_for_write`]).
-    fn check(&mut self, hdr: &BcfHeader) -> Result<()> {
+    /// [`BcfRecord::fix_for_write`]); each INFO and FORMAT field is handed
+    /// to `on_info` or `on_fmt` as it is passed. Of the problems found, the
+    /// first is the error, unless the walk cannot go on before the end
+    /// (then that is the error).
+    #[inline]
+    fn check(&mut self, hdr: &BcfHeader, mut on_info: impl FnMut(RawField), mut on_fmt: impl FnMut(RawField)) -> Result<()> {
         let max_id = hdr.n_tags() as i64;
         let tag_ok = |k: i32| k >= 0 && (k as i64) < max_id && hdr.tag_name(k as usize).is_some();
-        let mut errors: Vec<String> = Vec::new();
+        // the first problem found (only the first is reported)
+        let mut first: Option<String> = None;
+        macro_rules! problem {
+            ($($arg:tt)*) => {
+                if first.is_none() {
+                    first = Some(format!($($arg)*));
+                }
+            };
+        }
         if self.rid < 0 || hdr.contig_name(self.rid as usize).is_none() {
-            errors.push(format!("contig number {} is not in the header", self.rid));
+            problem!("contig number {} is not in the header", self.rid);
         }
         let raw = self.raw;
         let b = &raw[..self.indiv];
@@ -387,7 +430,7 @@ impl<'a> BcfRecord<'a> {
         // ID
         let Some((n, t, mut p)) = dec_size(b, self.shared) else { return Err(bad_shared()) };
         if t != BT_CHAR {
-            errors.push(format!("ID has type {t}"));
+            problem!("ID has type {t}");
         }
         p += n << shift(t);
         if p > b.len() {
@@ -395,12 +438,12 @@ impl<'a> BcfRecord<'a> {
         }
         self.alleles = p;
         if self.n_allele < 1 {
-            errors.push("there is no REF allele".to_string());
+            problem!("there is no REF allele");
         }
         for _ in 0..self.n_allele {
             let Some((n, t, q)) = dec_size(b, p) else { return Err(bad_shared()) };
             if t != BT_CHAR {
-                errors.push(format!("an allele has type {t}"));
+                problem!("an allele has type {t}");
             }
             p = q + (n << shift(t));
             if p > b.len() {
@@ -416,13 +459,13 @@ impl<'a> BcfRecord<'a> {
                 return Err(bad_shared());
             }
             if !matches!(t, BT_INT8 | BT_INT16 | BT_INT32) {
-                errors.push(format!("FILTER has type {t}"));
+                problem!("FILTER has type {t}");
             } else {
                 let v = Values::new(t, n, &b[p..p + bytes]);
                 for i in 0..n {
                     let k = v.raw_int(i).expect("within n");
                     if !tag_ok(k) {
-                        errors.push(format!("FILTER number {k} is not in the header"));
+                        problem!("FILTER number {k} is not in the header");
                     }
                 }
             }
@@ -433,16 +476,17 @@ impl<'a> BcfRecord<'a> {
         for _ in 0..self.n_info {
             let Some((k, q)) = dec_typed_int1(b, p) else { return Err(bad_shared()) };
             if !tag_ok(k) {
-                errors.push(format!("INFO number {k} is not in the header"));
+                problem!("INFO number {k} is not in the header");
             }
             let Some((n, t, q)) = dec_size(b, q) else { return Err(bad_shared()) };
             if !valid(t, n) {
-                errors.push(format!("an INFO field has type {t}"));
+                problem!("an INFO field has type {t}");
             }
             p = q + (n << shift(t));
             if p > b.len() {
                 return Err(bad_shared());
             }
+            on_info(RawField { key: k, t, n, off: q });
         }
         let d = &raw[self.indiv..];
         let bad_indiv = || err_at(hdr, rid, pos, "the sample section is malformed or too short");
@@ -450,11 +494,11 @@ impl<'a> BcfRecord<'a> {
         for _ in 0..self.n_fmt {
             let Some((k, q)) = dec_typed_int1(d, p) else { return Err(bad_indiv()) };
             if !tag_ok(k) {
-                errors.push(format!("FORMAT number {k} is not in the header"));
+                problem!("FORMAT number {k} is not in the header");
             }
             let Some((n, t, q)) = dec_size(d, q) else { return Err(bad_indiv()) };
             if !valid(t, n) {
-                errors.push(format!("a FORMAT field has type {t}"));
+                problem!("a FORMAT field has type {t}");
             }
             let ndata = n as u64 * self.n_sample as u64;
             if ndata > (i32::MAX as u64 >> shift(t)) {
@@ -464,9 +508,10 @@ impl<'a> BcfRecord<'a> {
             if p > d.len() {
                 return Err(bad_indiv());
             }
+            on_fmt(RawField { key: k, t, n, off: self.indiv + q });
         }
-        if let Some(e) = errors.first() {
-            return Err(err_at(hdr, rid, pos, e));
+        if let Some(e) = first {
+            return Err(err_at(hdr, rid, pos, &e));
         }
         Ok(())
     }
@@ -622,12 +667,23 @@ impl<'a> BcfRecord<'a> {
         BcfRecord::parse(raw, hdr)
     }
 
-    /// [`BcfRecord::parse_mut`] with one parse instead of two, for the
-    /// reader: `gt` is GT's dictionary number for a header before VCFv4.4
-    /// (as `hdr.tag_id(b"GT")` gives it), None otherwise. The fixes change
-    /// no offsets, so the record read before them is the record after.
-    pub(crate) fn parse_mut_once(raw: &'a mut [u8], hdr: &BcfHeader, gt: Option<usize>) -> Result<BcfRecord<'a>> {
-        let mut r = BcfRecord::parse(raw, hdr)?.detach();
+    /// [`BcfRecord::parse_mut`] in one walk over the record instead of two,
+    /// for the reader, which also gets where each INFO and FORMAT field is
+    /// (`infos` and `fmts`, cleared first; FORMAT fields only if the record
+    /// keeps them). `gt` is GT's dictionary number for a header before
+    /// VCFv4.4 (as `hdr.tag_id(b"GT")` gives it), None otherwise. The fixes
+    /// change no offsets, so the record read before them is the record
+    /// after, and they are made only to a record that passes the checks.
+    pub(crate) fn parse_fields(
+        raw: &'a mut [u8],
+        hdr: &BcfHeader,
+        gt: Option<usize>,
+        infos: &mut Vec<RawField>,
+        fmts: &mut Vec<RawField>,
+    ) -> Result<BcfRecord<'a>> {
+        infos.clear();
+        fmts.clear();
+        let mut r = BcfRecord::parse_with(raw, hdr, |f| infos.push(f), |f| fmts.push(f))?.detach();
         if r.n_fmt != raw[31] {
             raw[31] = r.n_fmt;
         }
@@ -636,26 +692,14 @@ impl<'a> BcfRecord<'a> {
             raw[16..20].copy_from_slice(&l.to_le_bytes());
             (r.rlen, r.rlen_raw) = (l as i64, l);
         }
-        if r.n_fmt > 0
-            && let Some(gt) = gt
-        {
+        if let Some(gt) = gt {
+            // every FORMAT field named GT, as htslib's updatephasing
             let ns = r.n_sample as usize;
             let d = &mut raw[r.indiv..];
-            let mut p = 0;
-            for _ in 0..r.n_fmt {
-                let Some((k, q)) = dec_typed_int1(d, p) else { break };
-                let Some((n, t, q)) = dec_size(d, q) else { break };
-                let Some(e) = n.checked_mul(ns).and_then(|x| x.checked_shl(shift(t) as u32)).and_then(|x| x.checked_add(q))
-                else {
-                    break;
-                };
-                if e > d.len() {
-                    break;
+            for f in fmts.iter() {
+                if f.key as i64 == gt as i64 {
+                    update_phasing(d, f.off - r.indiv, ns, f.n, f.t);
                 }
-                if k as i64 == gt as i64 {
-                    update_phasing(d, q, ns, n, t);
-                }
-                p = e;
             }
         }
         let raw: &'a [u8] = raw;
@@ -707,25 +751,33 @@ fn err_at(hdr: &BcfHeader, rid: i32, pos: i64, what: &str) -> anyhow::Error {
     anyhow::anyhow!("bad BCF record at {chrom}:{}: {what}", pos + 1)
 }
 
+/// Diploid GT values `W` bytes wide: each sample's first is phased if its
+/// second is.
+#[inline]
+fn phase2<const W: usize>(d: &mut [u8]) {
+    for s in d.chunks_exact_mut(2 * W) {
+        s[0] |= s[W] & 1;
+    }
+}
+
 /// htslib's `updatephasing` on the GT values starting at `at`.
-fn update_phasing(d: &mut [u8], at: usize, samples: usize, ploidy: usize, t: u8) {
+pub(crate) fn update_phasing(d: &mut [u8], at: usize, samples: usize, ploidy: usize, t: u8) {
     let inc = 1usize << shift(t);
     let mut p = at;
     match ploidy {
         1 => {
-            for _ in 0..samples {
-                if d[p] != 0 {
-                    d[p] |= 1;
+            for s in d[at..at + samples * inc].chunks_exact_mut(inc) {
+                if s[0] != 0 {
+                    s[0] |= 1;
                 }
-                p += inc;
             }
         }
-        2 => {
-            for _ in 0..samples {
-                d[p] |= d[p + inc] & 1;
-                p += 2 * inc;
-            }
-        }
+        // (by the width, so each sample's two values take no bounds checks)
+        2 => match inc {
+            1 => phase2::<1>(&mut d[at..at + samples * 2]),
+            2 => phase2::<2>(&mut d[at..at + samples * 4]),
+            _ => phase2::<4>(&mut d[at..at + samples * 8]),
+        },
         _ => {
             for _ in 0..samples {
                 let mut all = 1u8;
@@ -971,4 +1023,67 @@ pub(crate) fn get_rlen(
     let end_fmtlen = pos + len;
     let hpos = end.max(end_svlen).max(end_fmtlen);
     (hpos - pos).max(len_ref)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `updatephasing` as htslib writes it: sample by sample, index by index.
+    fn update_phasing_plain(d: &mut [u8], at: usize, samples: usize, ploidy: usize, t: u8) {
+        let inc = 1usize << shift(t);
+        let mut p = at;
+        for _ in 0..samples {
+            match ploidy {
+                1 => {
+                    if d[p] != 0 {
+                        d[p] |= 1;
+                    }
+                }
+                2 => d[p] |= d[p + inc] & 1,
+                _ => {
+                    let mut all = 1u8;
+                    for k in 1..ploidy {
+                        all &= d[p + inc * k];
+                    }
+                    if p < d.len() {
+                        d[p] |= all;
+                    }
+                }
+            }
+            p += ploidy * inc;
+        }
+    }
+
+    /// The GT phasing update by chunks of the sample's width gives what
+    /// htslib's index-by-index loop gives, for every width and ploidy.
+    #[test]
+    fn phasing_by_chunks_is_htslibs() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut cases = 0;
+        for t in [BT_INT8, BT_INT16, BT_INT32] {
+            for ploidy in 0..5 {
+                for samples in 0..7 {
+                    for at in [0, 3] {
+                        let len = at + samples * ploidy * (1 << shift(t)) + 2;
+                        let d: Vec<u8> = (0..len)
+                            .map(|_| {
+                                x ^= x << 13;
+                                x ^= x >> 7;
+                                x ^= x << 17;
+                                // a phased or unphased allele, missing, or End
+                                [0x02, 0x03, 0x04, 0x05, 0x00, 0x01, 0x80, 0x81, x as u8][(x >> 8) as usize % 9]
+                            })
+                            .collect();
+                        let (mut a, mut b) = (d.clone(), d);
+                        update_phasing(&mut a, at, samples, ploidy, t);
+                        update_phasing_plain(&mut b, at, samples, ploidy, t);
+                        assert_eq!(a, b, "type {t}, ploidy {ploidy}, {samples} samples from {at}");
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(cases, 210);
+    }
 }

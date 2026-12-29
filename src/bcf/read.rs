@@ -114,7 +114,7 @@ impl BcfReader {
                 whole += len as usize;
                 n_rec += 1;
             }
-            if whole >= self.chunk || (self.eof && whole > 0) {
+            if whole > 0 && (buf.len() >= self.chunk || self.eof) {
                 self.carry.extend_from_slice(&buf[whole..]);
                 buf.truncate(whole);
                 self.records += n_rec;
@@ -130,10 +130,12 @@ impl BcfReader {
                     buf.len() - whole
                 );
             }
-            // read on: up to a chunk at a time, so an absurd record length
-            // costs no more memory than the input holds
+            // read on: to the chunk size, then (a record longer than that)
+            // a chunk at a time, so an absurd record length costs no more
+            // memory than the input holds. (Buffers of one size are reused
+            // by the allocator; ones a little over it were mapped afresh.)
             let have = buf.len();
-            buf.resize(have + self.chunk, 0);
+            buf.resize(if have < self.chunk { self.chunk } else { have + self.chunk }, 0);
             let mut n = have;
             while n < buf.len() {
                 let k = read_some(&mut self.src, &mut buf[n..])?;
