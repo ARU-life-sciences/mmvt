@@ -1,0 +1,11 @@
+##fileformat=VCFv4.3
+##contig=<ID=chr1,length=1000>
+##contig=<ID=big,length=1073741824>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+chr1	10	small	A	C	.	.	.
+big	100	b100	A	C	.	.	.
+big	536870000	b_below	ACGT	A	.	.	.
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+big	900000000	b900m	A	C	.	.	.
