@@ -7,6 +7,8 @@ use mmvt::{AlleleCase, CheckRef, NormOpts};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod view_regions;
+
 /// What `mmvt --help` adds below the commands.
 const AFTER_HELP: &str = "\
 Input is VCF text (plain, gzip, BGZF or zstd) or BCF (compressed or not); `-` or nothing reads
@@ -57,7 +59,8 @@ enum Cmd {
     /// (bcftools norm -f REF)
     #[command(after_help = NORM_HELP)]
     Norm(NormArgs),
-    /// Convert between VCF and BCF, as bcftools view does (no filtering)
+    /// Convert between VCF and BCF, and pick records by region, as bcftools
+    /// view does
     #[command(after_help = VIEW_HELP)]
     View(ViewArgs),
 }
@@ -66,11 +69,16 @@ const VIEW_HELP: &str = "\
 Examples:
   mmvt view calls.vcf.gz -o calls.bcf
   mmvt view -O u calls.bcf | some-tool
+  mmvt view -r chr1:1-100000,chr2 calls.vcf.gz -o part.vcf.gz
 
 Every record is read and written again as htslib does (`bcftools view --no-version`), so VCF
 text comes out as htslib formats it (floats, header lines). Records are not checked against a
 reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is an
-error (bcftools adds a header line for it, but not to the header it has already written).";
+error (bcftools adds a header line for it, but not to the header it has already written).
+
+Regions (-r, -R, or regions after the file) need BGZF VCF with a .tbi or .csi index, or BCF with
+a .csi. Records come out as bcftools view -r/-R writes them: each sequence's regions sorted and
+merged, sequences in the order first named, each record once (docs/regions.md).";
 
 #[derive(clap::Args)]
 struct ViewArgs {
@@ -100,6 +108,8 @@ struct ViewArgs {
     /// Bytes of input per chunk handed to a thread
     #[arg(long, hide = true, value_name = "BYTES")]
     chunk_bytes: Option<usize>,
+    #[command(flatten)]
+    regions: view_regions::RegionArgs,
 }
 
 const NORM_HELP: &str = "\
@@ -238,7 +248,10 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
         ..NormOpts::default()
     };
-    let s = mmvt::convert_file(a.input(), a.output(), &opts)?;
+    let s = match view_regions::convert(&a.regions, a.input(), a.output(), &opts)? {
+        Some(s) => s,
+        None => mmvt::convert_file(a.input(), a.output(), &opts)?,
+    };
     step!("{} records", fmt::count(s.records));
     if let Some(p) = &s.path {
         let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();

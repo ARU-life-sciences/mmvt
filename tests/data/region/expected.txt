@@ -1,0 +1,1615 @@
+# made by dev/region/expected.sh with bcftools 1.25; do not edit
+>header	r.vcf.gz
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=100000>
+##contig=<ID=chr2,length=5000>
+##contig=<ID=HLA:1,length=1000>
+##contig=<ID=chrX,length=1000>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=*,Description="Any other allele">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+>header	rc.vcf.gz
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=100000>
+##contig=<ID=chr2,length=5000>
+##contig=<ID=HLA:1,length=1000>
+##contig=<ID=chrX,length=1000>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=*,Description="Any other allele">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+>header	r.bcf
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=100000>
+##contig=<ID=chr2,length=5000>
+##contig=<ID=HLA:1,length=1000>
+##contig=<ID=chrX,length=1000>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=*,Description="Any other allele">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+>header	big.vcf.gz
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=1000>
+##contig=<ID=big,length=1073741824>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+>header	big.bcf
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=1000>
+##contig=<ID=big,length=1073741824>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+>r.vcf.gz	0	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	0	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	chr1:101	ok
+>r.vcf.gz	0	-r	chr1:155	ok
+>r.vcf.gz	0	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	chr1:160	ok
+>r.vcf.gz	0	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	0	-r	chr1:301	ok
+>r.vcf.gz	0	-r	chr1:349	ok
+>r.vcf.gz	0	-r	chr1:350	ok
+>r.vcf.gz	0	-r	chr1:351	ok
+>r.vcf.gz	0	-r	chr1:550	ok
+>r.vcf.gz	0	-r	chr1:620	ok
+>r.vcf.gz	0	-r	chr1:701	ok
+>r.vcf.gz	0	-r	chr1:702	ok
+>r.vcf.gz	0	-r	chr1:849	ok
+>r.vcf.gz	0	-r	chr1:850	ok
+>r.vcf.gz	0	-r	chr1:851	ok
+>r.vcf.gz	0	-r	chr1:1001	ok
+>r.vcf.gz	0	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>r.vcf.gz	0	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	0	-r	chr1:100-50	ok
+>r.vcf.gz	0	-r	chr1:0	ok
+>r.vcf.gz	0	-r	chr1:-5	12
+>r.vcf.gz	0	-r	chr1:1-99999999999999	12
+>r.vcf.gz	0	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	HLA:1	ok
+>r.vcf.gz	0	-r	chr1:300-300,chr1:290-310	ok
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	0	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-r	chrX	ok
+>r.vcf.gz	0	-r	chrUn	ok
+>r.vcf.gz	0	-r	chr2:1	ok
+>r.vcf.gz	0	-r	chr2:0	ok
+>r.vcf.gz	0	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	0	-r	chr1:	255
+>r.vcf.gz	0	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	0	-r	chr1:1,000	ok
+>r.vcf.gz	0	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	0	-r	chr2:1-2	ok
+>r.vcf.gz	0	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	R2.tsv	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	0	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	1	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	chr1:101	ok
+>r.vcf.gz	1	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	chr1:160	ok
+>r.vcf.gz	1	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	1	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	1	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	1	-r	chr1:350	ok
+>r.vcf.gz	1	-r	chr1:351	ok
+>r.vcf.gz	1	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.vcf.gz	1	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.vcf.gz	1	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.vcf.gz	1	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.vcf.gz	1	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.vcf.gz	1	-r	chr1:850	ok
+>r.vcf.gz	1	-r	chr1:851	ok
+>r.vcf.gz	1	-r	chr1:1001	ok
+>r.vcf.gz	1	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>r.vcf.gz	1	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	1	-r	chr1:100-50	ok
+>r.vcf.gz	1	-r	chr1:0	ok
+>r.vcf.gz	1	-r	chr1:-5	12
+>r.vcf.gz	1	-r	chr1:1-99999999999999	12
+>r.vcf.gz	1	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	HLA:1	ok
+>r.vcf.gz	1	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.vcf.gz	1	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	1	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	1	-r	chrX	ok
+>r.vcf.gz	1	-r	chrUn	ok
+>r.vcf.gz	1	-r	chr2:1	ok
+>r.vcf.gz	1	-r	chr2:0	ok
+>r.vcf.gz	1	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	1	-r	chr1:	255
+>r.vcf.gz	1	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	1	-r	chr1:1,000	ok
+>r.vcf.gz	1	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	1	-r	chr2:1-2	ok
+>r.vcf.gz	1	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	R2.tsv	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	1	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	2	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	chr1:101	ok
+>r.vcf.gz	2	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	chr1:160	ok
+>r.vcf.gz	2	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	2	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	2	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	2	-r	chr1:350	ok
+>r.vcf.gz	2	-r	chr1:351	ok
+>r.vcf.gz	2	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.vcf.gz	2	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.vcf.gz	2	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.vcf.gz	2	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.vcf.gz	2	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.vcf.gz	2	-r	chr1:850	ok
+>r.vcf.gz	2	-r	chr1:851	ok
+>r.vcf.gz	2	-r	chr1:1001	ok
+>r.vcf.gz	2	-r	chr1:1100	ok
+>r.vcf.gz	2	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	2	-r	chr1:100-50	ok
+>r.vcf.gz	2	-r	chr1:0	ok
+>r.vcf.gz	2	-r	chr1:-5	12
+>r.vcf.gz	2	-r	chr1:1-99999999999999	12
+>r.vcf.gz	2	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	HLA:1	ok
+>r.vcf.gz	2	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.vcf.gz	2	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	2	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.vcf.gz	2	-r	chrX	ok
+>r.vcf.gz	2	-r	chrUn	ok
+>r.vcf.gz	2	-r	chr2:1	ok
+>r.vcf.gz	2	-r	chr2:0	ok
+>r.vcf.gz	2	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	2	-r	chr1:	255
+>r.vcf.gz	2	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.vcf.gz	2	-r	chr1:1,000	ok
+>r.vcf.gz	2	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.vcf.gz	2	-r	chr2:1-2	ok
+>r.vcf.gz	2	-r	chr2:1-2,chr2:10	ok
+chr2	0	pos0	ACG	A	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	R2.tsv	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.vcf.gz	2	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	0	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	chr1:101	ok
+>rc.vcf.gz	0	-r	chr1:155	ok
+>rc.vcf.gz	0	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	chr1:160	ok
+>rc.vcf.gz	0	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	0	-r	chr1:301	ok
+>rc.vcf.gz	0	-r	chr1:349	ok
+>rc.vcf.gz	0	-r	chr1:350	ok
+>rc.vcf.gz	0	-r	chr1:351	ok
+>rc.vcf.gz	0	-r	chr1:550	ok
+>rc.vcf.gz	0	-r	chr1:620	ok
+>rc.vcf.gz	0	-r	chr1:701	ok
+>rc.vcf.gz	0	-r	chr1:702	ok
+>rc.vcf.gz	0	-r	chr1:849	ok
+>rc.vcf.gz	0	-r	chr1:850	ok
+>rc.vcf.gz	0	-r	chr1:851	ok
+>rc.vcf.gz	0	-r	chr1:1001	ok
+>rc.vcf.gz	0	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>rc.vcf.gz	0	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	0	-r	chr1:100-50	ok
+>rc.vcf.gz	0	-r	chr1:0	ok
+>rc.vcf.gz	0	-r	chr1:-5	12
+>rc.vcf.gz	0	-r	chr1:1-99999999999999	12
+>rc.vcf.gz	0	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	HLA:1	ok
+>rc.vcf.gz	0	-r	chr1:300-300,chr1:290-310	ok
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	0	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-r	chrX	ok
+>rc.vcf.gz	0	-r	chrUn	ok
+>rc.vcf.gz	0	-r	chr2:1	ok
+>rc.vcf.gz	0	-r	chr2:0	ok
+>rc.vcf.gz	0	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	0	-r	chr1:	255
+>rc.vcf.gz	0	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	0	-r	chr1:1,000	ok
+>rc.vcf.gz	0	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	0	-r	chr2:1-2	ok
+>rc.vcf.gz	0	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	R2.tsv	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	0	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	1	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr1:101	ok
+>rc.vcf.gz	1	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr1:160	ok
+>rc.vcf.gz	1	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	1	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	1	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	1	-r	chr1:350	ok
+>rc.vcf.gz	1	-r	chr1:351	ok
+>rc.vcf.gz	1	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>rc.vcf.gz	1	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>rc.vcf.gz	1	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>rc.vcf.gz	1	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>rc.vcf.gz	1	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>rc.vcf.gz	1	-r	chr1:850	ok
+>rc.vcf.gz	1	-r	chr1:851	ok
+>rc.vcf.gz	1	-r	chr1:1001	ok
+>rc.vcf.gz	1	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>rc.vcf.gz	1	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	1	-r	chr1:100-50	ok
+>rc.vcf.gz	1	-r	chr1:0	ok
+>rc.vcf.gz	1	-r	chr1:-5	12
+>rc.vcf.gz	1	-r	chr1:1-99999999999999	12
+>rc.vcf.gz	1	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	HLA:1	ok
+>rc.vcf.gz	1	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	1	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	1	-r	chrX	ok
+>rc.vcf.gz	1	-r	chrUn	ok
+>rc.vcf.gz	1	-r	chr2:1	ok
+>rc.vcf.gz	1	-r	chr2:0	ok
+>rc.vcf.gz	1	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	1	-r	chr1:	255
+>rc.vcf.gz	1	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	1	-r	chr1:1,000	ok
+>rc.vcf.gz	1	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	1	-r	chr2:1-2	ok
+>rc.vcf.gz	1	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	R2.tsv	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	2	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	chr1:101	ok
+>rc.vcf.gz	2	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	chr1:160	ok
+>rc.vcf.gz	2	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	2	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	2	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	2	-r	chr1:350	ok
+>rc.vcf.gz	2	-r	chr1:351	ok
+>rc.vcf.gz	2	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>rc.vcf.gz	2	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>rc.vcf.gz	2	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>rc.vcf.gz	2	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>rc.vcf.gz	2	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>rc.vcf.gz	2	-r	chr1:850	ok
+>rc.vcf.gz	2	-r	chr1:851	ok
+>rc.vcf.gz	2	-r	chr1:1001	ok
+>rc.vcf.gz	2	-r	chr1:1100	ok
+>rc.vcf.gz	2	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	2	-r	chr1:100-50	ok
+>rc.vcf.gz	2	-r	chr1:0	ok
+>rc.vcf.gz	2	-r	chr1:-5	12
+>rc.vcf.gz	2	-r	chr1:1-99999999999999	12
+>rc.vcf.gz	2	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	HLA:1	ok
+>rc.vcf.gz	2	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>rc.vcf.gz	2	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	2	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>rc.vcf.gz	2	-r	chrX	ok
+>rc.vcf.gz	2	-r	chrUn	ok
+>rc.vcf.gz	2	-r	chr2:1	ok
+>rc.vcf.gz	2	-r	chr2:0	ok
+>rc.vcf.gz	2	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	2	-r	chr1:	255
+>rc.vcf.gz	2	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>rc.vcf.gz	2	-r	chr1:1,000	ok
+>rc.vcf.gz	2	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>rc.vcf.gz	2	-r	chr2:1-2	ok
+>rc.vcf.gz	2	-r	chr2:1-2,chr2:10	ok
+chr2	0	pos0	ACG	A	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	R2.tsv	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	2	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	0	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	0	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.bcf	0	-r	chr1:101	ok
+>r.bcf	0	-r	chr1:155	ok
+>r.bcf	0	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.bcf	0	-r	chr1:160	ok
+>r.bcf	0	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	0	-r	chr1:301	ok
+>r.bcf	0	-r	chr1:349	ok
+>r.bcf	0	-r	chr1:350	ok
+>r.bcf	0	-r	chr1:351	ok
+>r.bcf	0	-r	chr1:550	ok
+>r.bcf	0	-r	chr1:620	ok
+>r.bcf	0	-r	chr1:701	ok
+>r.bcf	0	-r	chr1:702	ok
+>r.bcf	0	-r	chr1:849	ok
+>r.bcf	0	-r	chr1:850	ok
+>r.bcf	0	-r	chr1:851	ok
+>r.bcf	0	-r	chr1:1001	ok
+>r.bcf	0	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>r.bcf	0	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	0	-r	chr1:100-50	ok
+>r.bcf	0	-r	chr1:0	ok
+>r.bcf	0	-r	chr1:-5	12
+>r.bcf	0	-r	chr1:1-99999999999999	12
+>r.bcf	0	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.bcf	0	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	0	-r	HLA:1	ok
+>r.bcf	0	-r	chr1:300-300,chr1:290-310	ok
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.bcf	0	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	0	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.bcf	0	-r	chrX	ok
+>r.bcf	0	-r	chrUn	ok
+>r.bcf	0	-r	chr2:1	ok
+>r.bcf	0	-r	chr2:0	ok
+>r.bcf	0	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	0	-r	chr1:	255
+>r.bcf	0	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	0	-r	chr1:1,000	ok
+>r.bcf	0	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	0	-r	chr2:1-2	ok
+>r.bcf	0	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	R2.tsv	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	0	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	1	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	1	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.bcf	1	-r	chr1:101	ok
+>r.bcf	1	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.bcf	1	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.bcf	1	-r	chr1:160	ok
+>r.bcf	1	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	1	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	1	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	1	-r	chr1:350	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	1	-r	chr1:351	ok
+>r.bcf	1	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.bcf	1	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.bcf	1	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.bcf	1	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.bcf	1	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.bcf	1	-r	chr1:850	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.bcf	1	-r	chr1:851	ok
+>r.bcf	1	-r	chr1:1001	ok
+>r.bcf	1	-r	chr1:1100	ok
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+>r.bcf	1	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	1	-r	chr1:100-50	ok
+>r.bcf	1	-r	chr1:0	ok
+>r.bcf	1	-r	chr1:-5	12
+>r.bcf	1	-r	chr1:1-99999999999999	12
+>r.bcf	1	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.bcf	1	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	1	-r	HLA:1	ok
+>r.bcf	1	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.bcf	1	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	1	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	1	-r	chrX	ok
+>r.bcf	1	-r	chrUn	ok
+>r.bcf	1	-r	chr2:1	ok
+>r.bcf	1	-r	chr2:0	ok
+>r.bcf	1	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	1	-r	chr1:	255
+>r.bcf	1	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	1	-r	chr1:1,000	ok
+>r.bcf	1	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	1	-r	chr2:1-2	ok
+>r.bcf	1	-r	chr2:1-2,chr2:10	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	R2.tsv	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	2	-r	chr1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	2	-r	chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+>r.bcf	2	-r	chr1:101	ok
+>r.bcf	2	-r	chr1:155	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.bcf	2	-r	chr1:150-160	ok
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+>r.bcf	2	-r	chr1:160	ok
+>r.bcf	2	-r	chr1:199-200	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	2	-r	chr1:301	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	2	-r	chr1:349	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	2	-r	chr1:350	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	2	-r	chr1:351	ok
+>r.bcf	2	-r	chr1:550	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.bcf	2	-r	chr1:620	ok
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+>r.bcf	2	-r	chr1:701	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.bcf	2	-r	chr1:702	ok
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+>r.bcf	2	-r	chr1:849	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.bcf	2	-r	chr1:850	ok
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+>r.bcf	2	-r	chr1:851	ok
+>r.bcf	2	-r	chr1:1001	ok
+>r.bcf	2	-r	chr1:1100	ok
+>r.bcf	2	-r	chr1:5-	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	2	-r	chr1:100-50	ok
+>r.bcf	2	-r	chr1:0	ok
+>r.bcf	2	-r	chr1:-5	12
+>r.bcf	2	-r	chr1:1-99999999999999	12
+>r.bcf	2	-r	chr1:1.5k-20k	ok
+chr1	20000	far	G	T	.	.	.	GT	0/1
+>r.bcf	2	-r	{HLA:1}:5	ok
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	2	-r	HLA:1	ok
+>r.bcf	2	-r	chr1:300-300,chr1:290-310	ok
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+>r.bcf	2	-r	chr2,chr1:100-200	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	2	-r	chr1:301,chr1:100	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+>r.bcf	2	-r	chrX	ok
+>r.bcf	2	-r	chrUn	ok
+>r.bcf	2	-r	chr2:1	ok
+>r.bcf	2	-r	chr2:0	ok
+>r.bcf	2	-r	chr1:200-210,chr1:1-99999999999999	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	2	-r	chr1:	255
+>r.bcf	2	-r	chr1:1-200,chr1:150	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+>r.bcf	2	-r	chr1:1,000	ok
+>r.bcf	2	-r	chr1:-1	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+>r.bcf	2	-r	chr2:1-2	ok
+>r.bcf	2	-r	chr2:1-2,chr2:10	ok
+chr2	0	pos0	ACG	A	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	R.tsv	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	R.bed	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	R2.tsv	ok
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	Rs.bed.gz	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	R0.tsv	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	2	-R	r.vcf	ok
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1
+>big.vcf.gz	1	-r	big	ok
+big	100	b100	A	C	.	.	.
+big	536870000	b_below	ACGT	A	.	.	.
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+big	900000000	b900m	A	C	.	.	.
+>big.vcf.gz	1	-r	big:536870900-536871100	ok
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+>big.vcf.gz	1	-r	big:536870913	ok
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+>big.vcf.gz	1	-r	big:536870000	ok
+big	536870000	b_below	ACGT	A	.	.	.
+>big.vcf.gz	1	-r	big:536870003-536870911	ok
+big	536870000	b_below	ACGT	A	.	.	.
+>big.vcf.gz	1	-r	big:1-200,big:899999999-900000001	ok
+big	100	b100	A	C	.	.	.
+big	900000000	b900m	A	C	.	.	.
+>big.vcf.gz	1	-r	chr1,big:536871000	ok
+chr1	10	small	A	C	.	.	.
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+>big.bcf	1	-r	big	ok
+big	100	b100	A	C	.	.	.
+big	536870000	b_below	ACGT	A	.	.	.
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+big	900000000	b900m	A	C	.	.	.
+>big.bcf	1	-r	big:536870900-536871100	ok
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+>big.bcf	1	-r	big:536870913	ok
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+>big.bcf	1	-r	big:536870000	ok
+big	536870000	b_below	ACGT	A	.	.	.
+>big.bcf	1	-r	big:536870003-536870911	ok
+big	536870000	b_below	ACGT	A	.	.	.
+>big.bcf	1	-r	big:1-200,big:899999999-900000001	ok
+big	100	b100	A	C	.	.	.
+big	900000000	b900m	A	C	.	.	.
+>big.bcf	1	-r	chr1,big:536871000	ok
+chr1	10	small	A	C	.	.	.
+big	536870912	b_at	A	<DEL>	.	.	END=536871500
+big	536871000	b_above	A	C	.	.	.
+>r.vcf.gz	1	-r	chrZ	ok
+>r.vcf.gz	1	-r	chrZ,chr2	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>r.bcf	1	-r	chrZ,chr2	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+>rc.vcf.gz	1	-r	chr2,chrZ:5-10,chr1:100	ok
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+chr1	100	snp	A	C	.	.	.	GT	0/1

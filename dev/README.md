@@ -112,3 +112,28 @@ dev/bench/bcf.sh GENOME.fa.gz WORKDIR 10000000   # in a 16-core job, BCFTOOLS se
 BCF in and VCF out, VCF in and BCF out, BCF in and out (`-O b`, `-O u`) and `view` both ways, for
 bcftools with and without `--threads 8` and mmvt at `-j 1` and `-j 8`: medians of 3 runs, peak
 anonymous memory, every output compared with bcftools'. Results: `bench/results/`.
+
+## region/: view -r and -R against bcftools
+
+```sh
+cargo build --release --bin mmvt --example region_gen --example bench_vcf
+cargo build --profile fuzz --example fuzz_regions
+BCFTOOLS=... dev/region/expected.sh                              # remake tests/data/region and expected.txt
+BCFTOOLS=... MMVT=... GEN=... dev/region/fuzz_diff.sh 1 100 [RECORDS]   # KEEP=1 keeps failing seeds
+target/fuzz/examples/fuzz_regions --seed 1 --iters 400000         # TMPDIR on local disk
+BCFTOOLS=... dev/region/bench.sh GENOME.fa.gz WORKDIR 10000000    # in an 8-core job
+```
+
+`expected.sh` indexes the hand fixtures in `tests/data/region` (tabix and CSI, BCF, a contig over
+2^29 bases, a bgzipped and indexed regions file) and keeps bcftools' output for every case in
+`cases.txt`; `tests/regions.rs` checks the command and `Reader::query_regions` against it. Each
+seed of `fuzz_diff.sh` writes a VCF with `examples/region_gen` (symbolic alleles with END and
+SVLEN, gVCF blocks, breakends, POS 0, a contig named `HLA:1`, one seed in four with a contig over
+2^29 bases) and random `-r` lists and `-R` files, and compares `mmvt view` with `bcftools view` on
+VCF.gz (CSI, and tabix when it can hold the contigs) and BCF, under every `--regions-overlap`,
+output type and 1 or 4 threads: exit status and output after decompression. It prints `N checks, M
+differ`. Seeds 1000 to 1719 at 3,000 records and 5000 to 5079 at 30,000 (16 jobs): 102,977 checks,
+0 differ. `fuzz_regions` corrupts indexes, BGZF data, region lists and regions files (no panic,
+hang or huge allocation): 16 seeds of 400,000 inputs, 0 panics. `bench.sh` times 1,000 random
+regions and three large ones on the benchmark data of `bench/run.sh`. Results:
+`bench/results/*regions*`.

@@ -4,7 +4,8 @@ mmvt reproduces `bcftools norm -f` 1.25 byte for byte. These are the bcftools be
 while porting `vcfnorm.c`: first 1.24 (tag commit fb9f0f78), then 1.25 (tag commit 09795cc2),
 which mmvt now follows. BCF-03 to BCF-05 were found while porting htslib 1.25's BCF reading and
 writing (`vcf_parse`, `vcf_format`, `bcf_write`; see docs/bcf.md), and BCF-06 and BCF-07 while
-checking mmvt's reader against `bcftools query` (docs/reader.md). None has been posted upstream. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
+checking mmvt's reader against `bcftools query` (docs/reader.md), and BCF-08 and BCF-09 while porting
+`view -r/-R` (docs/regions.md). None has been posted upstream. Repros: `notes/bcftools_repros.md`. Issue draft: `ISSUES.md`.
 
 | ID | finding | category | severity | evidence | mmvt |
 |---|---|---|---|---|---|
@@ -15,6 +16,8 @@ checking mmvt's reader against `bcftools query` (docs/reader.md). None has been 
 | BCF-05 | an empty String FORMAT field is written to VCF as a NUL byte (and read as missing when it ends the line, empty elsewhere) | bug: wrong output | low | Confirmed | reproduces it (`view`, BCF in) |
 | BCF-06 | `query -f '[...]'` leaves out a whole sample when one of its FORMAT String values is empty | bug: data loss | low | Confirmed | the reader gives the sample, with an empty value |
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase (`\|0/1` prints `0/1`) | bug: wrong output | low | Confirmed | `Genotypes` keeps the phase, as `view` does |
+| BCF-08 | tabix ends a `<DEL>` sized by SVLEN at `POS + \|SVLEN\| - 1`, one base before htslib's `rlen`, so `view -r` at its last base finds it in BCF but not in VCF.gz (`tbx_parse1`; develop by code) | bug: wrong output | low | Confirmed | copies it: VCF.gz candidates from tabix's extent (`bcf_08_svlen_extent_differs_between_vcf_and_bcf`) |
+| BCF-09 | `view -r ''` or `-r ','` crashes with a segmentation fault: the string path of `bcf_sr_regions_init` lacks the empty check the file path has | bug: crash | low | Confirmed | an error, exit 1 (docs/divergences.md) |
 
 ## BCF-01
 

@@ -73,3 +73,20 @@ counts such records (`Stats::unsized_sv`) and warns. Give these records an SVLEN
 normalising them. The case is in `tests/data/edge` (`del_unsized_to_pos1`), with bcftools' output.
 bcftools 1.24 also moved a `<DUP>` with `SVLEN=.`; 1.25 leaves it (`dup_svlen_missing_kept`). The
 report for upstream is in `ISSUES.md`.
+
+## view -r and -R
+
+`mmvt view -r/-R` writes what `bcftools view -r/-R` writes, byte for byte (docs/regions.md), with
+these differences, each tested in `tests/regions.rs` (`cli::errors_as_bcftools`):
+
+- **Errors** have mmvt's messages and exit status 1, not 255. A seek that fails part way (a damaged
+  index, or one pointing past the end of the file) is reported after the records before it are
+  written and the output closed, as bcftools does, but with status 1 rather than 12.
+- **An empty `-r` list** (`-r ''`, `-r ','`) is an error; bcftools 1.25 crashes with a segmentation
+  fault (`notes/bcftools_repros.md`, BCF-09).
+- **htslib's warnings**, such as tabix's "Coordinate <= 0 detected" for a record at POS 0, are not
+  printed.
+
+mmvt copies one bcftools 1.25 bug here: tabix ends a `<DEL>` sized by SVLEN one base before htslib's
+record length, so `-r` at its last base finds it in BCF but not in the same data as VCF.gz
+(BCF-08; test `bcf_08_svlen_extent_differs_between_vcf_and_bcf`).

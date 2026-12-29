@@ -72,7 +72,9 @@ use memchr::memchr;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io::Read;
-use std::path::Path;
+use crate::region::{IndexedFile, Regions, Stream};
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
 
 /// How to read.
 #[derive(Clone, Debug)]
@@ -101,12 +103,24 @@ pub struct Reader {
     line: u64,
     record: u64,
     cur: Cursor,
+    /// for region queries: the file's path and how it was opened
+    query: Option<Box<Queryable>>,
+}
+
+/// What a region query needs: the path, the threads and chunk size, and
+/// once a query has been made, the file's index.
+struct Queryable {
+    path: PathBuf,
+    threads: usize,
+    chunk: usize,
+    file: Option<Box<IndexedFile>>,
 }
 
 /// Where the records come from.
 enum Source {
     Vcf(VcfText),
     Bcf(Box<BcfReader>),
+    Region(Box<Stream>),
 }
 
 impl Source {
@@ -115,6 +129,13 @@ impl Source {
         match self {
             Source::Vcf(t) => Ok(t.next_chunk()?),
             Source::Bcf(b) => b.next_chunk(),
+            Source::Region(s) => match s.next_chunk()? {
+                Some(c) => Ok(Some(c)),
+                None => match s.failure().lock().unwrap().take() {
+                    Some(msg) => Err(anyhow!(msg)),
+                    None => Ok(None),
+                },
+            },
         }
     }
 }
@@ -126,12 +147,20 @@ impl Reader {
         let path = path.as_ref();
         let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
         let (src, is_bcf) = crate::text::open_sniffed(path, opts.threads.max(1))?;
-        if is_bcf {
+        let mut r = if is_bcf {
             let b = BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?;
-            return Reader::with_bcf(b).with_context(|| format!("cannot read the header of {what}"));
-        }
-        let text = VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?;
-        Reader::with_text(text).with_context(|| format!("cannot read the header of {what}"))
+            Reader::with_bcf(b).with_context(|| format!("cannot read the header of {what}"))?
+        } else {
+            let text = VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?;
+            Reader::with_text(text).with_context(|| format!("cannot read the header of {what}"))?
+        };
+        r.query = Some(Box::new(Queryable {
+            path: path.to_path_buf(),
+            threads: opts.threads.max(1),
+            chunk: opts.chunk,
+            file: None,
+        }));
+        Ok(r)
     }
 
     /// Reads VCF text, or BCF (uncompressed), from `src`.
@@ -157,6 +186,7 @@ impl Reader {
             at: 0,
             record: 0,
             cur: Cursor::default(),
+            query: None,
         })
     }
 
@@ -182,6 +212,7 @@ impl Reader {
             line: lines,
             record: 0,
             cur: Cursor::default(),
+            query: None,
         })
     }
 
@@ -216,6 +247,65 @@ impl Reader {
     /// `bcftools view` would write: its header's, then one per record.
     pub fn line_no(&self) -> u64 {
         self.line
+    }
+
+    /// From here on, reads only the records in `regions`, as `bcftools
+    /// view -r REGIONS` picks them ([`crate::region`]): a comma-separated
+    /// list of `CHR`, `CHR:POS`, `CHR:BEG-END` or `CHR:BEG-`, 1-based and
+    /// inclusive. The file must have been opened with [`Reader::open`] and
+    /// be BGZF with an index (`.csi`, or `.tbi` for VCF; found as htslib
+    /// finds it). A later query replaces this one. Records already read
+    /// are not affected, and line and record numbers go on counting from
+    /// where they were (they no longer say where a record is in the file).
+    ///
+    /// Where bcftools stops part way (a region ending past 2^44, or before
+    /// position 1), [`Reader::next`] gives the records before it and then
+    /// the error.
+    ///
+    /// ```no_run
+    /// # use mmvt::{Reader, ReaderOpts};
+    /// let mut r = Reader::open("calls.bcf", &ReaderOpts::default())?; // with calls.bcf.csi
+    /// r.query("chr2:1000-2000,chr1")?; // chr2's records, then chr1's
+    /// while let Some(rec) = r.next()? {
+    ///     println!("{}:{}", String::from_utf8_lossy(rec.chrom()), rec.pos());
+    /// }
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
+    pub fn query(&mut self, regions: &str) -> Result<()> {
+        self.query_regions(&Regions::parse(regions)?)
+    }
+
+    /// [`Reader::query`] for one region: positions `range` (1-based,
+    /// inclusive) of sequence `chrom`.
+    pub fn query_range(&mut self, chrom: &str, range: RangeInclusive<u64>) -> Result<()> {
+        let mut r = Regions::new();
+        r.push(chrom, range);
+        self.query_regions(&r)
+    }
+
+    /// [`Reader::query`] for regions built in code or read from a file
+    /// ([`Regions::from_file`], as `bcftools view -R`), with their
+    /// [`crate::region::Overlap`].
+    pub fn query_regions(&mut self, regions: &Regions) -> Result<()> {
+        let q = self.query.as_mut().ok_or_else(|| anyhow!("region queries need a file opened with Reader::open"))?;
+        if q.file.is_none() {
+            q.file = Some(Box::new(IndexedFile::open(&q.path)?));
+        }
+        let file = q.file.as_ref().expect("just opened");
+        let stream = file.stream(regions, q.threads, q.chunk)?;
+        self.src = Source::Region(Box::new(stream));
+        self.chunk.clear();
+        self.at = 0;
+        Ok(())
+    }
+
+    /// What htslib warns about on opening the file for a query: an index
+    /// older than the file. Empty before the first query.
+    pub fn query_warnings(&self) -> &[String] {
+        match self.query.as_ref().and_then(|q| q.file.as_ref()) {
+            Some(f) => f.warnings(),
+            None => &[],
+        }
     }
 
     /// The next record; None at the end.

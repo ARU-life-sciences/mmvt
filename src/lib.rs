@@ -24,6 +24,9 @@
 //! - [`bcf`] reads and writes BCF 2.2 as htslib does: the header's
 //!   dictionaries, a typed view of each record, VCF text from BCF and BCF
 //!   from VCF text. `mmvt norm` reads BCF and writes it (`-O b`, `-O u`).
+//! - [`region`] reads the records of an indexed BGZF VCF or BCF that lie
+//!   in some regions, as `bcftools view -r`/`-R` picks them
+//!   ([`Reader::query`], [`convert_regions`]).
 //!
 //! ```
 //! use mmvt::{Header, Record, Writer, WriterOpts};
@@ -45,16 +48,18 @@
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 //!
-//! Indexing (`.tbi`/`.csi`) is mmbt's job: `mmbt index` (from its VCF
-//! release), or `tabix -p vcf`.
+//! Writing indexes (`.tbi`/`.csi`) is mmbt's job: `mmbt index` (from its
+//! VCF release), or `tabix -p vcf`; [`region`] reads them.
 
 pub mod bcf;
 pub mod header;
+mod index;
 pub mod norm;
 pub mod num;
 mod par;
 pub mod reader;
 pub mod record;
+pub mod region;
 pub mod run;
 pub mod sort;
 pub mod text;
@@ -64,7 +69,7 @@ pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
 pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
-pub use run::{NormOpts, convert_file, normalise_file};
+pub use run::{NormOpts, convert_file, convert_regions, normalise_file};
 pub use writer::{Summary, Writer, WriterOpts};
 
 /// The bcftools version whose `norm -f` output mmvt reproduces.

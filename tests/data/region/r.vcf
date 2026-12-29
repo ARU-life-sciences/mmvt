@@ -1,0 +1,30 @@
+##fileformat=VCFv4.3
+##contig=<ID=chr1,length=100000>
+##contig=<ID=chr2,length=5000>
+##contig=<ID=HLA:1,length=1000>
+##contig=<ID=chrX,length=1000>
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=SVLEN,Number=.,Type=Integer,Description="SV length">
+##ALT=<ID=DEL,Description="Deletion">
+##ALT=<ID=*,Description="Any other allele">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=LEN,Number=1,Type=Integer,Description="Block length">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1
+chr1	100	snp	A	C	.	.	.	GT	0/1
+chr1	150	del9	ACGTACGTAC	A	.	.	.	GT	0/1
+chr1	200	del_end	A	<DEL>	.	.	END=300	GT	0/1
+chr1	250	del_svlen	A	<DEL>	.	.	SVLEN=-100	GT	0/1
+chr1	300	ins	A	AT	.	.	.	GT	0/1
+chr1	300	snp2	A	G	.	.	.	GT	0/1
+chr1	400	ref_only	A	.	.	.	.	GT	0/0
+chr1	500	gvcf	A	<*>	.	.	END=600	GT:LEN	0/0:150
+chr1	700	multi	ACG	A,AC	.	.	.	GT	1/2
+chr1	800	dup	A	<DUP>	.	.	SVLEN=50	GT	0/1
+chr1	900	ins_sv	A	<INS>	.	.	SVLEN=500	GT	0/1
+chr1	1000	end_dot	A	C	.	.	END=.	GT	0/1
+chr1	1100	end_before	AC	A	.	.	END=1000	GT	0/1
+chr1	20000	far	G	T	.	.	.	GT	0/1
+chr1	70000	farther	G	GTT	.	.	.	GT	1/1
+chr2	0	pos0	ACG	A	.	.	.	GT	0/1
+chr2	10	chr2_10	A	C	.	.	.	GT	0/1
+HLA:1	5	colon	A	C	.	.	.	GT	0/1

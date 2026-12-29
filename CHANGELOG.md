@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Region queries, as `bcftools view -r/-R` (bcftools 1.25) makes them, byte for byte: `mmvt view -r
+  REG[,...]`, `-R FILE` (TSV, BED, VCF, or bgzipped with a tabix index), regions after the file and
+  `--regions-overlap pos|record|variant`, on BGZF VCF with a `.tbi` or `.csi` index and BCF with a
+  `.csi`, to any output type. In the library, `Reader::query`, `query_range` and `query_regions`
+  (with `mmvt::region::Regions`) give the same record views, `par_map` and `par_chunks` included;
+  `convert_regions` is the command's conversion. Indexes are read, not written. See docs/regions.md.
+- Two bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-08 (a `<DEL>` sized by
+  SVLEN is found by `-r` at its last base in BCF but not in VCF.gz; copied) and BCF-09 (`-r ''`
+  crashes; mmvt reports an error).
+
 ## 0.1.1 (Acroceras)
 
 - GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and
