@@ -65,6 +65,42 @@ The sort buffer runs on one thread, but it only moves byte ranges in pooled buff
 - `Writer` checks that header contig lengths match the reference, normalises each record when
   given a reference, and sorts with the same `SiteBuffer`.
 
+## The reader (`reader/`, 2026-12-29)
+
+A VCF reader for mmvt's users (mmhap, stratte, haplotype windows, tidypopgen), which need typed
+values and genotypes fast. For VCF text it replaces the v1 decision above that reading is later.
+`docs/reader.md` has the API, the strictness table and the checks.
+
+- **Contract: it reads what bcftools 1.25 reads.** Values htslib reads as numbers are the same
+  numbers, its missing values are missing, and the records it refuses are refused, with the line
+  number. INFO numbers are lenient and FORMAT numbers strict, as in `vcf_parse_info` and
+  `vcf_parse_format`. The few divergences (empty lines skipped, a dropped GT missing rather than
+  -65, NUL an ordinary byte, a cap on the GT matrix) are listed in the module docs.
+- **Records are views.** `VcfText` (shared with the normaliser) hands out 1 MiB chunks of whole
+  lines. `next()` finds the line, the first 8 or 9 tabs, POS and the contig. Everything else is
+  split when asked for, so counting records or reading one column skips most of the work.
+  `RecordView` is `Copy` and borrows the chunk. The lending `next(&mut self)` means no record
+  outlives the next call.
+- **Per-thread caches, not per-record allocation.** A `Cursor` keeps the last contig and the last
+  8 parsed FORMAT columns (keys resolved against the header, duplicates marked, GT found). A record
+  whose FORMAT text matches one of them costs one comparison. `Genotypes` and the GT scratch vector
+  are caller-owned and reused.
+- **Genotypes in htslib's encoding.** `(allele + 1) << 1 | phased`, 0 for missing, `GT_END`
+  padding, a stride of the record's largest ploidy, filled in one pass with a fast path for
+  one-digit diploids. This is what BCF stores, so a BCF backend can fill the same matrix.
+- **Parallel in file order.** `par_chunks` and `par_map` use `par::ordered_map`, like `mmvt norm`.
+  The reader thread counts the lines and records in each chunk before sending it, so a worker's
+  error carries the absolute line number. The first error in file order wins. In `par_map`, every
+  record before it has reached the sink first, so one thread and many give the same output and
+  the same error.
+- **Header parsed as `bcf_hdr_parse` parses it**, into mmvt's `Header`, with htslib's warnings.
+  The header can be written back as `bcftools view` writes it. Header gained lookups (samples,
+  filters, definitions) and Record gained setters for values read (missing values inside vectors,
+  key-only INFO, raw text), both additive.
+- **Checked three ways:** fixtures compared with `bcftools view` and `bcftools query` outputs,
+  differential fuzzing of generated VCFs against bcftools, and robustness fuzzing of mutated files
+  (no panic, hang or huge allocation, one thread and three agree).
+
 ## Testing
 
 - `tests/golden.rs`: bcftools 1.25 outputs kept in `tests/data` (`edge`: one record per edge case,

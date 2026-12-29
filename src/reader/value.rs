@@ -126,7 +126,7 @@ impl<'a> Iterator for Elems<'a> {
         if self.done {
             return None;
         }
-        match memchr::memchr(b',', self.rest) {
+        match super::parse::find(b',', self.rest) {
             Some(i) => {
                 let e = &self.rest[..i];
                 self.rest = &self.rest[i + 1..];

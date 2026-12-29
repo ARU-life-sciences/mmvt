@@ -1,0 +1,145 @@
+# Reading VCF with mmvt
+
+`mmvt::reader` reads VCF (plain, gzip, BGZF or zstd) as bcftools 1.25 reads it. A record is a view
+into the reader's buffer. It is split into columns only when a column is asked for, and its INFO
+and FORMAT values are typed by the header. All the samples' GTs go into one matrix in a single pass.
+Records come one at a time, or in chunks on several threads with the results handed on in file
+order. Nothing is allocated per record once the buffers have grown.
+
+## Use
+
+```rust
+use mmvt::reader::{Genotypes, Reader, ReaderOpts};
+
+let mut r = Reader::open("calls.vcf.gz", &ReaderOpts { threads: 4, ..Default::default() })?;
+let mut g = Genotypes::new(); // reused for every record
+while let Some(rec) = r.next()? {
+    let depth = rec.info(b"DP").and_then(|i| i.int());
+    if rec.genotypes(&mut g)? {
+        for s in 0..g.n_samples() {
+            let gt = g.sample(s); // gt.allele(0), gt.phased(1), gt.count(1), ...
+        }
+    }
+    for sample in rec.samples()? {
+        let gq = sample.get(b"GQ").map(|f| f.int()).transpose()?.flatten();
+    }
+}
+```
+
+On several threads, give each worker a state (buffers it reuses). `par_map` calls the work
+function on each record. `par_chunks` calls it on each chunk of records (about `ReaderOpts::chunk`
+bytes, 1 MiB by default). The results reach `sink` in file order, on the calling thread:
+
+```rust
+let states = vec![Genotypes::new(); 8];
+let mut alt_calls = 0u64;
+r.par_map(states, |g, rec| {
+    rec.genotypes(g)?;
+    Ok(g.raw().iter().filter(|&&x| x >> 1 > 1).count() as u64)
+}, |n| { alt_calls += n; Ok(()) })?;
+```
+
+`ReaderOpts::threads` is the number of threads that decompress gzip, BGZF or zstd input. The number
+of workers in `par_map` and `par_chunks` is the number of states.
+
+| Type | What it is |
+| --- | --- |
+| `Reader` | `open(path)` (`-` = stdin), `from_reader(impl Read)`; `header()`, `header_warnings()`, `next()`, `par_map`, `par_chunks`, `line_no()` |
+| `RecordView<'_>` | One record. `chrom`, `contig_id`, `pos`, `id`/`ids`, `ref_allele`, `alts`, `n_alleles`, `qual`, `filters`, `has_filter`, `is_pass`, `info(name)`, `info_by_key`, `info_fields`, `format_keys`, `format_index`, `samples()`, `sample(i)`, `genotypes(&mut g)`, `line_no`, `record_no`, `line` (the raw text). `Copy`. |
+| `Info<'_>` | One INFO entry: `name`, `key`, `ty`, `number`, `raw`, `int`, `ints`, `float`, `floats`, `str`, `strs`, `char`. Reading never fails (htslib reads INFO leniently). |
+| `Sample<'_>` | One sample column: `get(name)`, `field(index)`, `fields()` (every value in one pass), `gt(&mut buf)`, `raw`. |
+| `Field<'_>` | One FORMAT value: `str`, `int`, `ints`, `float`, `floats`. Numbers return `Result`, because htslib refuses a FORMAT number it cannot read. |
+| `Genotypes` | The GT matrix: `n_samples() × ploidy()` values in htslib's encoding, `(allele + 1) << 1 \| phased`, with 0 for a missing allele and `GT_END` padding shorter ploidies (as `bcf_get_genotypes`). `sample(i)` gives a `Gt`: `allele(j)`, `phased(j)`, `alleles()`, `count(a)`, `is_missing()`, `write_vcf`. |
+
+Lookups (`info(name)`, `format_index(name)`, `contig_id`) go through the header's hash tables, with
+the last contig and the last eight FORMAT columns cached per thread.
+
+## How strictly it reads
+
+The rule is that mmvt reads what bcftools 1.25 reads. A value htslib reads as a number is the same
+number here, what htslib reads as missing is missing, and a record htslib refuses is refused, with
+its line number. The behaviour below was checked against bcftools 1.25 and its sources (vcf.c,
+textutils_internal.h).
+
+| Field | As htslib reads it, and so mmvt |
+| --- | --- |
+| Columns | At least 8. With samples in the header, a FORMAT column and one column per sample. Fewer sample columns is an error, and an empty last column counts as missing. Extra columns are ignored. With no samples in the header, FORMAT and the sample columns are ignored. |
+| CHROM | Anything, including empty. A contig the header doesn't define has `contig_id() == None` (htslib adds it with a warning). |
+| POS | Digits read as `hts_str2uint` with 62 bits; a leading `+` is allowed; empty is 0. Junk or more than 2^62 - 1 is an error. |
+| ID, ALT | `.` exactly means none; otherwise split on `;` (ID) or `,` (ALT). |
+| QUAL | `.` exactly is missing; anything else is read as `atof` reads it (`abc` is 0). |
+| FILTER | `.` is none. One trailing `;` is dropped, then the names are split on `;`, keeping empty names. |
+| INFO | Split on `;`; empty entries and entries with an empty key (`=5`) are skipped. Key-only entries are kept (a Flag, or a value of `1` to `bcftools query`). The first of two copies of a key wins. Numbers are lenient: `DP=12abc` is 12, `DP=abc` is missing, `AF=0x1p3` is 8, out of range is missing. A tag the header doesn't define is a String. |
+| FORMAT | Split on `:`, keeping empty keys. The key `.` or more than 255 keys is an error. A second copy of a key is dropped with its values. GT is a genotype only when its Type is String. `.` as the whole column means no keys. |
+| FORMAT numbers | Strict: `.` or empty is missing, out of range is missing, anything else that isn't wholly a number is an error (`DP=1.5` for an Integer, `GQ=4x` for a Float). Floats are read as `strtod` reads them. |
+| Sample columns | A column that stops early has the rest of its fields missing. An empty field at the very end of the line is missing. An empty String elsewhere is empty. |
+| GT | A port of htslib's parser: `/` and `\|`, VCF 4.4 prefix phasing (`\|0/1`), allele numbers up to 1,073,741,822, `.` missing. Junk after an allele is an error. |
+| Lines | LF or CRLF; no newline at the end is fine. |
+
+### Where mmvt differs from htslib
+
+- **Empty lines are skipped.** htslib refuses them.
+- **A header line starting with a single `#` is an error** (htslib skips it). This comes from
+  `VcfText`, which mmvt's normaliser shares.
+- **A GT left off the end of a sample column** (FORMAT `DP:GT` and a column `5`) is missing.
+  htslib reads the allele as the number -65 and prints it so.
+- **An empty FORMAT Float** (`::` in a column) is missing. htslib reads 0, except in the last
+  sample column, where it is missing.
+- **A NUL byte is an ordinary byte.** htslib's string handling ends the line there.
+- **A genotype matrix much bigger than its line is refused**, such as one sample of ploidy 100,000
+  among 10,000 samples. A row is as wide as the record's largest ploidy, so one sample could
+  otherwise make the matrix use gigabytes. The limit is samples × ploidy ≤ 16 × line length + 2^24.
+- **Checks are lazy.** `next()` checks the number of columns, POS and the FORMAT column. INFO,
+  FORMAT values and GT are checked when they are read. An error in a column nobody reads goes
+  unnoticed, where bcftools would stop.
+
+## bcftools 1.25 bugs found on the way
+
+These are noted here, not reported upstream.
+
+1. **A GT dropped from the end of a sample column prints as `-65`**. With `FORMAT` `DP:GT` and a
+   column `5`, `bcftools view` writes `5:-65`, and `bcftools query -f '[%GT]'` prints `-65`.
+   htslib parses past the end of the sample's text and takes what it finds there as an allele.
+2. **`bcftools view` writes an empty FORMAT String as a NUL byte** when no sample in the record has
+   a longer value. For example, `GT:FS` with columns `0:`, `1` and `0:` comes out as `0:\0`.
+3. **`bcftools query` drops a whole sample from `[...]` output** when its FORMAT String is empty.
+4. **`bcftools query` `%GT` leaves out VCF 4.4's leading phase** (`|0/1` prints as `0/1`).
+   `bcftools view` keeps it. This looks like an oversight rather than a choice.
+
+## How it was checked
+
+- **Fixtures** (`tests/reader.rs`, `tests/data/reader/`, made by `dev/reader/make_fixtures.py`):
+  every type and Number, VCF 4.3 and 4.4 genotypes, sites only, CRLF with no final newline, lenient
+  numbers, undefined tags, filters and contigs, and empty strings. Each is read and written back as
+  `bcftools view --no-version` writes it, and printed as `bcftools query -f` prints every field.
+  Both are compared byte for byte with bcftools 1.25's own output (`dev/reader/expected.sh`), on one
+  thread and on three with tiny chunks. The tests also cover the records htslib refuses (16 records
+  and 5 headers, each with its line number), the divergences above, line numbers across chunks
+  and threads, and BGZF input.
+- **Differential fuzzing** (`dev/reader/fuzz_diff.sh`): `examples/reader_gen.rs` writes random
+  VCFs. They have every Type and Number, junk and extreme numbers, undefined tags, mixed ploidy and
+  phasing, short sample columns and FORMAT keys in any order. `examples/reader_check.rs` reads each
+  one and writes it back as `bcftools view` and `bcftools query` would. The output is compared with
+  bcftools 1.25's, on one thread and on three.
+- **Robustness fuzzing** (`examples/reader_fuzz.rs`, `dev/reader/fuzz_robust.sh`): mutated fixtures
+  and generated files go through every accessor on one thread and on three. A run passes if there is
+  no panic, no hang and no allocation over 512 MB, and if both thread counts give the same records,
+  values and first error.
+
+## Joining BCF
+
+The record view was built so that a BCF backend can sit behind the same API:
+
+- `Genotypes` already holds htslib's (BCF's) encoding, so a BCF record's GT vector can be copied in
+  (or widened from int8/int16) without decoding text.
+- `Header` is shared. Its INFO, FORMAT, FILTER and contig keys are the dictionary indices that BCF
+  records refer to (`IDX` included).
+- `RecordView` hides its representation. To take BCF it needs an enum inside, text or BCF, with
+  the BCF arm holding the shared and individual blocks and the offsets of their fields. The
+  accessors that return `&[u8]` slices of the line (`chrom`, `id`, `alts`, `filters`) would return
+  names from the header, or strings in the shared block, instead.
+- `Info` and `Field` would need a BCF arm too, a typed vector (int8/16/32, float, char), keeping
+  the same methods. `raw()` and `line()` only exist for text. They would return None, or the record
+  formatted as text.
+- `par_chunks` needs BCF chunks of whole records. BGZF blocks are decompressed in parallel already,
+  so the reader thread would split the stream at record lengths, not at newlines.

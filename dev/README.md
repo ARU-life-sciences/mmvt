@@ -35,3 +35,33 @@ dev/bench/mem.sh WORKDIR target/release/mmvt     # peak anonymous vs file-backed
 right end of a repeat, multiallelics, two samples) through mmvt's Writer. `run.sh` times bcftools
 and mmvt three times each, takes medians, and compares every output with bcftools' byte for byte.
 Results: `bench/results/`. Delete WORKDIR afterwards (about 6 GB for 10M records).
+
+## reader/: the VCF reader against bcftools
+
+```sh
+cargo build --release --example reader_gen --example reader_check
+cargo build --profile fuzz --example reader_fuzz
+dev/reader/fuzz_diff.sh BIN FIRST_SEED N_SEEDS [RECORDS]     # BIN: reader_gen, reader_check, bcftools
+dev/reader/fuzz_robust.sh BIN DATA SEED ITERS                # BIN: reader_fuzz, reader_gen
+BCFTOOLS=... dev/reader/expected.sh                          # regenerate tests/data/reader/*.view.vcf, *.query.tsv
+```
+
+`fuzz_diff.sh` writes random VCFs with `examples/reader_gen` and checks that `examples/reader_check`
+writes each back as `bcftools view --no-version` does and prints it as `bcftools query -f` does,
+byte for byte, on one thread and on three. `fuzz_robust.sh` mutates the fixtures (DATA: a copy of
+`tests/data/reader/*.vcf` and `tests/data/edge/*.vcf`) and generated files, and runs every accessor
+on each, on one thread and on three: no panic, hang or allocation over 512 MB, and the same results.
+Both take the seed as an expression of `$LSB_JOBINDEX` for LSF arrays (see the scripts' headers).
+`make_fixtures.py` writes the hand fixtures.
+
+## bench/reader.sh: the reader against htslib
+
+```sh
+cargo build --release --example bench_vcf --example reader_bench
+BCFTOOLS=... dev/bench/reader.sh GENOME.fa.gz WORKDIR 10000000 1000000 100   # in an 8-core job
+```
+
+Times `bcftools view -Ou`, `bcftools query` (every field, GT only) and `examples/reader_bench`
+(`count`, `fields`, `gt`, at 1 and 8 threads) on 10M records with 2 samples and 1M records with 100
+samples, BGZF and plain. With `NOODLES=` set to a binary built from a throwaway noodles-vcf crate,
+it times that too. Results: `bench/results/reader.tsv`.

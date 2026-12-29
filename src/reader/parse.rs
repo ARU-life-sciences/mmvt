@@ -6,6 +6,20 @@
 //! returns the value and how many bytes it read; the callers decide what
 //! the bytes after it mean (INFO ignores them, FORMAT refuses them).
 
+/// The first `c` in `s`. VCF fields are mostly a few bytes long (sample
+/// columns, FORMAT and INFO values), where memchr's setup costs more than
+/// it saves, so the first 32 bytes are looked at one by one.
+#[inline(always)]
+pub fn find(c: u8, s: &[u8]) -> Option<usize> {
+    const HEAD: usize = 32;
+    let head = s.len().min(HEAD);
+    match s[..head].iter().position(|&b| b == c) {
+        Some(i) => Some(i),
+        None if s.len() > HEAD => memchr::memchr(c, &s[HEAD..]).map(|i| i + HEAD),
+        None => None,
+    }
+}
+
 /// htslib's `BCF_MIN_BT_INT32`: the smallest Integer a VCF can hold (the
 /// eight below are BCF's missing, end-of-vector and reserved values).
 pub const MIN_INT: i64 = i32::MIN as i64 + 8;

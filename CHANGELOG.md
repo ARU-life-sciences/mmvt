@@ -11,5 +11,10 @@
   them, so `bcftools view` leaves the output unchanged) and `Writer` (plain or BGZF, normalised
   against a reference when given one). `Normaliser` and `normalise_file` normalise VCF text, with
   `AlleleCase` for the letter case.
+- `mmvt::reader` reads VCF (plain, gzip, BGZF, zstd) as bcftools 1.25 reads it. Records are
+  views into the reader's buffer, split into columns when asked for. INFO and FORMAT values are
+  typed by the header, and every sample's GT goes into one matrix in htslib's encoding. Records come
+  one at a time, or in chunks on several threads with the results in file order (`par_map`,
+  `par_chunks`). Errors carry the line number. See `docs/reader.md`.
 - A `<DEL>` with no END or SVLEN, which bcftools 1.25 moves to position 1, is moved there too, to
   match, and mmvt warns about it.

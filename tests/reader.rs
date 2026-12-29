@@ -246,6 +246,8 @@ fn typed_values() {
     assert_eq!(s[1].get(b"DP").unwrap().ints().map(|x| x.unwrap()).collect::<Vec<_>>(), [None, Some(4)]);
     assert_eq!(s[1].get(b"GQ").unwrap().float().unwrap(), Some(2.5));
     assert_eq!(s[0].get(b"GQ").unwrap().float().unwrap(), None);
+    let one_pass: Vec<_> = s[1].fields().map(|f| (f.name(), f.raw())).collect();
+    assert_eq!(one_pass, [(&b"GT"[..], &b"1/1/2"[..]), (b"DP", b".,4"), (b"GQ", b"2.5")]);
     let mut g = Genotypes::new();
     v.genotypes(&mut g).unwrap();
     assert_eq!((g.n_samples(), g.ploidy()), (2, 3));

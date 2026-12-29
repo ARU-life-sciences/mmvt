@@ -60,7 +60,7 @@ mod record;
 mod value;
 
 pub use gt::{GT_END, Genotypes, Gt, gt_allele_of, gt_is_phased};
-pub use record::{FormatField, InfoFields, RecordView, Sample, Samples};
+pub use record::{FormatField, InfoFields, RecordView, Sample, SampleFields, Samples};
 pub use value::{Field, FieldFloats, FieldInts, Info, InfoFloats, InfoInts};
 
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
@@ -236,7 +236,9 @@ impl Reader {
 
     /// Runs `work` on each record, on one thread per state in `states`,
     /// and hands the results to `sink` in file order (see
-    /// [`Reader::par_chunks`]). Returns the states.
+    /// [`Reader::par_chunks`]). On an error, every record before it has
+    /// been through `sink`, as when reading on one thread. Returns the
+    /// states.
     ///
     /// ```
     /// # use mmvt::reader::{Genotypes, Reader, ReaderOpts};
@@ -263,17 +265,25 @@ impl Reader {
         self.par_chunks(
             states,
             |s, recs| {
+                // the results before an error are handed on, then the error
                 let mut out = Vec::new();
-                while let Some(rec) = recs.next()? {
-                    out.push(work(s, &rec)?);
+                loop {
+                    let r = match recs.next() {
+                        Ok(Some(rec)) => work(s, &rec),
+                        Ok(None) => return Ok((out, None)),
+                        Err(e) => Err(e),
+                    };
+                    match r {
+                        Ok(r) => out.push(r),
+                        Err(e) => return Ok((out, Some(e))),
+                    }
                 }
-                Ok(out)
             },
-            |out: Vec<R>| {
+            |(out, err): (Vec<R>, Option<anyhow::Error>)| {
                 for r in out {
                     sink(r)?;
                 }
-                Ok(())
+                err.map_or(Ok(()), Err)
             },
         )
     }
@@ -456,7 +466,7 @@ impl Fmt {
         }
         let mut start = 0;
         loop {
-            let end = memchr(b':', &text[start..]).map_or(text.len(), |i| start + i);
+            let end = parse::find(b':', &text[start..]).map_or(text.len(), |i| start + i);
             let name = &text[start..end];
             if f.keys.len() == MAX_FMT {
                 f.err = Some(format!("FORMAT has more than {MAX_FMT} keys, which htslib does not read"));

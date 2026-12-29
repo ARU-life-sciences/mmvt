@@ -6,7 +6,7 @@ use super::value::{Field, Info};
 use super::{Fmt, Meta};
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
 use anyhow::{Result, anyhow, bail};
-use memchr::memchr;
+use super::parse::find as memchr;
 
 /// The fixed columns, found when the record is read.
 #[derive(Clone, Copy, Debug)]
@@ -284,15 +284,11 @@ impl<'a> RecordView<'a> {
         let (fmt, text) = self.sample_text()?;
         if !fmt.keys.is_empty() {
             // n columns: n - 1 tabs, and the last column not empty at the end
-            let mut tabs = memchr::memchr_iter(b'\t', text);
-            let mut last = 0;
-            for k in 0..n - 1 {
-                match tabs.next() {
-                    Some(i) => last = i + 1,
-                    None => return Err(self.too_few(k + 1)),
-                }
+            let tabs = text.iter().filter(|&&b| b == b'\t').count();
+            if tabs < n - 1 {
+                return Err(self.too_few(tabs + 1));
             }
-            if last == text.len() {
+            if tabs == n - 1 && (text.is_empty() || text.ends_with(b"\t")) {
                 return Err(self.too_few(n - 1));
             }
         }
@@ -506,6 +502,47 @@ pub struct Sample<'a> {
     at_end: bool,
 }
 
+/// A sample's values, one by one ([`Sample::fields`]).
+#[derive(Clone)]
+pub struct SampleFields<'a> {
+    s: Sample<'a>,
+    rest: Option<&'a [u8]>,
+    index: usize,
+}
+
+impl<'a> Iterator for SampleFields<'a> {
+    type Item = Field<'a>;
+    #[inline]
+    fn next(&mut self) -> Option<Field<'a>> {
+        loop {
+            let k = self.s.fmt.keys.get(self.index)?;
+            self.index += 1;
+            let raw: &'a [u8] = match self.rest {
+                Some(r) => {
+                    let (f, rest) = match memchr(b':', r) {
+                        Some(j) => (&r[..j], Some(&r[j + 1..])),
+                        None => (r, None),
+                    };
+                    self.rest = rest;
+                    // an empty field that ends the line is left out (Sample::nth)
+                    if f.is_empty() && rest.is_none() && self.s.at_end { b"." } else { f }
+                }
+                None => b".",
+            };
+            if k.dup {
+                continue;
+            }
+            return Some(Field {
+                raw,
+                name: &self.s.fmt.text[k.start..k.end],
+                ty: k.ty,
+                line: self.s.view.line_no,
+                sample: self.s.index,
+            });
+        }
+    }
+}
+
 impl std::fmt::Debug for Sample<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Sample({}: {})", self.index, String::from_utf8_lossy(self.raw))
@@ -553,6 +590,14 @@ impl<'a> Sample<'a> {
     /// The value of FORMAT key `name`; None if FORMAT does not have it.
     pub fn get(&self, name: &[u8]) -> Option<Field<'a>> {
         self.field(self.view.format_index(name)?)
+    }
+
+    /// Every value of the column in one pass, in FORMAT's order and as
+    /// [`Sample::field`] gives each: the keys of
+    /// [`RecordView::format_keys`], `.` past the column's end. Faster than
+    /// [`Sample::field`] for each key, which scans from the column's start.
+    pub fn fields(&self) -> SampleFields<'a> {
+        SampleFields { s: *self, rest: Some(self.raw), index: 0 }
     }
 
     /// The GT, decoded into `buf`; None if FORMAT has no GT.
