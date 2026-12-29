@@ -1,8 +1,8 @@
 //! # mmvt
 //!
-//! Writes VCF 4.3, and normalises variants against the reference as
-//! `bcftools norm -f REF` does (left-aligned, trimmed, REF checked), byte
-//! for byte. Part of the mm* family: the reference is read with
+//! Reads and writes VCF 4.3 and BCF 2.2, and normalises variants against
+//! the reference as `bcftools norm -f REF` does (left-aligned, trimmed,
+//! REF checked), byte for byte. Part of the mm* family: the reference is read with
 //! [mmft](https://docs.rs/mmft), BGZF is written by mm-io's parallel
 //! writer, and each output carries mm-io's provenance record.
 //!
