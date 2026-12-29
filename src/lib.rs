@@ -17,6 +17,9 @@
 //! - [`Normaliser`] normalises VCF lines one at a time (one per thread),
 //!   and [`normalise_file`] a whole file on several threads (the `mmvt
 //!   norm` command).
+//! - [`bcf`] reads and writes BCF 2.2 as htslib does: the header's
+//!   dictionaries, a typed view of each record, VCF text from BCF and BCF
+//!   from VCF text. `mmvt norm` reads BCF and writes it (`-O b`, `-O u`).
 //!
 //! ```
 //! use mmvt::{Header, Record, Writer, WriterOpts};
@@ -41,6 +44,7 @@
 //! Indexing (`.tbi`/`.csi`) is mmbt's job: `mmbt index` (from its VCF
 //! release), or `tabix -p vcf`.
 
+pub mod bcf;
 pub mod header;
 pub mod norm;
 pub mod num;
@@ -54,7 +58,7 @@ pub mod writer;
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
 pub use record::Record;
-pub use run::{NormOpts, normalise_file};
+pub use run::{NormOpts, convert_file, normalise_file};
 pub use writer::{Summary, Writer, WriterOpts};
 
 /// The bcftools version whose `norm -f` output mmvt reproduces.

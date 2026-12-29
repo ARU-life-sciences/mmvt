@@ -49,7 +49,7 @@ fn errors_exit_1_with_a_message() {
     let cases: [(&[&str], &str); 4] = [
         (&["norm", "-f", "/nonexistent/ref.fa", "x.vcf"], "reference"),
         (&["norm", "-f", r.to_str().unwrap(), "/nonexistent/in.vcf"], "cannot open"),
-        (&["norm", "-f", r.to_str().unwrap(), "-O", "b", "x.vcf"], "BCF"),
+        (&["norm", "-f", r.to_str().unwrap(), "-O", "u5", "x.vcf"], "compression level"),
         (&["norm", "-f", r.to_str().unwrap(), "-c", "s", "x.vcf"], "-c s"),
     ];
     for (args, says) in cases {

@@ -1,8 +1,11 @@
 //! A seeded random reference and VCF, for the golden harness (dev/golden):
 //!
 //! ```text
-//! gen_vcf --seed 7 --out DIR [--records 400] [--bad]
+//! gen_vcf --seed 7 --out DIR [--records 400] [--bad] [--rich] [--bcf]
 //! ```
+//!
+//! `--rich` writes many INFO/FORMAT types and numbers and 0 to 40 samples;
+//! `--bcf` also writes raw.bcf and norm.bcf through mmvt's Writer.
 //!
 //! What it writes is described in tests/common/synth.rs.
 
@@ -17,6 +20,7 @@ fn main() -> Result<()> {
     let mut out = PathBuf::from(".");
     let mut records = 400u64;
     let mut bad = false;
+    let mut opts = synth::Opts::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -24,8 +28,10 @@ fn main() -> Result<()> {
             "--out" => out = args.next().context("--out DIR")?.into(),
             "--records" => records = args.next().context("--records N")?.parse()?,
             "--bad" => bad = true,
-            _ => bail!("usage: gen_vcf --seed N --out DIR [--records N] [--bad]"),
+            "--rich" => opts.rich = true,
+            "--bcf" => opts.bcf = true,
+            _ => bail!("usage: gen_vcf --seed N --out DIR [--records N] [--bad] [--rich] [--bcf]"),
         }
     }
-    synth::generate(seed, &out, records, bad)
+    synth::generate_with(seed, &out, records, bad, opts)
 }

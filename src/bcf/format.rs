@@ -1,0 +1,298 @@
+//! A BCF record as a VCF line, byte for byte as htslib 1.25's `vcf_format`
+//! writes it (INFO through its packed path, which is the one `bcftools
+//! norm` and `bcftools view` take).
+
+use super::header::{BcfHeader, VCF44};
+use super::record::{
+    BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_NULL, BcfRecord, FLOAT_END, FLOAT_MISSING, FormatField,
+    INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, INT32_MISSING, Values,
+};
+use crate::num::{kputd, put_int};
+use anyhow::{Result, bail};
+
+/// Appends `rec` to `out` as a VCF line, without its newline.
+pub fn format_record(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
+    let Some(chrom) = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)) else {
+        bail!("invalid BCF: contig number {} is not in the header", rec.rid());
+    };
+    out.extend_from_slice(chrom);
+    out.push(b'\t');
+    put_int(out, rec.pos() + 1);
+    out.push(b'\t');
+    let id = rec.id();
+    if id.is_empty() {
+        out.push(b'.');
+    } else {
+        put_cstr(out, id);
+    }
+    out.push(b'\t');
+    let mut als = rec.alleles();
+    match als.next() {
+        Some(r) => put_allele(out, r),
+        None => out.push(b'.'),
+    }
+    out.push(b'\t');
+    if rec.n_allele() > 1 {
+        for (i, a) in als.enumerate() {
+            if i > 0 {
+                out.push(b',');
+            }
+            put_allele(out, a);
+        }
+    } else {
+        out.push(b'.');
+    }
+    out.push(b'\t');
+    if rec.qual_bits() == FLOAT_MISSING {
+        out.push(b'.');
+    } else {
+        kputd(out, f32::from_bits(rec.qual_bits()) as f64);
+    }
+    out.push(b'\t');
+    let flt = rec.filters();
+    if flt.is_empty() {
+        out.push(b'.');
+    } else {
+        for i in 0..flt.len() {
+            if i > 0 {
+                out.push(b';');
+            }
+            let k = flt.raw_int(i).unwrap_or(-1);
+            out.extend_from_slice(tag(hdr, k, "FILTER", rec)?);
+        }
+    }
+    out.push(b'\t');
+    let mut first = true;
+    for f in rec.info() {
+        if !first {
+            out.push(b';');
+        }
+        first = false;
+        out.extend_from_slice(tag(hdr, f.key as i32, "INFO", rec)?);
+        if f.values.is_empty() {
+            continue;
+        }
+        out.push(b'=');
+        fmt_array(out, &f.values)?;
+    }
+    if first {
+        out.push(b'.');
+    }
+    if rec.n_sample() == 0 {
+        return Ok(());
+    }
+    if rec.n_fmt() == 0 {
+        for _ in 0..=rec.n_sample() {
+            out.extend_from_slice(b"\t.");
+        }
+        return Ok(());
+    }
+    let fmts: Vec<FormatField> = rec.format().collect();
+    let mut gt_i = None;
+    for (i, f) in fmts.iter().enumerate() {
+        out.push(if i == 0 { b'\t' } else { b':' });
+        let name = tag(hdr, f.key as i32, "FORMAT", rec)?;
+        out.extend_from_slice(name);
+        if name == b"GT" {
+            gt_i = Some(i);
+        }
+    }
+    let v44 = hdr.raw_version() >= VCF44;
+    for j in 0..rec.n_sample() {
+        out.push(b'\t');
+        for (i, f) in fmts.iter().enumerate() {
+            if i > 0 {
+                out.push(b':');
+            }
+            let v = f.sample(j);
+            if gt_i == Some(i) {
+                fmt_gt(out, &v, v44)?;
+            } else if f.n == 1 {
+                fmt_array1(out, &v)?;
+            } else {
+                fmt_array(out, &v)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A C string: up to the first NUL (htslib keeps strings NUL-terminated).
+#[inline]
+fn put_cstr(out: &mut Vec<u8>, s: &[u8]) {
+    match memchr::memchr(0, s) {
+        Some(i) => out.extend_from_slice(&s[..i]),
+        None => out.extend_from_slice(s),
+    }
+}
+
+/// An allele as htslib unpacks it: `.` if empty (`bcf_fmt_array`), else
+/// up to the first NUL.
+#[inline]
+fn put_allele(out: &mut Vec<u8>, a: &[u8]) {
+    if a.is_empty() { out.push(b'.') } else { put_cstr(out, a) }
+}
+
+fn tag<'h>(hdr: &'h BcfHeader, k: i32, what: &str, rec: &BcfRecord) -> Result<&'h [u8]> {
+    match usize::try_from(k).ok().and_then(|k| hdr.tag_name(k)) {
+        Some(n) => Ok(n),
+        None => bail!("invalid BCF: {what} number {k} at {} is not in the header", rec.pos() + 1),
+    }
+}
+
+/// `bcf_fmt_array1`: a FORMAT value of one element.
+#[inline]
+fn fmt_array1(out: &mut Vec<u8>, v: &Values) -> Result<()> {
+    let d = v.as_bytes();
+    match v.type_code() {
+        BT_CHAR => out.push(if d[0] == BT_CHAR { b'.' } else { d[0] }),
+        BT_INT8 => match d[0] as i8 {
+            INT8_END => {}
+            INT8_MISSING => out.push(b'.'),
+            x => put_int(out, x),
+        },
+        BT_INT16 => match i16::from_le_bytes([d[0], d[1]]) {
+            INT16_END => {}
+            INT16_MISSING => out.push(b'.'),
+            x => put_int(out, x),
+        },
+        BT_INT32 => match i32::from_le_bytes([d[0], d[1], d[2], d[3]]) {
+            INT32_END => {}
+            INT32_MISSING => out.push(b'.'),
+            x => put_int(out, x),
+        },
+        BT_FLOAT => match u32::from_le_bytes([d[0], d[1], d[2], d[3]]) {
+            FLOAT_END => {}
+            FLOAT_MISSING => out.push(b'.'),
+            x => kputd(out, f32::from_bits(x) as f64),
+        },
+        t => bail!("invalid BCF: a FORMAT value of type {t}"),
+    }
+    Ok(())
+}
+
+/// `bcf_fmt_array`: a vector, `.` if empty, up to its vector end.
+#[inline]
+fn fmt_array(out: &mut Vec<u8>, v: &Values) -> Result<()> {
+    let n = v.len();
+    if n == 0 {
+        out.push(b'.');
+        return Ok(());
+    }
+    let d = v.as_bytes();
+    match v.type_code() {
+        BT_CHAR => {
+            let s = &d[..n];
+            match memchr::memchr(0, s) {
+                Some(i) => out.extend_from_slice(&s[..i]),
+                None => out.extend_from_slice(s),
+            }
+        }
+        BT_INT8 => {
+            for (j, &b) in d[..n].iter().enumerate() {
+                let x = b as i8;
+                if x == INT8_END {
+                    break;
+                }
+                if j > 0 {
+                    out.push(b',');
+                }
+                if x == INT8_MISSING { out.push(b'.') } else { put_int(out, x) }
+            }
+        }
+        BT_INT16 => {
+            for j in 0..n {
+                let x = i16::from_le_bytes([d[2 * j], d[2 * j + 1]]);
+                if x == INT16_END {
+                    break;
+                }
+                if j > 0 {
+                    out.push(b',');
+                }
+                if x == INT16_MISSING { out.push(b'.') } else { put_int(out, x) }
+            }
+        }
+        BT_INT32 => {
+            for j in 0..n {
+                let x = i32::from_le_bytes([d[4 * j], d[4 * j + 1], d[4 * j + 2], d[4 * j + 3]]);
+                if x == INT32_END {
+                    break;
+                }
+                if j > 0 {
+                    out.push(b',');
+                }
+                if x == INT32_MISSING { out.push(b'.') } else { put_int(out, x) }
+            }
+        }
+        BT_FLOAT => {
+            for j in 0..n {
+                let x = u32::from_le_bytes([d[4 * j], d[4 * j + 1], d[4 * j + 2], d[4 * j + 3]]);
+                if x == FLOAT_END {
+                    break;
+                }
+                if j > 0 {
+                    out.push(b',');
+                }
+                if x == FLOAT_MISSING { out.push(b'.') } else { kputd(out, f32::from_bits(x) as f64) }
+            }
+        }
+        // htslib exits on these; a checked record can't hold them with n > 0
+        t => bail!("invalid BCF: a value of type {t}"),
+    }
+    Ok(())
+}
+
+/// `bcf_format_gt_v2`: one sample's GT, with VCF 4.4's leading phase mark
+/// where it is needed.
+fn fmt_gt(out: &mut Vec<u8>, v: &Values, v44: bool) -> Result<()> {
+    let start = out.len();
+    let (mut val0, mut ploidy, mut anyunphased) = (0i32, 0usize, false);
+    if v.type_code() == BT_NULL {
+        out.push(b'.');
+    } else {
+        if !matches!(v.type_code(), BT_INT8 | BT_INT16 | BT_INT32) {
+            bail!("invalid BCF: GT of type {}", v.type_code());
+        }
+        let end = match v.type_code() {
+            BT_INT8 => INT8_END as i32,
+            BT_INT16 => INT16_END as i32,
+            _ => INT32_END,
+        };
+        let mut i = 0;
+        while i < v.len() {
+            let x = v.raw_int(i).expect("within the vector");
+            if x == end {
+                break;
+            }
+            if i == 0 {
+                val0 = x;
+            } else {
+                out.push(if x & 1 == 1 { b'|' } else { b'/' });
+                anyunphased |= x & 1 == 0;
+            }
+            if x >> 1 == 0 {
+                out.push(b'.');
+            } else {
+                put_int(out, (x >> 1) - 1);
+            }
+            i += 1;
+        }
+        if i == 0 {
+            out.push(b'.');
+        }
+        ploidy = i;
+    }
+    if v44 {
+        let mark = if val0 & 1 == 1 {
+            if (ploidy > 1 && anyunphased) || (ploidy <= 1 && val0 >> 1 == 0) { Some(b'|') } else { None }
+        } else if (ploidy <= 1 && val0 != 0) || (ploidy > 1 && !anyunphased) {
+            Some(b'/')
+        } else {
+            None
+        };
+        if let Some(c) = mark {
+            out.insert(start, c);
+        }
+    }
+    Ok(())
+}

@@ -9,34 +9,36 @@ use std::sync::Arc;
 
 /// What `mmvt --help` adds below the commands.
 const AFTER_HELP: &str = "\
-Input is VCF text: plain, gzip, BGZF or zstd; `-` or nothing reads stdin. Output goes to stdout,
-or to -o FILE (`.gz` or `.bgz` writes BGZF, on all threads). The reference is FASTA, plain or
-BGZF, with or without a .fai (one is built in memory if there is none). Exit status: 0 done,
-1 an error (part of the output may already be out: use it only after a 0), 2 a wrong command line.
+Input is VCF text (plain, gzip, BGZF or zstd) or BCF (compressed or not); `-` or nothing reads
+stdin. Output goes to stdout, or to -o FILE (`.gz` or `.bgz` writes BGZF, `.bcf` BCF, on all
+threads). The reference is FASTA, plain or BGZF, with or without a .fai (one is built in memory if
+there is none). Exit status: 0 done, 1 an error (part of the output may already be out: use it
+only after a 0), 2 a wrong command line.
 
 mmvt norm writes what bcftools 1.25 writes, byte for byte, given input that htslib writes
-unchanged (as mmvt's own writer does, or as `bcftools view` leaves it). These two are the same:
-  bcftools norm -f REF --no-version [-c e|w|x|wx][c|C] [-w N] [-O v|z] [-o OUT] F
-  mmvt norm -f REF --no-provenance [-c e|w|x|wx][c|C] [-w N] [-O v|z] [-o OUT] F
-mmvt changes only POS, REF, ALT and INFO/END of the records it realigns and copies every other
-byte. bcftools reformats every line through htslib, so on other input the two can differ in
-formatting (float digits, header lines).
+unchanged (as mmvt's own writer does, or as `bcftools view` leaves it), and given any BCF. These
+two are the same:
+  bcftools norm -f REF --no-version [-c e|w|x|wx][c|C] [-w N] [-O v|z|b|u] [-o OUT] F
+  mmvt norm -f REF --no-provenance [-c e|w|x|wx][c|C] [-w N] [-O v|z|b|u] [-o OUT] F
+On VCF input, mmvt changes only POS, REF, ALT and INFO/END of the records it realigns and copies
+every other byte. bcftools reformats every line through htslib, so on other VCF the two can
+differ in formatting (float digits, header lines).
 
 stderr says what mmvt is doing: a start line, progress on runs of more than 2 s, and a summary
 (time, CPU, peak memory). Errors come last, as `mmvt: error: ...`. -q keeps stderr to warnings and
 errors, -v adds details, --log FILE writes everything to FILE. stdout carries only the data.
 
-Each VCF written to a file carries a provenance line, `##mm={json}` (tool, version, command,
-input fingerprints), last among the ## lines; --no-provenance or MM_NO_PROVENANCE=1 leaves it out.
-Index the output with `mmbt index` or `tabix -p vcf`.";
+Each file written carries a provenance line, `##mm={json}` (tool, version, command, input
+fingerprints), last among the ## lines; --no-provenance or MM_NO_PROVENANCE=1 leaves it out.
+Index the output with `mmbt index` or `tabix -p vcf` (`bcftools index` for BCF).";
 
 #[derive(Parser)]
 #[command(
     name = "mmvt",
     version,
     long_version = concat!(env!("CARGO_PKG_VERSION"), " (normalisation matches bcftools 1.25)"),
-    about = "Writes VCF and normalises variants against the reference, as bcftools norm -f does, byte for byte",
-    long_about = "mmvt: writes VCF 4.3 and normalises variants against the reference (left-aligned, trimmed,\nREF checked), as bcftools norm -f does, byte for byte.",
+    about = "Writes VCF and BCF and normalises variants against the reference, as bcftools norm -f does, byte for byte",
+    long_about = "mmvt: writes VCF 4.3 and BCF, and normalises variants against the reference (left-aligned,\ntrimmed, REF checked), as bcftools norm -f does, byte for byte.",
     after_help = AFTER_HELP,
     propagate_version = true,
     arg_required_else_help = true,
@@ -55,6 +57,49 @@ enum Cmd {
     /// (bcftools norm -f REF)
     #[command(after_help = NORM_HELP)]
     Norm(NormArgs),
+    /// Convert between VCF and BCF, as bcftools view does (no filtering)
+    #[command(after_help = VIEW_HELP)]
+    View(ViewArgs),
+}
+
+const VIEW_HELP: &str = "\
+Examples:
+  mmvt view calls.vcf.gz -o calls.bcf
+  mmvt view -O u calls.bcf | some-tool
+
+Every record is read and written again as htslib does (`bcftools view --no-version`), so VCF
+text comes out as htslib formats it (floats, header lines). Records are not checked against a
+reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is an
+error (bcftools adds a header line for it, but not to the header it has already written).";
+
+#[derive(clap::Args)]
+struct ViewArgs {
+    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
+    file: Option<PathBuf>,
+    /// Write to FILE instead of stdout (`.gz`/`.bgz` writes BGZF, `.bcf` BCF)
+    #[arg(short = 'o', long, value_name = "FILE")]
+    output: Option<PathBuf>,
+    /// v: plain VCF, z: BGZF VCF, b: BCF, u: uncompressed BCF; z0..z9,
+    /// b0..b9 at that compression level [default: from the -o name, as
+    /// bcftools: `.bcf` BCF, `.vcf` plain, `.vcf.gz` BGZF]
+    #[arg(short = 'O', long = "output-type", value_name = "v|z|b|u[0-9]")]
+    output_type: Option<String>,
+    /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
+    #[arg(short = 'j', long)]
+    threads: Option<usize>,
+    /// Leave out the ##mm= provenance line (for comparing with bcftools)
+    #[arg(long)]
+    no_provenance: bool,
+    /// Fingerprint whole input files in the provenance line, not their
+    /// first 2 MiB
+    #[arg(long)]
+    provenance_full: bool,
+    /// Accepted for bcftools command lines: mmvt adds no bcftools lines
+    #[arg(long, hide = true)]
+    no_version: bool,
+    /// Bytes of input per chunk handed to a thread
+    #[arg(long, hide = true, value_name = "BYTES")]
+    chunk_bytes: Option<usize>,
 }
 
 const NORM_HELP: &str = "\
@@ -72,18 +117,19 @@ letter case unless -c c or -c C asks otherwise. Records that move are put back i
 
 #[derive(clap::Args)]
 struct NormArgs {
-    /// Input VCF: plain, gzip, BGZF or zstd; `-` or nothing for stdin
+    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
     file: Option<PathBuf>,
     /// Reference FASTA (plain or BGZF; a .fai is used if fresh, else built
     /// in memory)
     #[arg(short = 'f', long = "fasta-ref", value_name = "FASTA")]
     fasta_ref: PathBuf,
-    /// Write to FILE instead of stdout (`.gz`/`.bgz` writes BGZF)
+    /// Write to FILE instead of stdout (`.gz`/`.bgz` writes BGZF, `.bcf` BCF)
     #[arg(short = 'o', long, value_name = "FILE")]
     output: Option<PathBuf>,
-    /// v: plain VCF, z: BGZF, z0..z9: BGZF at that level [default: from
-    /// the -o name]
-    #[arg(short = 'O', long = "output-type", value_name = "v|z[0-9]")]
+    /// v: plain VCF, z: BGZF VCF, b: BCF, u: uncompressed BCF; z0..z9,
+    /// b0..b9 at that compression level [default: from the -o name, as
+    /// bcftools: `.bcf` BCF, `.vcf` plain, `.vcf.gz` BGZF]
+    #[arg(short = 'O', long = "output-type", value_name = "v|z|b|u[0-9]")]
     output_type: Option<String>,
     /// A REF that does not match the reference, or alleles with other than
     /// ACGTN: e stops with an error; w warns and keeps the record as it is;
@@ -127,19 +173,94 @@ impl NormArgs {
         self.output.as_deref().unwrap_or(Path::new("-"))
     }
 
-    /// BGZF or not, and the level, from -O.
-    fn output_type(&self) -> Result<(Option<bool>, u32)> {
-        let Some(t) = self.output_type.as_deref() else {
-            return Ok((None, mmio::bgzf::DEFAULT_LEVEL));
-        };
-        match t.as_bytes() {
-            [b'v'] => Ok((Some(false), mmio::bgzf::DEFAULT_LEVEL)),
-            [b'z'] => Ok((Some(true), mmio::bgzf::DEFAULT_LEVEL)),
-            [b'z', d @ b'0'..=b'9'] => Ok((Some(true), (d - b'0') as u32)),
-            [b'b' | b'u', ..] => bail!("-O {t}: mmvt writes VCF (v, z); BCF output is not supported yet"),
-            _ => bail!("-O {t}: give v (plain VCF) or z (BGZF), z0..z9 for a compression level"),
-        }
+    /// BCF or not, BGZF or not, and the level (libdeflate's), from -O and
+    /// the -o name, as bcftools 1.25 works them out.
+    fn output_type(&self) -> Result<(Option<bool>, Option<bool>, u32)> {
+        output_format(self.output_type.as_deref(), self.output.as_deref())
     }
+}
+
+/// BCF or not, BGZF or not, and the level (libdeflate's), from -O and the
+/// -o name, as bcftools 1.25 works them out.
+fn output_format(output_type: Option<&str>, output: Option<&Path>) -> Result<(Option<bool>, Option<bool>, u32)> {
+    let (ty, level) = match output_type {
+        None => (None, None),
+        Some(t) => parse_output_type(t)?,
+    };
+    let name = output.map(|p| p.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ty = if name.ends_with(".bcf") {
+        Some(if ty == Some('u') { 'u' } else { 'b' })
+    } else if name.ends_with(".vcf") {
+        Some('v')
+    } else if name.ends_with(".vcf.gz") || name.ends_with(".vcf.bgz") {
+        Some('z')
+    } else {
+        // a digit alone means plain VCF at that level, as for bcftools
+        ty.or(level.map(|_| 'v'))
+    };
+    let vcf_level = level.unwrap_or(mmio::bgzf::DEFAULT_LEVEL);
+    Ok(match ty {
+        None => (None, None, vcf_level),
+        Some('v') => (Some(false), Some(false), vcf_level),
+        Some('z') => (Some(false), Some(true), vcf_level),
+        Some('u') => {
+            if let Some(l) = level {
+                bail!("-O {}: a compression level ({l}) cannot be set on uncompressed BCF", output_type.unwrap_or_default());
+            }
+            (Some(true), Some(false), 0)
+        }
+        _ => (Some(true), Some(true), mmvt::bcf::htslib_level(level.unwrap_or(6))),
+    })
+}
+
+impl ViewArgs {
+    fn threads(&self) -> usize {
+        self.threads.filter(|&n| n > 0).unwrap_or_else(mmio::default_threads)
+    }
+
+    fn input(&self) -> &Path {
+        self.file.as_deref().unwrap_or(Path::new("-"))
+    }
+
+    fn output(&self) -> &Path {
+        self.output.as_deref().unwrap_or(Path::new("-"))
+    }
+}
+
+fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
+    let (bcf, bgzf, level) = output_format(a.output_type.as_deref(), a.output.as_deref())?;
+    let opts = NormOpts {
+        threads: a.threads(),
+        bgzf,
+        level,
+        bcf,
+        provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
+        chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
+        ..NormOpts::default()
+    };
+    let s = mmvt::convert_file(a.input(), a.output(), &opts)?;
+    step!("{} records", fmt::count(s.records));
+    if let Some(p) = &s.path {
+        let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
+        step!("wrote {} ({size})", p.display());
+    }
+    Ok(())
+}
+
+/// bcftools' reading of -O: a type letter (v, z, u, b) and an optional
+/// level digit, or a level digit alone.
+fn parse_output_type(t: &str) -> Result<(Option<char>, Option<u32>)> {
+    let b = t.as_bytes();
+    let (ty, rest) = match b.first() {
+        Some(c @ (b'v' | b'z' | b'u' | b'b')) => (Some(*c as char), &b[1..]),
+        _ => (None, b),
+    };
+    let level = match rest {
+        [] if ty.is_some() => None,
+        [d @ b'0'..=b'9'] => Some((d - b'0') as u32),
+        _ => bail!("-O {t}: give v (plain VCF), z (BGZF VCF), b (BCF) or u (uncompressed BCF), with a level 0-9 after z or b"),
+    };
+    Ok((ty, level))
 }
 
 /// bcftools 1.25's reading of `-c`: the letters e, w, x and s (s, fix REF,
@@ -184,7 +305,7 @@ fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
 
 fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let threads = a.threads();
-    let (bgzf, level) = a.output_type()?;
+    let (bcf, bgzf, level) = a.output_type()?;
     let (check_ref, allele_case) = parse_check_ref(&a.check_ref)?;
     if a.site_win < 0 {
         bail!("--site-win {} must be 0 or more", a.site_win);
@@ -199,6 +320,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         threads,
         bgzf,
         level,
+        bcf,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
     };
@@ -261,11 +383,19 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
 
 fn main() {
     let cli = Cli::parse();
-    let Cmd::Norm(a) = &cli.cmd;
-    let threads = a.threads();
-    let inputs = [a.input().to_path_buf(), a.fasta_ref.clone()];
+    let (name, threads, inputs, output, no_prov, prov_full) = match &cli.cmd {
+        Cmd::Norm(a) => (
+            "norm",
+            a.threads(),
+            vec![a.input().to_path_buf(), a.fasta_ref.clone()],
+            a.output.clone(),
+            a.no_provenance,
+            a.provenance_full,
+        ),
+        Cmd::View(a) => ("view", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
+    };
     if let Some(log) = cli.log.file() {
-        let clash = inputs.iter().chain(a.output.iter()).any(|f| same_file(log, f));
+        let clash = inputs.iter().chain(output.iter()).any(|f| same_file(log, f));
         if clash {
             eprintln!("mmvt: error: --log {} is an input or the output: give the run log a file of its own", log.display());
             std::process::exit(2);
@@ -273,16 +403,16 @@ fn main() {
     }
     let prov = mmio::provenance!()
         .args(std::env::args_os().skip(1))
-        .off(a.no_provenance)
-        .full(a.provenance_full)
+        .off(no_prov)
+        .full(prov_full)
         .inputs(inputs.iter().filter(|p| p.as_os_str() != "-"));
     let run_log = mmio::log::init(
         mmio::log::config!()
-            .command("norm")
+            .command(name)
             .level(cli.log.level())
             .log_file(cli.log.file())
             .threads(threads)
-            .data_to_stdout(a.output().as_os_str() == "-")
+            .data_to_stdout(output.as_deref().is_none_or(|o| o.as_os_str() == "-"))
             .inputs(&inputs)
             .provenance(&prov),
     );
@@ -294,7 +424,11 @@ fn main() {
             std::process::exit(1);
         }
     };
-    match norm(a, &prov) {
+    let r = match &cli.cmd {
+        Cmd::Norm(a) => norm(a, &prov),
+        Cmd::View(a) => view(a, &prov),
+    };
+    match r {
         Ok(()) => drop(run_log),
         // a closed pipe (`| head`) ends the output quietly
         Err(e)
@@ -349,11 +483,39 @@ mod tests {
     #[test]
     fn bcftools_command_lines_parse() {
         let cli = Cli::try_parse_from(["mmvt", "norm", "-f", "r.fa", "--no-version", "-c", "w", "-w", "500", "-O", "z", "in.vcf"]).unwrap();
-        let Cmd::Norm(a) = cli.cmd;
-        assert_eq!(a.output_type().unwrap(), (Some(true), mmio::bgzf::DEFAULT_LEVEL));
+        let Cmd::Norm(a) = cli.cmd else { unreachable!() };
+        assert_eq!(a.output_type().unwrap(), (Some(false), Some(true), mmio::bgzf::DEFAULT_LEVEL));
         assert_eq!(a.site_win, 500);
-        let cli = Cli::try_parse_from(["mmvt", "norm", "-f", "r.fa", "-O", "b"]).unwrap();
-        let Cmd::Norm(a) = cli.cmd;
-        assert!(a.output_type().is_err());
+    }
+
+    #[test]
+    fn output_types_follow_bcftools() {
+        let t = |args: &[&str]| {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            a.output_type()
+        };
+        let (bcf, bgzf, raw) = (Some(true), Some(true), Some(false));
+        assert_eq!(t(&["-O", "b"]).unwrap(), (bcf, bgzf, 7));
+        assert_eq!(t(&["-O", "b0"]).unwrap(), (bcf, bgzf, 0));
+        assert_eq!(t(&["-O", "b9"]).unwrap(), (bcf, bgzf, 12));
+        assert_eq!(t(&["-O", "u"]).unwrap(), (bcf, raw, 0));
+        assert!(t(&["-O", "u0"]).is_err());
+        assert!(t(&["-O", "u5", "-o", "x.bcf"]).is_err());
+        assert!(t(&["-O", "q"]).is_err());
+        assert!(t(&["-O", "b10"]).is_err());
+        // the name wins, as for bcftools
+        assert_eq!(t(&["-o", "x.bcf"]).unwrap(), (bcf, bgzf, 7));
+        assert_eq!(t(&["-O", "z", "-o", "x.BCF"]).unwrap(), (bcf, bgzf, 7));
+        assert_eq!(t(&["-O", "u", "-o", "x.bcf"]).unwrap(), (bcf, raw, 0));
+        assert_eq!(t(&["-O", "b", "-o", "x.vcf"]).unwrap(), (raw, raw, 6));
+        assert_eq!(t(&["-O", "u0", "-o", "x.vcf"]).unwrap(), (raw, raw, 0));
+        assert_eq!(t(&["-O", "b0", "-o", "x.vcf.gz"]).unwrap(), (raw, bgzf, 0));
+        assert_eq!(t(&["-O", "5"]).unwrap(), (raw, raw, 5));
+        assert_eq!(t(&["-O", "5", "-o", "x.bcf"]).unwrap(), (bcf, bgzf, 6));
+        // other names follow -O, or mmvt's own rule without it (.gz is BGZF)
+        assert_eq!(t(&["-O", "u", "-o", "x.gz"]).unwrap(), (bcf, raw, 0));
+        assert_eq!(t(&["-o", "x.gz"]).unwrap(), (None, None, 6));
     }
 }

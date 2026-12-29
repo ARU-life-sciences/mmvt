@@ -119,6 +119,18 @@ impl VcfText {
     }
 }
 
+/// Opens `path` (`-` for stdin), decompressed (plain, gzip, BGZF or zstd,
+/// sniffed by mmft), and says whether it holds BCF rather than VCF text
+/// (sniffed by the `BCF` magic, as htslib does).
+pub fn open_sniffed(path: &Path, threads: usize) -> Result<(Box<dyn Read + Send>, bool)> {
+    let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
+    let (mut src, _) = mmft::io::input::open(path, threads).with_context(|| format!("cannot open {what}"))?;
+    let mut head = [0u8; 3];
+    let n = crate::bcf::read_full(&mut src, &mut head).with_context(|| format!("cannot read {what}"))?;
+    let is_bcf = &head[..n] == b"BCF";
+    Ok((Box::new(io::Cursor::new(head[..n].to_vec()).chain(src)), is_bcf))
+}
+
 fn read_some(src: &mut Box<dyn Read + Send>, buf: &mut [u8]) -> io::Result<usize> {
     loop {
         match src.read(buf) {

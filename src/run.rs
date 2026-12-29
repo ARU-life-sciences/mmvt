@@ -1,15 +1,16 @@
-//! `mmvt norm` as a library call: a VCF file normalised against a
+//! `mmvt norm` as a library call: a VCF or BCF file normalised against a
 //! reference, on several threads, output byte for byte as `bcftools norm -f
-//! REF --no-version` writes it.
+//! REF --no-version` writes it (VCF, or BCF with `-O b`/`-O u`).
 
-use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats};
+use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, Patch, TagType, format_record, patch_record, records};
+use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, info_value, parse_i64};
 use crate::sort::SiteBuffer;
-use crate::text::{VcfText, lines};
-use crate::writer::{Sink, Summary, is_bgzf_name};
-use anyhow::{Context, Result};
+use crate::text::{VcfText, lines, open_sniffed};
+use crate::writer::{Sink, Summary, open_output};
+use anyhow::{Context, Result, bail};
 use mmft::Indexed;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 /// How to normalise a file.
@@ -23,10 +24,13 @@ pub struct NormOpts {
     pub site_window: i64,
     /// threads: reading, normalising and compressing
     pub threads: usize,
-    /// BGZF output: `None` decides from the output name
+    /// BGZF output: `None` decides from the output name; for BCF, `false`
+    /// writes it uncompressed (as `-O u`)
     pub bgzf: Option<bool>,
-    /// BGZF level
+    /// BGZF level (libdeflate's, 0-12)
     pub level: u32,
+    /// BCF output: `None` decides from the output name (`.bcf`)
+    pub bcf: Option<bool>,
     /// a line to add as the last meta line (the `##mm=` provenance record)
     pub provenance: Option<String>,
     /// bytes per chunk of lines handed to a thread
@@ -42,19 +46,19 @@ impl Default for NormOpts {
             threads: 1,
             bgzf: None,
             level: mmio::bgzf::DEFAULT_LEVEL,
+            bcf: None,
             provenance: None,
             chunk: 1 << 20,
         }
     }
 }
 
-/// One line of a normalised chunk: where its bytes are (in the chunk, or in
-/// the chunk's output for a changed line) and where it now starts.
+/// One record of a normalised chunk: where its bytes are (in the chunk, or
+/// in the chunk's output) and where it now starts.
 struct Item {
-    start: u32,
-    end: u32,
-    changed: bool,
-    chrom_len: u32,
+    start: usize,
+    end: usize,
+    in_out: bool,
     pos0: i64,
 }
 
@@ -62,80 +66,250 @@ struct Done {
     chunk: Vec<u8>,
     out: Vec<u8>,
     items: Vec<Item>,
+    records: u64,
 }
 
 struct Worker {
-    norm: Normaliser,
+    norm: Option<Normaliser>,
     scratch: Vec<u8>,
+    text: Vec<u8>,
+    enc: Option<Encoder>,
 }
 
-/// Normalises `input` (`-` for stdin) against `reference` into `output`
-/// (`-` for stdout).
-pub fn normalise_file(input: &Path, reference: Arc<Indexed>, output: &Path, opts: &NormOpts) -> Result<Summary> {
-    let threads = opts.threads.max(1);
-    let mut vcf = VcfText::open(input, threads, opts.chunk)?;
-    let facts = Facts::from_header(&vcf.meta);
-    let (w, bgzf, path): (Box<dyn Write + Send>, bool, Option<PathBuf>) = if output.as_os_str() == "-" {
-        (Box::new(std::io::stdout()), opts.bgzf.unwrap_or(false), None)
-    } else {
-        let f = std::fs::File::create(output).with_context(|| format!("cannot create {}", output.display()))?;
-        (Box::new(f), opts.bgzf.unwrap_or_else(|| is_bgzf_name(output)), Some(output.to_path_buf()))
-    };
-    let mut out = Sink::new(w, bgzf, threads, opts.level);
-    out.write_all(&vcf.meta)?;
-    if let Some(p) = &opts.provenance {
-        out.write_all(p.trim_end_matches('\n').as_bytes())?;
-        out.write_all(b"\n")?;
-    }
-    out.write_all(&vcf.columns)?;
+enum Input {
+    Vcf(VcfText),
+    Bcf(Box<BcfReader>),
+}
 
-    let mut first = Normaliser::new(reference, facts, opts.check_ref)?;
-    first.set_allele_case(opts.allele_case);
+/// Which of END, SVLEN (INFO) and LEN (FORMAT) a BCF header declares as
+/// integers.
+fn bcf_facts(h: &BcfHeader) -> Facts {
+    let int = |name: &[u8], info: bool| {
+        h.tag_id(name)
+            .and_then(|i| if info { h.info(i) } else { h.format(i) })
+            .is_some_and(|d| d.ty == TagType::Integer)
+    };
+    Facts { end_int: int(b"END", true), svlen_int: int(b"SVLEN", true), len_fmt_int: int(b"LEN", false) }
+}
+
+/// Normalises `input` (`-` for stdin; VCF or BCF, sniffed) against
+/// `reference` into `output` (`-` for stdout).
+pub fn normalise_file(input: &Path, reference: Arc<Indexed>, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    run(input, Some(reference), output, opts)
+}
+
+/// Converts `input` (VCF or BCF, sniffed) into `output` as `bcftools view`
+/// does, without normalising: every record goes through htslib's reading
+/// and writing (`vcf_parse`, `vcf_format`, `bcf_write`), so VCF text comes
+/// out as htslib formats it. Of `opts`, only the output settings, threads,
+/// provenance and chunk size count. (`mmvt view`.)
+pub fn convert_file(input: &Path, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    run(input, None, output, opts)
+}
+
+fn run(input: &Path, reference: Option<Arc<Indexed>>, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    let threads = opts.threads.max(1);
+    let view = reference.is_none();
+    let what = if input.as_os_str() == "-" { "stdin".to_string() } else { input.display().to_string() };
+    let (src, is_bcf) = open_sniffed(input, threads)?;
+    let mut inp = if is_bcf {
+        Input::Bcf(Box::new(BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?))
+    } else {
+        Input::Vcf(VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?)
+    };
+    let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
+
+    // the header as htslib reads it: of a BCF, or of a VCF whose records
+    // are encoded (BCF output, or reformatted by view)
+    let in_hdr: Option<BcfHeader> = match &inp {
+        Input::Bcf(r) => Some(r.header().dup()?),
+        Input::Vcf(v) if to_bcf || view => {
+            Some(BcfHeader::parse(&v.header()).with_context(|| format!("the header of {what}"))?)
+        }
+        Input::Vcf(_) => None,
+    };
+    let out_hdr: Option<BcfHeader> = match (&in_hdr, to_bcf) {
+        (Some(h), true) => {
+            let mut h = h.clone();
+            if let Some(p) = &prov {
+                h.append(p)?;
+            }
+            Some(h)
+        }
+        _ => None,
+    };
+    let mut out = match &out_hdr {
+        Some(h) => crate::bcf::sink(w, h, threads, if bgzf { opts.level } else { 0 })?,
+        None => {
+            let mut s = Sink::new(w, bgzf, threads, opts.level);
+            let (meta, columns) = match (&inp, &in_hdr) {
+                (_, Some(h)) => (h.meta_text(false), h.columns_text()),
+                (Input::Vcf(v), None) => (v.meta.clone(), v.columns.clone()),
+                (Input::Bcf(_), None) => unreachable!("a BCF has its header"),
+            };
+            s.write_all(&meta)?;
+            if let Some(p) = &prov {
+                s.write_all(p)?;
+                s.write_all(b"\n")?;
+            }
+            s.write_all(&columns)?;
+            s
+        }
+    };
+    // VCF lines are encoded against the input's dictionary, which the
+    // output header keeps (the provenance line adds nothing to it)
+    let enc_hdr: Option<&BcfHeader> = if is_bcf { None } else { in_hdr.as_ref() };
+    let bcf_hdr: Option<&BcfHeader> = if is_bcf { in_hdr.as_ref() } else { None };
+
     let mut workers = Vec::with_capacity(threads);
-    for _ in 1..threads {
-        workers.push(Worker { norm: first.fork()?, scratch: Vec::new() });
+    let new_worker = |norm| Worker { norm, scratch: Vec::new(), text: Vec::new(), enc: enc_hdr.map(|_| Encoder::new()) };
+    match reference {
+        Some(reference) => {
+            let facts = match (&inp, bcf_hdr) {
+                (_, Some(h)) => bcf_facts(h),
+                (Input::Vcf(v), _) => Facts::from_header(&v.meta),
+                _ => unreachable!(),
+            };
+            let mut first = Normaliser::new(reference, facts, opts.check_ref)?;
+            first.set_allele_case(opts.allele_case);
+            for _ in 1..threads {
+                workers.push(new_worker(Some(first.fork()?)));
+            }
+            workers.push(new_worker(Some(first)));
+        }
+        None => {
+            for _ in 0..threads {
+                workers.push(new_worker(None));
+            }
+        }
     }
-    workers.push(Worker { norm: first, scratch: Vec::new() });
 
     let mut buf = SiteBuffer::new(opts.site_window);
-    let progress = mmio::log::progress("normalising", None, mmio::log::Unit::Count("lines"));
+    if to_bcf {
+        buf = buf.without_newlines();
+    }
+    let mut written = 0u64;
+    let unit = if is_bcf { "records" } else { "lines" };
+    let progress = mmio::log::progress(if view { "converting" } else { "normalising" }, None, mmio::log::Unit::Count(unit));
+    let out_bcf = out_hdr.as_ref();
+    let nsamples = bcf_hdr.map_or(0, |h| h.samples().len());
     let workers = crate::par::ordered_map(
         workers,
-        || Ok(vcf.next_chunk()?),
+        || match &mut inp {
+            Input::Vcf(v) => Ok(v.next_chunk()?),
+            Input::Bcf(r) => r.next_chunk(),
+        },
         |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
             let mut out = Vec::new();
             let mut items = Vec::new();
-            let base = chunk.as_ptr() as usize;
-            for line in lines(&chunk) {
-                let step = w.norm.line(line, &mut w.scratch)?;
-                let chrom_len = memchr::memchr(b'\t', line).unwrap_or(line.len()) as u32;
-                match step.outcome {
-                    Outcome::Excluded => {}
-                    Outcome::Unchanged => {
-                        let start = (line.as_ptr() as usize - base) as u32;
-                        items.push(Item { start, end: start + line.len() as u32, changed: false, chrom_len, pos0: step.pos0 });
+            let mut n = 0u64;
+            let Some(hdr) = bcf_hdr else {
+                let base = chunk.as_ptr() as usize;
+                for line in lines(&chunk) {
+                    n += 1;
+                    let (outcome, pos0) = match &mut w.norm {
+                        Some(norm) => {
+                            let step = norm.line(line, &mut w.scratch)?;
+                            (step.outcome, step.pos0)
+                        }
+                        None => (Outcome::Unchanged, 0),
+                    };
+                    let text: &[u8] = match outcome {
+                        Outcome::Excluded => continue,
+                        Outcome::Unchanged => line,
+                        Outcome::Changed => &w.scratch,
+                    };
+                    let start = out.len();
+                    match (&mut w.enc, enc_hdr) {
+                        (Some(enc), Some(h)) if to_bcf => enc.encode(h, text, &mut out).with_context(|| at(line))?,
+                        (Some(enc), Some(h)) => {
+                            // view: VCF as htslib writes it again
+                            w.text.clear();
+                            enc.encode(h, text, &mut w.text).with_context(|| at(line))?;
+                            let rec = BcfRecord::parse(&w.text, h)?;
+                            format_record(&rec, h, &mut out)?;
+                        }
+                        _ if outcome == Outcome::Unchanged => {
+                            let start = line.as_ptr() as usize - base;
+                            items.push(Item { start, end: start + line.len(), in_out: false, pos0 });
+                            continue;
+                        }
+                        _ => out.extend_from_slice(text),
                     }
-                    Outcome::Changed => {
-                        let start = out.len() as u32;
-                        out.extend_from_slice(&w.scratch);
-                        items.push(Item { start, end: out.len() as u32, changed: true, chrom_len, pos0: step.pos0 });
+                    items.push(Item { start, end: out.len(), in_out: true, pos0 });
+                }
+                return Ok(Done { chunk, out, items, records: n });
+            };
+            let lens: Vec<usize> = records(&chunk).map(|r| r.len()).collect();
+            let mut chunk = chunk;
+            let mut at_rec = 0;
+            for len in lens {
+                n += 1;
+                let raw = &mut chunk[at_rec..at_rec + len];
+                at_rec += len;
+                let rec = BcfRecord::parse_mut(raw, hdr)?;
+                let raw = rec.raw();
+                if rec.n_sample() != nsamples {
+                    bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
+                }
+                let start = out.len();
+                let Some(norm) = &mut w.norm else {
+                    if to_bcf {
+                        out.extend_from_slice(raw);
+                    } else {
+                        format_record(&rec, hdr, &mut out)?;
+                    }
+                    items.push(Item { start, end: out.len(), in_out: true, pos0: 0 });
+                    continue;
+                };
+                w.text.clear();
+                format_record(&rec, hdr, &mut w.text)?;
+                let step = norm.line_with_rlen(&w.text, rec.rlen(), &mut w.scratch)?;
+                match (step.outcome, to_bcf) {
+                    (Outcome::Excluded, _) => continue,
+                    (Outcome::Unchanged, false) => out.extend_from_slice(&w.text),
+                    (Outcome::Changed, false) => out.extend_from_slice(&w.scratch),
+                    (Outcome::Unchanged, true) => out.extend_from_slice(raw),
+                    (Outcome::Changed, true) => {
+                        patch(&rec, hdr, &w.text, &w.scratch, step.pos0, norm.realigned, &mut out)
+                            .with_context(|| at_bcf(&rec, hdr))?;
+                    }
+                }
+                items.push(Item { start, end: out.len(), in_out: true, pos0: step.pos0 });
+            }
+            Ok(Done { chunk, out, items, records: n })
+        },
+        |d: Done| {
+            for it in &d.items {
+                let src = if it.in_out { &d.out } else { &d.chunk };
+                let rec = &src[it.start..it.end];
+                if view {
+                    // records are written as they come
+                    out.write_all(rec)?;
+                    if !to_bcf {
+                        out.write_all(b"\n")?;
+                    }
+                    written += 1;
+                    continue;
+                }
+                match out_bcf {
+                    Some(h) => {
+                        let rid = i32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]);
+                        let name = usize::try_from(rid).ok().and_then(|r| h.contig_name(r)).unwrap_or_default();
+                        buf.push(name, it.pos0, rec, &mut out)?
+                    }
+                    None => {
+                        let chrom = &rec[..memchr::memchr(b'\t', rec).unwrap_or(rec.len())];
+                        buf.push(chrom, it.pos0, rec, &mut out)?
                     }
                 }
             }
-            Ok(Done { chunk, out, items })
-        },
-        |d: Done| {
-            let n = lines(&d.chunk).count() as u64;
-            for it in &d.items {
-                let src = if it.changed { &d.out } else { &d.chunk };
-                let line = &src[it.start as usize..it.end as usize];
-                buf.push(&line[..it.chrom_len as usize], it.pos0, line, &mut out)?;
-            }
-            progress.add(n);
+            progress.add(d.records);
             Ok(())
         },
     )
-    .with_context(|| if input.as_os_str() == "-" { "stdin".to_string() } else { input.display().to_string() })?;
+    .with_context(|| what.clone())?;
     progress.finish();
     buf.finish(&mut out)?;
     out.finish().with_context(|| match &path {
@@ -145,8 +319,74 @@ pub fn normalise_file(input: &Path, reference: Arc<Indexed>, output: &Path, opts
     let mut norm = Stats::default();
     let mut warnings = Vec::new();
     for w in workers {
-        norm += w.norm.stats;
-        warnings.extend(w.norm.warnings);
+        if let Some(n) = w.norm {
+            norm += n.stats;
+            warnings.extend(n.warnings);
+        }
     }
-    Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path })
+    let records = if view { written } else { buf.written };
+    Ok(Summary { records, norm, out_of_order: buf.out_of_order, warnings, path })
+}
+
+/// `chr1:23` for a VCF line, for messages.
+fn at(line: &[u8]) -> String {
+    let mut f = line.splitn(3, |&b| b == b'\t');
+    let chrom = f.next().unwrap_or_default();
+    let pos = f.next().unwrap_or_default();
+    format!("{}:{}", String::from_utf8_lossy(chrom), String::from_utf8_lossy(pos))
+}
+
+fn at_bcf(rec: &BcfRecord, hdr: &BcfHeader) -> String {
+    let chrom = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)).unwrap_or(b"?");
+    format!("{}:{}", String::from_utf8_lossy(chrom), rec.pos() + 1)
+}
+
+/// The record `rec` changed as normalisation changed its VCF line (`old`
+/// into `new`), appended to `out` as bcftools writes it.
+fn patch(
+    rec: &BcfRecord,
+    hdr: &BcfHeader,
+    old: &[u8],
+    new: &[u8],
+    pos0: i64,
+    realigned: bool,
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    let (nc, oc) = (columns8(new), columns8(old));
+    let refa = nc[3];
+    let alt = nc[4];
+    let mut alleles: Vec<&[u8]> = vec![refa];
+    if alt != b"." {
+        alleles.extend(alt.split(|&b| b == b','));
+    }
+    let new_end = info_value(nc[7], b"END");
+    let old_end = info_value(oc[7], b"END");
+    let end = match (new_end, old_end) {
+        (Some(n), o) if Some(n) != o => match parse_i64(n) {
+            Some(v) if i32::try_from(v).is_ok() => Some(v as i32),
+            _ => bail!("END {} does not fit BCF", String::from_utf8_lossy(n)),
+        },
+        _ => None,
+    };
+    if pos0 >= i32::MAX as i64 {
+        bail!("POS {} is past what BCF can hold", pos0 + 1);
+    }
+    let rlen_pos = realigned.then(|| if end.is_some() { pos0 } else { rec.pos() });
+    patch_record(rec, hdr, &Patch { pos0, alleles: &alleles, end, rlen_pos }, out);
+    Ok(())
+}
+
+/// The first 8 columns of a VCF line (empty past its end).
+fn columns8(line: &[u8]) -> [&[u8]; 8] {
+    let mut v: [&[u8]; 8] = [&[]; 8];
+    let mut s = 0;
+    for c in v.iter_mut() {
+        if s > line.len() {
+            break;
+        }
+        let e = memchr::memchr(b'\t', &line[s..]).map_or(line.len(), |i| s + i);
+        *c = &line[s..e];
+        s = e + 1;
+    }
+    v
 }
