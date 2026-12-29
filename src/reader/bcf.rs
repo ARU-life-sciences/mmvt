@@ -186,9 +186,60 @@ pub(crate) struct BcfCtx {
     /// the record's samples
     ns: usize,
     /// the record as `bcftools view` writes it, made on first use
-    text: OnceLock<Vec<u8>>,
-    /// the buffer `text` had for the record before
-    spare: Mutex<Vec<u8>>,
+    text: OnceLock<Text>,
+    /// the buffers `text` had for the record before
+    spare: Mutex<Text>,
+}
+
+/// A record's VCF text, and where its columns and INFO entries end, so a
+/// sample's or an entry's text is found without a walk along the line
+/// (which made reading every sample's text quadratic in the samples).
+#[derive(Default)]
+struct Text {
+    line: Vec<u8>,
+    /// where each column ends: at its tab, the last at the line's end
+    cols: Vec<usize>,
+    /// where each INFO entry ends in `line`: at its `;`, the last at the
+    /// column's end
+    infos: Vec<usize>,
+}
+
+impl Text {
+    /// Finds the columns and INFO entries of `line`.
+    fn index(&mut self) {
+        let line = &self.line;
+        self.cols.clear();
+        self.cols.extend(memchr::memchr_iter(b'\t', line));
+        self.cols.push(line.len());
+        let (a, b) = if self.cols.len() > 7 { (self.cols[6] + 1, self.cols[7]) } else { (line.len(), line.len()) };
+        self.infos.clear();
+        self.infos.extend(memchr::memchr_iter(b';', &line[a..b]).map(|p| a + p));
+        self.infos.push(b);
+    }
+
+    /// Column `i` (from 0), as `line.split(|&c| c == b'\t').nth(i)` gives
+    /// it; empty past the last.
+    #[inline]
+    fn column(&self, i: usize) -> &[u8] {
+        match self.cols.get(i) {
+            Some(&e) => &self.line[if i == 0 { 0 } else { self.cols[i - 1] + 1 }..e],
+            None => b"",
+        }
+    }
+
+    /// INFO entry `k` (from 0), as splitting column 7 at `;` gives it.
+    #[inline]
+    fn info(&self, k: usize) -> Option<&[u8]> {
+        let e = *self.infos.get(k)?;
+        let s = if k > 0 {
+            self.infos[k - 1] + 1
+        } else if self.cols.len() > 7 {
+            self.cols[6] + 1
+        } else {
+            self.line.len()
+        };
+        Some(&self.line[s..e])
+    }
 }
 
 impl std::fmt::Debug for BcfCtx {
@@ -606,26 +657,33 @@ impl BcfCtx {
 
     /// The record as `bcftools view` writes it (`rec`: its bytes).
     pub(crate) fn text<'a>(&'a self, rec: &'a [u8]) -> &'a [u8] {
+        &self.indexed(rec).line
+    }
+
+    /// [`BcfCtx::text`] with its columns found.
+    fn indexed<'a>(&'a self, rec: &'a [u8]) -> &'a Text {
         self.text.get_or_init(|| {
             let mut v = std::mem::take(&mut *self.spare.lock().unwrap_or_else(|e| e.into_inner()));
-            v.clear();
+            v.line.clear();
             if let (Some(r), Some(h)) = (&self.rec, self.hdr.as_deref()) {
                 // a record read from its values formats without an error
-                let _ = format_record(&r.attach(rec), h, &mut v);
+                let _ = format_record(&r.attach(rec), h, &mut v.line);
             }
+            v.index();
             v
         })
+    }
+
+    /// Column `i` (from 0) of the record as text (`rec`: its bytes).
+    #[inline]
+    pub(crate) fn column<'a>(&'a self, rec: &'a [u8], i: usize) -> &'a [u8] {
+        self.indexed(rec).column(i)
     }
 
     #[inline]
     pub(crate) fn record<'a>(&self, rec: &'a [u8]) -> BcfRecord<'a> {
         self.rec.as_ref().expect("a BCF record").attach(rec)
     }
-}
-
-/// Column `i` (from 0) of a VCF line.
-fn column(line: &[u8], i: usize) -> &[u8] {
-    line.split(|&c| c == b'\t').nth(i).unwrap_or(b"")
 }
 
 /// An INFO entry or a FORMAT field of a BCF record, for [`Info`] and
@@ -662,8 +720,7 @@ impl<'a> BcfRef<'a> {
         if self.ctx.infos[self.k].n == 0 {
             return None;
         }
-        let col = column(self.ctx.text(self.rec), 7);
-        let entry = col.split(|&c| c == b';').nth(self.k)?;
+        let entry = self.ctx.indexed(self.rec).info(self.k)?;
         Some(entry.splitn(2, |&c| c == b'=').nth(1).unwrap_or(b""))
     }
 
@@ -682,7 +739,7 @@ impl<'a> BcfRef<'a> {
     /// Sample `j`'s text of a FORMAT field (`.` for an empty one that
     /// ends the line, as text reads it).
     pub(crate) fn field_raw(&self, j: usize) -> &'a [u8] {
-        let col = column(self.ctx.text(self.rec), 9 + j);
+        let col = self.ctx.column(self.rec, 9 + j);
         let f = col.split(|&c| c == b':').nth(self.k).unwrap_or(b"");
         if f.is_empty() && j + 1 == self.ctx.ns && self.k + 1 == self.ctx.fmts.len() { b"." } else { f }
     }
@@ -754,7 +811,7 @@ impl<'a> RecordView<'a> {
 
     /// Column `i` of the record as text.
     pub(crate) fn bcf_column(&self, c: &'a BcfCtx, i: usize) -> &'a [u8] {
-        column(c.text(self.line), i)
+        c.column(self.line, i)
     }
 
     pub(crate) fn bcf_info(&self, c: &'a BcfCtx, name: &[u8]) -> Option<Info<'a>> {
@@ -945,6 +1002,36 @@ mod tests {
         assert!(bm.fmt_tag(1_000_000).is_none());
         assert_eq!(bm.fmt_tag(1_000_001).map(|t| t.gt), Some(true));
         assert!(bm.info_tag(999_999).is_none() && bm.info_tag(2_000_000).is_none());
+    }
+
+    /// A BCF record's columns and INFO entries come from an index of its
+    /// text, made once: reading each of 3,202 samples' text by splitting
+    /// the line again took 36 s for 300 records of 1000 Genomes raw calls.
+    /// The index gives the slices splitting gives.
+    #[test]
+    fn text_index_gives_what_splitting_gives() {
+        let lines: [&[u8]; 9] = [
+            b"",
+            b"chr1",
+            b"chr1\t5\t.\tA\tC\t.\tPASS",
+            b"chr1\t5\t.\tA\tC\t.\tPASS\t",
+            b"chr1\t5\t.\tA\tC\t.\tPASS\tDP=3;AF=0.5;DB\tGT:AD\t0|1:1,2\t./.:.\n",
+            b"chr1\t5\t.\tA\tC\t.\tPASS\t.\tGT\t0\n",
+            b"c\t1\t.\tA\tC\t.\t.\t;;X=1;\tGT\t\t\t\n",
+            b"\t\t\t\t\t\t\t\t\t",
+            b"c\t1\t.\tA\tC\t.\t.\tA=1\tGT:DP\t0/1:3\t1/1",
+        ];
+        for line in lines {
+            let mut t = Text { line: line.to_vec(), ..Text::default() };
+            t.index();
+            let split = |i: usize| line.split(|&c| c == b'\t').nth(i).unwrap_or(b"");
+            for i in 0..14 {
+                assert_eq!(t.column(i), split(i), "column {i} of {:?}", String::from_utf8_lossy(line));
+            }
+            for k in 0..6 {
+                assert_eq!(t.info(k), split(7).split(|&c| c == b';').nth(k), "INFO entry {k} of {:?}", String::from_utf8_lossy(line));
+            }
+        }
     }
 
     /// What a record leaves in a [`BcfCtx`] for its views.
