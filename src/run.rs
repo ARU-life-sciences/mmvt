@@ -2,7 +2,7 @@
 //! reference, on several threads, output byte for byte as `bcftools norm -f
 //! REF --no-version` writes it (VCF, or BCF with `-O b`/`-O u`).
 
-use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, Patch, TagType, format_record, patch_record, records};
+use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, Patch, TagType, format_record, format_sites, patch_record, records};
 use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, info_value, parse_i64};
 use crate::sort::SiteBuffer;
 use crate::text::{VcfText, lines, open_sniffed};
@@ -264,7 +264,13 @@ fn run(input: &Path, reference: Option<Arc<Indexed>>, output: &Path, opts: &Norm
                     continue;
                 };
                 w.text.clear();
-                format_record(&rec, hdr, &mut w.text)?;
+                if to_bcf {
+                    // the samples are copied as they are: normalising needs
+                    // only the sites, given the record's length
+                    format_sites(&rec, hdr, &mut w.text)?;
+                } else {
+                    format_record(&rec, hdr, &mut w.text)?;
+                }
                 let step = norm.line_with_rlen(&w.text, rec.rlen(), &mut w.scratch)?;
                 match (step.outcome, to_bcf) {
                     (Outcome::Excluded, _) => continue,

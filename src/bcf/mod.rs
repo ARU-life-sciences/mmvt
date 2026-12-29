@@ -68,7 +68,7 @@ mod write;
 
 pub use encode::Encoder;
 pub(crate) use encode::{Patch, patch_record};
-pub use format::format_record;
+pub use format::{format_record, format_sites};
 pub use header::{BcfHeader, TagDef, TagNumber, TagType};
 pub use read::{BcfReader, MAGIC, records};
 pub(crate) use read::read_full;

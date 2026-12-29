@@ -12,6 +12,12 @@ use anyhow::{Result, bail};
 
 /// Appends `rec` to `out` as a VCF line, without its newline.
 pub fn format_record(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
+    format_sites(rec, hdr, out)?;
+    format_samples(rec, hdr, out)
+}
+
+/// The first eight columns (CHROM to INFO) of [`format_record`]'s line.
+pub fn format_sites(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
     let Some(chrom) = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)) else {
         bail!("invalid BCF: contig number {} is not in the header", rec.rid());
     };
@@ -78,6 +84,11 @@ pub fn format_record(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Res
     if first {
         out.push(b'.');
     }
+    Ok(())
+}
+
+/// FORMAT and the samples, each after a tab (nothing without samples).
+fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
     if rec.n_sample() == 0 {
         return Ok(());
     }

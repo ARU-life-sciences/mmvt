@@ -139,6 +139,8 @@ pub struct Encoder {
     ints: Vec<i32>,
     floats: Vec<u32>,
     fmts: Vec<Fmt>,
+    /// where each sample's column is in the line
+    seen: Vec<(usize, usize)>,
 }
 
 /// The byte at `i`, or 0 past the end (C strings end in NUL).
@@ -375,7 +377,9 @@ impl Encoder {
         // max3: the largest vector, string and ploidy of each field
         let mut n_sample = 0;
         let mut sit = samples.split(|&c| c == b'\t');
-        let mut seen: Vec<&[u8]> = Vec::with_capacity(nsamples);
+        let seen = &mut self.seen;
+        seen.clear();
+        let base = samples.as_ptr() as usize;
         for smp in sit.by_ref() {
             let (mut j, mut m, mut g, mut r_start) = (0usize, 1usize, 1usize, 0usize);
             let close = |f: &mut Fmt, l: usize, m: usize, g: usize| {
@@ -408,7 +412,8 @@ impl Encoder {
                 }
             }
             close(&mut fmts[j], smp.len() - r_start, m, g);
-            seen.push(smp);
+            let off = smp.as_ptr() as usize - base;
+            seen.push((off, off + smp.len()));
             n_sample += 1;
             if n_sample == nsamples {
                 break;
@@ -416,7 +421,7 @@ impl Encoder {
         }
         // whether the last sample ends the line
         let at_eol = sit.next().is_none();
-        if at_eol && seen.last().is_some_and(|s| s.is_empty()) {
+        if at_eol && seen.last().is_some_and(|&(a, b)| a == b) {
             // htslib doesn't count an empty last column
             bail!("the line has {} samples, the header {nsamples}", n_sample - 1);
         }
@@ -460,7 +465,8 @@ impl Encoder {
         }
         // fill5
         let ver = hdr.version();
-        for (m, smp) in seen.iter().enumerate() {
+        for (m, &(a, b)) in seen.iter().enumerate() {
+            let smp = &samples[a..b];
             let mut t = 0usize;
             let mut j = 0usize;
             loop {

@@ -6,6 +6,7 @@
 
 use anyhow::{Result, bail};
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 pub(crate) const HL_FLT: u32 = 0;
 pub(crate) const HL_INFO: u32 = 1;
@@ -167,6 +168,47 @@ struct Contig {
     len: u64,
 }
 
+/// rustc's FxHash: fast on short keys such as tag and contig names, which
+/// are looked up for every field of every record encoded.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct FxHasher(u64);
+
+const FX_K: u64 = 0x517c_c1b7_2722_0a95;
+
+impl FxHasher {
+    #[inline]
+    fn add(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(FX_K);
+    }
+}
+
+impl Hasher for FxHasher {
+    #[inline]
+    fn write(&mut self, mut b: &[u8]) {
+        while b.len() >= 8 {
+            self.add(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]));
+            b = &b[8..];
+        }
+        if b.len() >= 4 {
+            self.add(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64);
+            b = &b[4..];
+        }
+        for &x in b {
+            self.add(x as u64);
+        }
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
+
 /// A BCF header. See the [module docs](self).
 #[derive(Clone, Debug)]
 pub struct BcfHeader {
@@ -174,9 +216,9 @@ pub struct BcfHeader {
     /// `##key=value` and `##key=<ID=x>` strings already present
     generic: HashSet<Vec<u8>>,
     ids: Vec<Option<IdEntry>>,
-    id_map: HashMap<Vec<u8>, usize>,
+    id_map: FxMap<Vec<u8>, usize>,
     ctgs: Vec<Option<Contig>>,
-    ctg_map: HashMap<Vec<u8>, usize>,
+    ctg_map: FxMap<Vec<u8>, usize>,
     samples: Vec<Vec<u8>>,
     sample_set: HashSet<Vec<u8>>,
     /// from the last `##fileformat` line added; 0 if none
@@ -191,9 +233,9 @@ impl BcfHeader {
             hrecs: Vec::new(),
             generic: HashSet::new(),
             ids: Vec::new(),
-            id_map: HashMap::new(),
+            id_map: FxMap::default(),
             ctgs: Vec::new(),
-            ctg_map: HashMap::new(),
+            ctg_map: FxMap::default(),
             samples: Vec::new(),
             sample_set: HashSet::new(),
             version: 0,
