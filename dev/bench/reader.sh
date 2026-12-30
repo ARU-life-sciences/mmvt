@@ -16,7 +16,8 @@
 #                                        throwaway crate, never an mmvt
 #                                        dependency; -j decompresses only)
 #   RBENCH_OLD count|fields|gt -j 1|8    an older reader_bench, if RBENCH_OLD
-#                                        is set: VCF inputs only, each run
+#                                        is set: VCF inputs (and BCF with
+#                                        RBENCH_OLD_BCF=1), each run
 #                                        alternating with the current one
 # The BCF gets bcftools view -Ou, both queries and reader_bench (bcftools
 # query and view --threads decompress BCF on one thread; -Ou writes the
@@ -26,6 +27,7 @@
 #   BCFTOOLS: bcftools 1.25 [bcftools on PATH]
 #   BENCH, RBENCH: the binaries [target/release/examples/bench_vcf, .../reader_bench]
 #   RBENCH_OLD: an older reader_bench to time beside RBENCH on VCF [unset]
+#   RBENCH_OLD_BCF=1: on BCF too (0.1.1 and later read BCF) [unset]
 # Writes WORKDIR/times.tsv (every run) and WORKDIR/summary.tsv (medians).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -86,7 +88,7 @@ for s in 2 "$many_samples"; do
         fi
         for mode in count fields gt; do
             for j in 1 8; do
-                if [ -n "${RBENCH_OLD:-}" ] && [ "$kind" != BCF ]; then
+                if [ -n "${RBENCH_OLD:-}" ] && { [ "$kind" != BCF ] || [ -n "${RBENCH_OLD_BCF:-}" ]; }; then
                     run_old_new "$tag: mmvt $mode -j $j" "$mode" "$f" -j "$j"
                 else
                     run "$tag: mmvt $mode -j $j" "$RBENCH" "$mode" "$f" -j "$j"
