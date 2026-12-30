@@ -409,6 +409,8 @@ impl Query {
         match op {
             Op::Text(t) if t.len() == 1 => out.push(t[0]),
             Op::Text(t) => out.extend_from_slice(t),
+            Op::Gt { slot } if bcf_put(BF_GT, st.fidx[*slot], j, rec, st, out) => {}
+            Op::Format { slot, sub: -1 } if bcf_put(BF_NUM, st.fidx[*slot], j, rec, st, out) => {}
             Op::Gt { slot } if copy_cached(rec, smp, st.fidx[*slot], true, st, out) => {}
             Op::Format { slot, sub: -1 } if copy_cached(rec, smp, st.fidx[*slot], false, st, out) => {}
             _ => self.run(op, rec, Some((j, Some(smp))), start, st, out)?,
@@ -441,6 +443,7 @@ impl Query {
             })
             .max()
             .unwrap_or(0);
+        bcf_fields(rec, &mut st.bf);
         if self.in_order {
             let mut want = self.samples.iter().copied().peekable();
             for smp in view.samples()? {
@@ -1238,6 +1241,159 @@ fn put_short(out: &mut Vec<u8>, v: &[u8]) {
     }
 }
 
+/// A FORMAT field of a BCF record read from its values: what the block's
+/// fast paths print it as (`BF_*`), its BCF type, values per sample and
+/// where sample 0's values start in the record.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct BcfField {
+    kind: u8,
+    t: u8,
+    n: u32,
+    off: u32,
+}
+
+/// Printed by the general path.
+const BF_NONE: u8 = 0;
+/// A GT, of a header before VCFv4.4 (no leading phase to work out).
+const BF_GT: u8 = 1;
+/// An Integer or a Float, stored as one.
+const BF_NUM: u8 = 2;
+
+/// The FORMAT fields of a BCF record read from its values, into `bf` in
+/// the record's order (the reader's field indices); empty for other
+/// records, and if the record's FORMAT does not walk.
+fn bcf_fields(rec: &RecordView<'_>, bf: &mut Vec<BcfField>) {
+    use crate::bcf::{BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, dec_size, dec_typed_int1, shift};
+    bf.clear();
+    let (Some(b), Some(_)) = (&rec.meta.bcf, rec.bcf) else { return };
+    let raw = rec.line;
+    if raw.len() < 32 {
+        return;
+    }
+    let base = 8 + u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]) as usize;
+    let ns = u32::from_le_bytes([raw[28], raw[29], raw[30], 0]) as usize;
+    let Some(d) = raw.get(base..) else { return };
+    let gt_ok = !rec.meta.v44 && b.hdr.raw_version() < crate::reader::header::VCF44;
+    let mut p = 0;
+    for key in rec.format_keys() {
+        let Some((_, q)) = dec_typed_int1(d, p) else { return bf.clear() };
+        let Some((n, t, q)) = dec_size(d, q) else { return bf.clear() };
+        let Some(end) = (n << shift(t)).checked_mul(ns).and_then(|x| x.checked_add(q)).filter(|&e| e <= d.len()) else {
+            return bf.clear();
+        };
+        let int = matches!(t, BT_INT8 | BT_INT16 | BT_INT32);
+        let kind = match key.ty {
+            Type::String if key.name == b"GT" && int && gt_ok => BF_GT,
+            _ if key.name == b"GT" => BF_NONE,
+            Type::Integer if int => BF_NUM,
+            Type::Float if t == BT_FLOAT => BF_NUM,
+            _ => BF_NONE,
+        };
+        bf.push(BcfField { kind, t, n: n as u32, off: (base + q) as u32 });
+        p = end;
+    }
+}
+
+/// Sample `j`'s FORMAT field `idx` of a BCF record, printed from its
+/// values if [`bcf_fields`] marked it `kind`: as `Sample::gt` and
+/// `Gt::write_vcf` print a GT (false, for the general path, if a value is
+/// out of range), or as [`put_format`] prints numbers. False if it is not.
+#[inline]
+fn bcf_put(kind: u8, idx: Option<usize>, j: usize, rec: &RecordView<'_>, st: &QueryState, out: &mut Vec<u8>) -> bool {
+    use crate::bcf::{BT_FLOAT, BT_INT8, BT_INT16, FLOAT_END, FLOAT_MISSING, INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, shift};
+    let Some(f) = idx.and_then(|i| st.bf.get(i)) else { return false };
+    if f.kind != kind {
+        return false;
+    }
+    let n = f.n as usize;
+    let at = f.off as usize + j * (n << shift(f.t));
+    let d = &rec.line[at..at + (n << shift(f.t))];
+    let int = |i: usize| -> i32 {
+        match f.t {
+            BT_INT8 => match d[i] as i8 {
+                INT8_MISSING => i32::MIN,
+                INT8_END => INT32_END,
+                x => x as i32,
+            },
+            BT_INT16 => match i16::from_le_bytes([d[2 * i], d[2 * i + 1]]) {
+                INT16_MISSING => i32::MIN,
+                INT16_END => INT32_END,
+                x => x as i32,
+            },
+            _ => i32::from_le_bytes([d[4 * i], d[4 * i + 1], d[4 * i + 2], d[4 * i + 3]]),
+        }
+    };
+    let start = out.len();
+    if kind == BF_GT {
+        for i in 0..n {
+            let x = int(i);
+            if x == INT32_END {
+                break;
+            }
+            if x < 0 {
+                out.truncate(start);
+                return false;
+            }
+            if i > 0 {
+                out.push(if x & 1 == 1 { b'|' } else { b'/' });
+            }
+            if x >> 1 == 0 {
+                out.push(b'.');
+            } else {
+                put_small(out, (x >> 1) - 1);
+            }
+        }
+    } else if f.t == BT_FLOAT {
+        for i in 0..n {
+            let bits = u32::from_le_bytes([d[4 * i], d[4 * i + 1], d[4 * i + 2], d[4 * i + 3]]);
+            if bits == FLOAT_END {
+                break;
+            }
+            if i > 0 {
+                out.push(b',');
+            }
+            if bits == FLOAT_MISSING {
+                out.push(b'.');
+            } else {
+                put_float(out, f32::from_bits(bits));
+            }
+        }
+    } else {
+        for i in 0..n {
+            let x = int(i);
+            if x == INT32_END {
+                break;
+            }
+            if i > 0 {
+                out.push(b',');
+            }
+            // BCF's reserved values print as missing, as the reader reads them
+            if x as i64 >= crate::reader::parse::MIN_INT {
+                put_small(out, x);
+            } else {
+                out.push(b'.');
+            }
+        }
+    }
+    if out.len() == start {
+        out.push(b'.');
+    }
+    true
+}
+
+/// [`put_int`], with numbers below 100 written here.
+#[inline(always)]
+fn put_small(out: &mut Vec<u8>, x: i32) {
+    if (0..10).contains(&x) {
+        out.push(b'0' + x as u8);
+    } else if (10..100).contains(&x) {
+        out.push(b'0' + (x / 10) as u8);
+        out.push(b'0' + (x % 10) as u8);
+    } else {
+        put_int(out, x);
+    }
+}
+
 /// Whether a block op reads its sample's column.
 pub(super) fn reads_sample(op: &Op) -> bool {
     matches!(op, Op::Gt { .. } | Op::Tgt { .. } | Op::Iupac { .. } | Op::Format { .. } | Op::Pbinom { .. })
@@ -1344,7 +1500,7 @@ fn put_info(rec: &RecordView<'_>, name: &[u8], sub: i32, st: &mut QueryState, ou
         out.push(b'.');
         return;
     };
-    let Some(raw) = f.raw() else {
+    let Some(raw) = info_text(&f) else {
         // a flag, or a tag without a value
         out.push(b'1');
         return;
@@ -1394,6 +1550,16 @@ fn put_info(rec: &RecordView<'_>, name: &[u8], sub: i32, st: &mut QueryState, ou
     }
 }
 
+/// An INFO entry's text after `=`, None for a key alone. Empty for a BCF
+/// entry with values (not a Flag): its text would need the whole record
+/// formatted, and its values print the same.
+fn info_text<'a>(f: &crate::reader::Info<'a>) -> Option<&'a [u8]> {
+    if f.bcf.is_some() && f.ty() != Type::Flag {
+        return (f.ints().next().is_some() || f.floats().next().is_some() || f.str().is_some()).then_some(b"");
+    }
+    f.raw()
+}
+
 /// `%INFO`: the INFO column as htslib writes it.
 fn put_info_all(rec: &RecordView<'_>, st: &mut QueryState, out: &mut Vec<u8>) {
     let mut first = true;
@@ -1403,7 +1569,7 @@ fn put_info_all(rec: &RecordView<'_>, st: &mut QueryState, out: &mut Vec<u8>) {
         }
         first = false;
         out.extend_from_slice(f.name());
-        let Some(raw) = f.raw() else { continue };
+        let Some(raw) = info_text(&f) else { continue };
         match f.ty() {
             Type::Integer => {
                 st.ints.clear();
@@ -1524,6 +1690,16 @@ fn add_dummies(hdr: &mut BcfHeader, line: &[u8]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn put_small_prints_as_put_int() {
+        for x in (-1000..1000).chain([i32::MIN, i32::MIN + 8, i32::MAX]) {
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            put_small(&mut a, x);
+            put_int(&mut b, x);
+            assert_eq!(a, b, "{x}");
+        }
+    }
 
     #[test]
     fn copy_field_as_convert_c() {

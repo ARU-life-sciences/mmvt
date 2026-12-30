@@ -176,6 +176,9 @@ pub struct QueryState {
     /// where each field of the block's current sample starts and ends in
     /// its column (VCF text; empty otherwise)
     fr: Vec<(u32, u32)>,
+    /// the FORMAT fields of a BCF record read from its values, for the
+    /// block's fast paths (empty otherwise)
+    bf: Vec<eval::BcfField>,
 }
 
 impl Query {
@@ -321,7 +324,7 @@ impl Query {
     /// `[N]NAME` (`[N]SAMPLE:NAME` in `[...]`), with the format's text
     /// between them. Empty when the format has `%LINE`, which makes
     /// bcftools print no header (and fail, see notes/bcftools_repros.md
-    /// BCF-08).
+    /// BCF-20).
     pub fn header_line(&self) -> Vec<u8> {
         if self.has_line {
             return Vec::new();

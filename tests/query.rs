@@ -126,14 +126,14 @@ fn query_prints_what_bcftools_query_prints() {
 
 /// bcftools 1.25 refuses `%_GT_TO_PROB3`, `%_PL_TO_PROB3` and
 /// `%_GP_TO_PROB3` on VCF unless the format also has a FORMAT field
-/// (BCF-10: htslib then does not read FORMAT); mmvt prints them as
+/// (BCF-22: htslib then does not read FORMAT); mmvt prints them as
 /// bcftools does from BCF.
 #[test]
-fn bcf10_probabilities_from_vcf() {
+fn bcf22_probabilities_from_vcf() {
     let want = "3 0 1 0 0 0 1 | 0.009891 0.989120 0.000989 0.000000 0.000999 0.999001 | 0.010000 0.980000 0.010000 0.000000 0.100000 0.900000\n\
                 4 0 1 0 0.33 0.33 0.33 | 0.006439 0.064387 0.000644 -nan -nan -nan | 0.100000 0.200000 0.300000 0.000000 nan nan\n\
                 8 0 0 1 1 0 0 | 0.000100 0 0.999900 0.999900 0 0.000100 | 0.200000 0.000000 0.800000 1.000000 0.000000 0.000000\n";
-    for f in fixture("p", "bcf10_probabilities_from_vcf") {
+    for f in fixture("p", "bcf22_probabilities_from_vcf") {
         assert_eq!(out(&f, &["-f", "%POS%_GT_TO_PROB3 |%_PL_TO_PROB3 |%_GP_TO_PROB3\\n"]), want, "{f:?}");
     }
 }
@@ -178,23 +178,23 @@ fn bcf07_vcf44_gt_keeps_its_leading_phase() {
     }
 }
 
-/// -H with %LINE (BCF-08): the header line is empty and bcftools fails
+/// -H with %LINE (BCF-20): the header line is empty and bcftools fails
 /// ("cannot write to standard output", nothing printed); mmvt prints the
 /// records without a header line.
 #[test]
-fn bcf08_print_header_with_line_prints_the_records() {
-    for f in fixture("v44", "bcf08_print_header_with_line_prints_the_records") {
+fn bcf20_print_header_with_line_prints_the_records() {
+    for f in fixture("v44", "bcf20_print_header_with_line_prints_the_records") {
         let got = out(&f, &["-H", "-f", "%LINE\\n"]);
         assert_eq!(got.lines().count(), 2, "{f:?}: {got}");
         assert!(got.starts_with("chr1\t5\t.\tA\tC\t"), "{f:?}: {got}");
     }
 }
 
-/// -s keeping no sample (BCF-09): after a record that makes htslib add a
+/// -s keeping no sample (BCF-21): after a record that makes htslib add a
 /// header line for an undefined tag, bcftools query brings every sample
 /// back (`6 GT|chr1 6 . A G . q10 . GT 0/0 0/1`); mmvt leaves them out.
 #[test]
-fn bcf09_samples_stay_out_when_none_is_kept() {
+fn bcf21_samples_stay_out_when_none_is_kept() {
     let vcf = tmp("rep9.vcf");
     std::fs::create_dir_all(tmp("")).unwrap();
     let h = "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n";
@@ -260,7 +260,7 @@ fn output_file_and_stdin() {
     assert_eq!(String::from_utf8(o.stdout).unwrap(), want);
 }
 
-/// Writes `body` (records) under a header with GT, DP, AD and LEN and
+/// Writes `body` (records) under a header with GT, DP, AD, FS, LEN and GL and
 /// samples `samples`, as `name`.vcf.
 fn small_vcf(name: &str, version: &str, samples: &[&str], body: &str) -> PathBuf {
     std::fs::create_dir_all(tmp("")).unwrap();
@@ -270,6 +270,7 @@ fn small_vcf(name: &str, version: &str, samples: &[&str], body: &str) -> PathBuf
     h += "##FORMAT=<ID=AD,Number=R,Type=Integer,Description=\"Allele depths\">\n";
     h += "##FORMAT=<ID=FS,Number=1,Type=String,Description=\"String\">\n";
     h += "##FORMAT=<ID=LEN,Number=1,Type=Integer,Description=\"Length\">\n";
+    h += "##FORMAT=<ID=GL,Number=G,Type=Float,Description=\"Likelihoods\">\n";
     let p = tmp(&format!("{name}.vcf"));
     let cols: String = samples.iter().map(|s| format!("\t{s}")).collect();
     std::fs::write(&p, format!("{h}{SAMPLES}{cols}\n{body}")).unwrap();
@@ -304,12 +305,12 @@ fn end_reads_format_len_only_with_format_fields() {
     assert_eq!(out(&f, &["-f", "%POS %END [%GT]\\n"]), "5 24 0/00/0\n50 56 0/10/0\n");
 }
 
-/// BCF-11, copied: at a site where every GT is haploid, bcftools'
+/// BCF-23, copied: at a site where every GT is haploid, bcftools'
 /// %_GT_TO_HAP2 reads each sample's second allele from the next sample's
 /// GT, and the last sample's from the byte after the GT values (the next
 /// FORMAT key's type byte, 0x11, read as a phased allele 7).
 #[test]
-fn bcf11_hap2_at_haploid_sites_copies_bcftools() {
+fn bcf23_hap2_at_haploid_sites_copies_bcftools() {
     let body = "chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:DP\t0:5\t1:6\t0:7\n";
     let vcf = small_vcf("hap2_haploid", "4.3", &["s1", "s2", "s3"], body);
     let bcf = tmp("hap2_haploid.bcf");
@@ -319,5 +320,32 @@ fn bcf11_hap2_at_haploid_sites_copies_bcftools() {
         assert_eq!(out(f, &["-f", "%_GT_TO_HAP2\\n"]), "0 1 1 0 0 7\n", "{f:?}");
         assert_eq!(out(f, &["-s", "s1", "-f", "%_GT_TO_HAP2\\n"]), "0 7\n", "{f:?}");
         assert_eq!(out(f, &["-s", "s2,s3", "-f", "%_GT_TO_HAP2\\n"]), "1 0 0 7\n", "{f:?}");
+    }
+}
+
+/// BCF FORMAT values are printed from the record's bytes: int8, int16 and
+/// int32 storage and their edges, missing values, samples with fewer
+/// values (vector ends), haploid, triploid and missing GTs, and floats.
+/// Outputs made by bcftools 1.25 (the same from the VCF and the BCF).
+#[test]
+fn bcf_values_print_as_bcftools_prints_them() {
+    let body = "chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:DP:AD:GL\t0/1:0:1,2:-0.5,0,-1.25\t1|1:99:.,7:.\t./.:.:.:0.001,.,123456\n\
+                chr1\t6\t.\tA\tG,T\t.\tPASS\t.\tGT:DP:AD\t0:300:100,200,300\t1/2:-5:70000,.,1\t2|.:70000:.\n\
+                chr1\t7\t.\tA\tG\t.\tPASS\t.\tGT:AD\t0/1/1:3\t.:4,5\t1:.\n\
+                chr1\t8\t.\tA\tC\t.\tPASS\t.\tGT:DP\t.|1:-120\t0/0:-121\t1/0:127\n";
+    let vcf = small_vcf("bcf_values", "4.3", &["a", "b", "c"], body);
+    let bcf = tmp("bcf_values.bcf");
+    let o = mmvt().args(["view", "--no-provenance", "-Ob", "-o"]).arg(&bcf).arg(&vcf).output().unwrap();
+    assert!(o.status.success());
+    let all = "5_0/1:0:1,2:-0.5,0,-1.25_1|1:99:.,7:._./.:.:.:0.001,.,123456\n\
+               6_0:300:100,200,300:._1/2:-5:70000,.,1:._2|.:70000:.:.\n\
+               7_0/1/1:.:3:._.:.:4,5:._1:.:.:.\n\
+               8_.|1:-120:.:._0/0:-121:.:._1/0:127:.:.\n";
+    let sub = "5_c=./.:.:0.001,.,123456_a=0/1:1,2:-0.5,0,-1.25\n6_c=2|.:.:._a=0:100,200,300:.\n7_c=1:.:._a=0/1/1:3:.\n8_c=1/0:.:._a=.|1:.:.\n";
+    for f in [&vcf, &bcf] {
+        for j in ["1", "2"] {
+            assert_eq!(out(f, &["-j", j, "-f", "%POS[_%GT:%DP:%AD:%GL]\\n"]), all, "{f:?}");
+            assert_eq!(out(f, &["-j", j, "-s", "c,a", "-f", "%POS[_%SAMPLE=%GT:%AD:%GL]\\n"]), sub, "{f:?}");
+        }
     }
 }
