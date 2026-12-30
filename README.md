@@ -1,9 +1,9 @@
 # mmvt
 
-mmvt is a command-line tool and Rust library that reads and writes VCF 4.3 and BCF 2.2, and
-normalises variants against a reference FASTA. Its output is that of `bcftools norm -f` (bcftools
-1.25), byte for byte. Normalising VCF, it is 4 to 5 times faster than bcftools on one thread and 8
-to 15 times on eight. Reading every field, it is 2 and 8 times faster than htslib.
+mmvt is a command-line tool and Rust library that reads and writes VCF 4.3 and BCF 2.2. It
+reimplements five bcftools 1.25 commands, `norm`, `view`, `query`, `sort` and `concat`, with the
+same output byte for byte. On eight threads it is about 3 to 13 times faster than bcftools on one.
+On one thread it is as fast or up to 7 times faster, except when querying every field of BCF.
 
 ## Install
 
@@ -18,151 +18,121 @@ Building needs Rust 1.88 or later; the default `zstd` feature builds zstd from C
 ## Usage
 
 ```sh
-mmvt norm -f hap1.fa calls.vcf.gz -o calls.norm.vcf.gz   # bcftools norm -f hap1.fa calls.vcf.gz -Oz -o ...
-mmvt norm -f hap1.fa -j 8 calls.vcf.gz > calls.norm.vcf  # 8 threads, plain VCF to stdout
-some-caller | mmvt norm -f ref.fa -c w > out.vcf         # stdin; warn about a bad REF and keep the record
-mmvt norm -f ref.fa -c x calls.vcf -o clean.vcf.gz       # leave records with a bad REF out
-mmvt norm -f hap1.fa calls.bcf -o calls.norm.bcf         # BCF in, BCF out (from the name)
-mmvt view calls.vcf.gz -o calls.bcf                      # convert, as bcftools view does
-tabix -p vcf calls.norm.vcf.gz                           # index it (or mmbt index)
+mmvt norm -f hap1.fa calls.vcf.gz -o calls.norm.vcf.gz       # left-align and trim indels
+mmvt norm -m -any -f hap1.fa calls.vcf.gz -o split.vcf.gz    # split multiallelics, then realign
+mmvt view calls.vcf.gz -o calls.bcf                          # convert VCF to BCF
+mmvt view -s NA1,NA2 -v snps -c 1 calls.vcf.gz -o sub.bcf     # subset samples, filter records
+mmvt view -r chr1:1-100000,chr2 calls.vcf.gz                 # regions, through the .tbi or .csi
+mmvt query -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' calls.bcf   # print fields
+mmvt sort unsorted.vcf.gz -o sorted.vcf.gz                   # sort; past -m 768M, temporary files
+mmvt concat chr1.bcf chr2.bcf -o all.bcf                     # join files of the same samples
 ```
 
-| mmvt | writes what this bcftools 1.25 command writes |
-|---|---|
-| `mmvt norm -f REF F --no-provenance` | `bcftools norm -f REF --no-version F` |
-| `... -c e\|w\|x\|wx` | `... -c e\|w\|x\|wx` (default `e`: stop at a bad REF) |
-| `... -c c`, `-c C` (also `wc`, `xC`, ...) | the same (REF in the reference's case, or uppercase) |
-| `... -w N` | `... -w N` (how far a record may move and still be sorted back) |
-| `... -o OUT.vcf.gz`, `-O z` | `... -Oz -o OUT.vcf.gz` |
-| `... -o OUT.bcf`, `-O b`, `-O u` | `... -Ob -o OUT.bcf`, `-Ob`, `-Ou` |
-| `mmvt view F -o OUT.bcf --no-provenance` | `bcftools view --no-version F -o OUT.bcf` |
+| Command | Writes what bcftools 1.25 writes for | Details |
+|---|---|---|
+| `norm` | `norm -f REF`, `-c e\|w\|x\|c\|C`, `-w`; `-m -\|+TYPE`, `-d`, `--old-rec-tag` (with or without `-f`) | `norm -h`, [norm_ops](docs/norm_ops.md) |
+| `view` | conversion; `-r`/`-R`; `-s`/`-S`, `-a`, `-A`, `-G`, `-v`/`-V`, `-m`/`-M`, `-c`/`-C`, `-q`/`-Q`, `-k`/`-n`, `-p`/`-P`, `-x`/`-X`, `-u`/`-U`, `-g`, `-f`, `-t`/`-T` | [view](docs/view.md), [regions](docs/regions.md) |
+| `query` | `-f FORMAT`, `-H`, `-l`, `-s`/`-S`, `-u`, `-N` | [query](docs/query.md) |
+| `sort` | `-m`, `-T` | [sort](docs/sort.md) |
+| `concat` | files joined in order, `-f`, `-n` | [concat](docs/concat.md) |
 
-What changes, as in bcftools: indels shift left through repeats and are trimmed to one anchor
-base, and complex alleles lose the bases all alleles share. `<DEL>` and `<DUP>` alleles are
-realigned too, and INFO/END follows a moved record. `mmvt norm -h` has the details.
+Every command reads plain, gzip, BGZF or zstd VCF, or BCF, from a file or stdin. `-j` sets the
+threads, `-o` and `-O` the output as in bcftools, and `--no-provenance` stands for bcftools'
+`--no-version`. Logging is `--quiet` and `--verbose`; `-q` and `-v` are left to `view`, which uses
+them for bcftools' `--min-af` and `--types`.
 
 ### Library
-
-```rust
-use mmvt::{Header, Record, Writer, WriterOpts};
-use std::sync::Arc;
-
-let reference = Arc::new(mmft::Indexed::require("hap1.fa")?);
-let mut h = Header::new();
-h.contigs_from(&reference)?;              // ##contig lines with lengths from the .fai
-let gt = h.std_format("GT")?;             // the VCF specification's own definition
-h.sample("hap2")?;
-let chr1 = h.contig_id("chr1").unwrap();
-
-let opts = WriterOpts { reference: Some(reference), threads: 4, ..Default::default() };
-let mut w = Writer::create("calls.vcf.gz", h, &opts)?;
-let mut r = Record::new();
-r.set_pos(chr1, 1001);
-r.set_alleles(b"CAA", &[b"CA"])?;          // left-aligned and trimmed on the way out
-r.set_format(&[gt]);
-r.gt(&[Some(0), Some(1)], true);
-w.write(&r)?;
-let summary = w.finish()?;
-```
-
-`Header` builds the header and hands out typed keys. `Record` formats values as htslib does.
-`Writer` writes plain VCF, BGZF or BCF (`WriterOpts::bcf`), and normalises when given a reference.
-`Normaliser` works on one VCF line at a time, and `normalise_file` runs `mmvt norm` on a whole file.
-
-Reading:
 
 ```rust
 use mmvt::{Genotypes, Reader, ReaderOpts};
 
 let mut r = Reader::open("calls.vcf.gz", &ReaderOpts::default())?;
 let mut g = Genotypes::new();
+r.query("chr1:1-100000")?;                         // optional: needs a .tbi or .csi index
 while let Some(rec) = r.next()? {
     let dp = rec.info(b"DP").and_then(|i| i.int());   // typed by the header; None if missing
     rec.genotypes(&mut g)?;                            // every sample's GT, as htslib holds them
-    let first_allele = g.sample(0).allele(0);          // None for '.'
 }
 ```
 
-`Reader` reads VCF or BCF, told apart by their first bytes, through one API. It reads records as
-views into its buffer, one at a time or on several threads in file order (`par_map`). It reads
-values as bcftools 1.25 does: the same numbers, the same missing values and the same records
-refused. A BCF record reads as the VCF that `bcftools view` writes from it
-([docs/reader.md](docs/reader.md)). `mmvt::bcf` has BCF's dictionaries, typed records and encoder
-([docs/bcf.md](docs/bcf.md)). API docs: [docs.rs/mmvt](https://docs.rs/mmvt).
+`Reader` reads VCF or BCF through one API, values as bcftools 1.25 reads them, on one thread or
+several in file order (`par_map`). `Header`, `Record` and `Writer` write VCF or BCF, normalised
+against a reference when given one. Each command is also a function: `normalise_file`,
+`normalise_ops`, `view::view_file`, `query_file`, `sort_file`, `concat_files`.
+[docs/library.md](docs/library.md) has examples; API docs at [docs.rs/mmvt](https://docs.rs/mmvt).
 
 ## Output
 
 VCF 4.3 text to stdout, or to `-o FILE`. As in bcftools, the `-o` name decides the type when it
-says one, even over `-O`: `.vcf` is plain, `.vcf.gz` or `.bgz` BGZF, `.bcf` BCF. `-O z`, `b` and
-`u` give BGZF VCF, BCF and uncompressed BCF; `z0` to `z9` and `b0` to `b9` set the level.
-Uncompressed BCF is bcftools' byte for byte, and BCF the same once decompressed. BCF input is
-recognised by its contents, not its name. Coordinates are 1-based, as in every VCF.
+says one: `.vcf` is plain, `.vcf.gz` or `.bgz` BGZF, `.bcf` BCF. `-O z`, `b` and `u` give BGZF VCF,
+BCF and uncompressed BCF; `z0` to `z9` and `b0` to `b9` set the level. Uncompressed BCF is
+bcftools' byte for byte, and compressed output the same once decompressed. `query` writes text.
+Coordinates are 1-based, as in every VCF.
 
-`mmvt norm` copies the header and every byte of each record except POS, REF, ALT and INFO/END of
-the records it realigns. Under `-c c` or `-c C` it also sets the letter case of alleles. A VCF or BCF
-written to a file carries a provenance line, `##mm={json}`, last among the `##` lines: tool,
-version, command line and input fingerprints. `--no-provenance` or `MM_NO_PROVENANCE=1` leaves it
-out.
+A VCF or BCF written to a file carries a provenance line, `##mm={json}`, last among the `##` lines:
+tool, version, command line and input fingerprints. `--no-provenance` or `MM_NO_PROVENANCE=1`
+leaves it out.
 
-stderr has a start line, progress on runs over 2 s, and a summary: records, realigned, case changed,
-left out, time and peak memory. Warnings name the first records concerned. Errors come last, as
-`mmvt: error: ...`. The exit status is 0 when done, 1 on an error and 2 for a wrong command line.
+stderr has a start line, progress on runs over 2 s, and a summary: records, what was changed or
+left out, time and peak memory. Errors come last, as `mmvt: error: ...`. The exit status is 0 when
+done, 1 on an error and 2 for a wrong command line.
 
 ## Performance
 
-10,014,197 random records with 2 samples (241 MB BGZF VCF, 261 MB BCF) on the *Abraxas
-grossulariata* assembly GCA_976010855.1 (549 Mb). `norm` realigns 1,270,218 of them.
+Wall seconds, medians of 3 runs. The data are random records on the *Abraxas grossulariata*
+assembly GCA_976010855.1 (549 Mb): 10,014,197 records with 2 samples (241 MB BGZF VCF), or 999,882
+with 100 samples.
 
 | Task | bcftools 1.25 | mmvt, 1 thread | mmvt, 8 threads |
 |---|---|---|---|
-| `norm`, BGZF VCF in, VCF out | 31.5 s | 6.0 s | 2.4 s |
-| `norm`, BCF in, BCF out | 36.2 s (12.0 s with `--threads 8`) | 13.1 s | 3.0 s |
-| `norm`, BCF in, VCF out | 19.7 s | 17.6 s | 2.3 s |
-| `view`, BGZF VCF to BCF | 11.2 s with `--threads 8` | | 3.0 s |
-| Read every field (`view -Ou`; mmvt's `Reader`) | 9.8 s | 4.7 s | 1.2 s |
-| Read every field from BCF (`query` of every field; `Reader`) | 10.5 s | 3.7 s | 0.95 s |
-| Read GT only (`query -f '[%GT\t]\n'`) | 11.0 s | 1.8 s | 0.7 s |
-| Read every field, 100 samples, 999,882 records | 9.6 s | 7.6 s | 1.8 s |
+| `norm -f`, BGZF VCF | 31.5 | 6.0 | 2.4 |
+| `norm -m -any -f`, BGZF VCF | 35.6 | 13.7 | 3.9 |
+| `norm -d exact`, 20.2M records | 86.7 | 12.7 | 6.8 |
+| `view -s` 10 of 100 samples, BGZF VCF | 12.0 | 11.8 | 2.8 |
+| `view -r`, 1,000 regions, BGZF VCF | 1.00 | 0.97 | 0.36 |
+| `query`, every field, 100 samples, BGZF VCF | 42.4 | 15.5 | 3.3 |
+| `query`, every field, 2 samples, BCF | 10.6 | 26.1 | 2.9 |
+| `sort -m 4G`, BGZF VCF | 44.5 | 24.1 | 6.2 |
+| `concat`, 8 BGZF VCFs | 21.4 (4.1 with `--threads 8`) | 10.8 | 2.9 |
+| Read every field (`view -Ou`; `Reader`) | 9.8 | 4.7 | 1.2 |
 
-Wall times, medians of 3 runs, each group in one job on one node (`dev/bench/run.sh`, `bcf.sh`,
-`reader.sh`; results in `dev/bench/results`). The shared nodes varied by up to 50%, so compare
-within a row. bcftools used under 10 MB of memory, mmvt up to 300 MB on eight threads, plus the
-memory-mapped reference. Every output was bcftools' byte for byte (BCF once decompressed). On
-generated data, 142,070 `norm` checks, 616,804 BCF checks and 16,000 VCFs (4.8M records) and
-7,978 BCFs (2.1M records) read found no difference from bcftools.
+Each group ran in one LSF job on one 8-core node (scripts and results in `dev/bench`). The shared
+nodes varied by up to 50%, so compare within a row. For `norm` and reading, bcftools used under 10 MB
+of memory and mmvt up to 300 MB on eight threads. `sort -m 4G` took 866 MB in bcftools and 1.0 to
+1.2 GB in mmvt. Every output was bcftools' byte for byte, compressed ones once decompressed.
+
+Differential tests on generated data found no difference from bcftools beyond those documented.
+They ran 616,804 BCF checks, 622,858 for `norm -m`/`-d`, 384,000 for `view`'s filters, 241,572
+`query` formats and 57,206 `concat` runs (harnesses in `dev/README.md`).
 
 ## Limitations
 
-- No `-c s` (fix REF from the reference), no `-m` (split or join multiallelics), no `-d`/`-D`
-  (remove duplicates) and no `-a` (atomise).
-- `mmvt view` only converts: no filtering, regions or sample selection.
-- Writes no index (`tabix -p vcf` or `mmbt index`; `bcftools index` for BCF), and the reader reads
-  no index, so it has no region queries.
-- Writing BCF, a tag missing from the header is an error. bcftools adds a header line for it, and
-  its `norm -Ob` writes BCF it cannot read back.
-- On VCF that htslib would reformat (different float digits, odd header lines), mmvt keeps the
-  input's bytes where bcftools rewrites them.
-- Error messages differ from bcftools', and its exit status on an error is 1, not 255.
-- Like bcftools 1.25, a `<DEL>` with neither END nor SVLEN is moved to position 1 of its sequence.
-  mmvt does the same, to match, and warns. [docs/divergences.md](docs/divergences.md) has the
-  details.
+- Not ported: `norm -a` (atomise) and `-c s` (fix REF); `-i`/`-e` expressions; `query`'s functions
+  (`%SUM` and the like) and its `-r`/`-R`; `concat -a`, `-d`, `--ligate`; regions in `norm` and `sort`.
+- Writes no index (`tabix -p vcf`, `mmbt index` or `bcftools index`); reads `.tbi` and `.csi` for regions.
+- A contig, INFO, FORMAT or FILTER name missing from the header is read as htslib reads it by
+  `norm -f` and plain `view`, but refused by `norm -m`/`-d` and `view`'s filters.
+- On VCF that htslib would reformat (float digits, odd header lines), `norm` keeps the input's bytes.
+- `query` of BCF on one thread can be slower than bcftools (table above).
+- Error messages differ from bcftools', and the exit status on an error is 1, not 255.
+- bcftools 1.25 bugs met on the way are written up in `notes/bcftools_repros.md`: mmvt copies some,
+  to match, and not others. [docs/divergences.md](docs/divergences.md) has every difference.
 
 ## More
 
-- **Sorting.** Records that move are put back in order within `-w` bases (default 1000), as
-  bcftools does. Records that move further stay out of order, with a warning.
+- **Sorting after `norm`.** Records that move are put back in order within `-w` bases (default
+  1000), as bcftools does. Records that move further stay out of order, with a warning.
 - **IUPAC codes in the reference** are read as their first base (R as A, Y as C), as in bcftools.
-- **Threads.** `-j` defaults to the cores an LSF job was given, else up to 8. Reading, decoding BCF,
-  normalising and BGZF writing all use them; output order never depends on the thread count.
-- **Testing.** `cargo test` compares mmvt with bcftools 1.25 outputs kept in `tests/data`, one record
-  per edge case. `dev/golden/run.sh` (VCF), `dev/golden/bcf.sh` (BCF) and `dev/reader/` (the
-  reader) run the same comparisons at scale on generated data.
+- **Threads.** `-j` defaults to the cores an LSF job was given, else up to 8. Output never depends
+  on the thread count.
+- **Testing.** `cargo test` compares mmvt with bcftools 1.25 outputs kept in `tests/data`;
+  `dev/golden/` and `dev/query/` run the comparisons at scale on generated data.
 
 ## Citation and related tools
 
 - [bcftools](https://github.com/samtools/bcftools) and [htslib](https://github.com/samtools/htslib):
-  mmvt reproduces `bcftools norm -f` and htslib's VCF formatting. Danecek et al. (2021) Twelve
-  years of SAMtools and BCFtools, *GigaScience* 10(2) [doi:10.1093/gigascience/giab008](https://doi.org/10.1093/gigascience/giab008).
+  mmvt reproduces their output. Danecek et al. (2021) Twelve years of SAMtools and BCFtools,
+  *GigaScience* 10(2) [doi:10.1093/gigascience/giab008](https://doi.org/10.1093/gigascience/giab008).
 - Tan, Abecasis and Kang (2015) Unified representation of genetic variants, *Bioinformatics* 31(13)
   [doi:10.1093/bioinformatics/btv112](https://doi.org/10.1093/bioinformatics/btv112): the
   normalisation (left-aligned, parsimonious) that bcftools and mmvt follow.
