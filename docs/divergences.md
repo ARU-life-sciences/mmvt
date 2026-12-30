@@ -112,8 +112,9 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **`-v`, `-q`** are `--types` and `--min-af`; logging is `--verbose` and `--quiet`. No `-V` for
   the version.
 - **A targets file with an index beside it** is refused (bcftools reads it through the index).
-- **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these
-  options; bcftools reads it with a dummy header line, as plain `mmvt view` and `view -r` do.
+- **A contig, FILTER, INFO or FORMAT name missing from the header** is read as htslib reads it,
+  with the same output as bcftools (docs/undeclared.md). To BCF, where bcftools refuses to write a
+  record that uses one, mmvt writes it with the header line htslib assumed.
 - **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
 

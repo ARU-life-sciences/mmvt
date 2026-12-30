@@ -8,13 +8,20 @@
       adds, before the #CHROM line, the line htslib 1.25 assumes for each name
       the header lacks, in the order the records first use them (CHROM,
       FILTER, INFO, FORMAT, as vcf_parse meets them); prints how many
+  undeclared.py bcfcmp B.bcf M.bcf
+      for dev/golden/undeclared_ops.sh: exit 0 if the two BCFs (BGZF or not)
+      hold the same records byte for byte and M's header is B's with lines
+      of the forms htslib assumes for missing names (with IDX) added; prints
+      how many were added
 
 The second is written from htslib's vcf.c (fix_chromosome, vcf_parse_filter,
 vcf_parse_info, vcf_parse_format_dict2), not from mmvt, so that bcftools on
 its output is an independent oracle for mmvt's BCF.
 """
+import gzip
 import random
 import re
+import struct
 import sys
 
 DEF = re.compile(r"^##(contig|INFO|FORMAT|FILTER)=<ID=([^,>]*)")
@@ -85,10 +92,50 @@ def declare(src, dst):
     print(len(added))
 
 
+DUMMY = re.compile(
+    r'^##(contig=<ID=[^,>]*|FILTER=<ID=[^,>]*,Description="Dummy"'
+    r'|(INFO|FORMAT)=<ID=[^,>]*,Number=1,Type=String,Description="Dummy"),IDX=\d+>$'
+)
+
+
+def bcf_parts(path):
+    with open(path, "rb") as f:
+        d = f.read()
+    if d[:2] == b"\x1f\x8b":
+        d = gzip.decompress(d)
+    if d[:5] != b"BCF\2\2":
+        raise SystemExit("%s: not BCF 2.2" % path)
+    n = struct.unpack("<I", d[5:9])[0]
+    return d[9 : 9 + n].rstrip(b"\0").decode().splitlines(), d[9 + n :]
+
+
+def bcfcmp(b, m):
+    bh, bb = bcf_parts(b)
+    mh, mb = bcf_parts(m)
+    if bb != mb:
+        print("records differ")
+        sys.exit(1)
+    extra, i = 0, 0
+    for line in mh:
+        if i < len(bh) and line == bh[i]:
+            i += 1
+        elif DUMMY.match(line):
+            extra += 1
+        else:
+            print("header line not in bcftools': " + line)
+            sys.exit(1)
+    if i < len(bh):
+        print("header line missing: " + bh[i])
+        sys.exit(1)
+    print(extra)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "drop":
         drop(sys.argv[2], sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "declare":
         declare(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "bcfcmp":
+        bcfcmp(sys.argv[2], sys.argv[3])
     else:
         sys.exit(__doc__)

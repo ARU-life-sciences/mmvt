@@ -70,9 +70,15 @@ bcftools 1.25 corrupts or reads past its memory in three cases (notes/bcftools_r
 - **BCF-14.** `-m + -f --old-rec-tag` crashes bcftools when it joins realigned records. mmvt joins
   them, with the first record's tag.
 
-A contig, FILTER, INFO or FORMAT name missing from the header is an error wherever these options
-encode the record (`-m`, and any BCF in or out); bcftools reads it with a dummy header line, as plain
-`mmvt norm -f` does (docs/bcf.md). A VCF line that `-d` passes through unchanged is copied as it is.
+- **BCF-60.** A record that `-m -` splits or `-m +` joins loses its INFO and FORMAT fields (GT
+  too) whose names are missing from the header, as in bcftools, which builds the new records through
+  the header it made before reading. mmvt copies this and warns with the number of fields left out
+  (tests `bcf_60_*` in `tests/undeclared.rs`).
+
+A contig, FILTER, INFO or FORMAT name missing from the header is read as htslib reads it, with
+every option (docs/undeclared.md). bcftools 1.25 fails writing VCF at the first record that uses
+one; mmvt writes every record with its names. To BCF both write the same records, and mmvt's header
+has the lines htslib assumed for the names they use (bcftools' BCF can't be read back, BCF-03).
 
 Each has a test in `tests/normops.rs`. The general differences in docs/divergences.md (errors,
 provenance, formatting of input htslib would rewrite) apply here too.

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Every command reads records that use a contig, FILTER, INFO or FORMAT name missing from the
+  header as htslib does, and writes what bcftools 1.25 writes: `norm` with `-m`, `-d`, `-D` and
+  `--old-rec-tag`, and `view` with its filtering and subsetting options, no longer refuse them.
+  `view` stops where bcftools stops when it subsets samples. A record `norm -m` splits or joins
+  loses the INFO and FORMAT fields whose names are missing from the header, as in bcftools (BCF-60,
+  new in notes/bcftools_repros.md; mmvt warns with a count). BCF output's header now has only the
+  lines htslib assumed for names that the records written use, so it is bcftools' header when they
+  use none. See docs/undeclared.md.
+- `norm` stops at a NUL byte in the FORMAT column or the sample columns of a VCF line, as htslib
+  does, also when it copies the line (VCF to VCF).
+- An error opening a file names it once ("cannot open x.vcf: No such file or directory", not
+  "cannot open x.vcf: cannot open x.vcf: ...").
+
 ## 0.2.0 (Microchloa)
 
 - Region queries, as `bcftools view -r/-R` (bcftools 1.25) makes them, byte for byte: `mmvt view -r

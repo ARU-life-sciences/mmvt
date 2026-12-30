@@ -428,7 +428,8 @@ fn read_list(s: &str, is_file: bool) -> Result<Vec<Vec<u8>>> {
     if !is_file {
         return Ok(s.as_bytes().split(|&c| c == b',').map(|x| x.to_vec()).collect());
     }
-    let (mut src, _) = mmft::io::input::open(Path::new(s), 1).with_context(|| format!("cannot open the sample file {s}"))?;
+    let (mut src, _) = mmft::io::input::open(Path::new(s), 1)
+        .map_err(|e| crate::text::open_error(e, Path::new(s), format!("cannot open the sample file {s}")))?;
     let mut text = Vec::new();
     src.read_to_end(&mut text).with_context(|| format!("cannot read the sample file {s}"))?;
     let mut v = Vec::new();
