@@ -53,6 +53,7 @@ pub mod header;
 pub mod norm;
 pub mod num;
 mod par;
+pub mod query;
 pub mod reader;
 pub mod record;
 pub mod run;
@@ -62,6 +63,7 @@ pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
+pub use query::{Query, QueryOpts, SampleList, query_file};
 pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
 pub use run::{NormOpts, convert_file, normalise_file};
