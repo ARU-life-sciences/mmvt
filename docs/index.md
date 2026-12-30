@@ -63,6 +63,18 @@ vcf` refuse the same file. mmvt writes the same bytes, as the contract asks, and
 back after other sequences: as bcftools 1.25 does, the index lists it twice, and a region query
 finds only its first block (BCF-85)". Sort such a file first (`mmvt sort`).
 
+## Indexing the finished file instead
+
+`bcftools index` and `tabix -p vcf` on the finished file give the index written with it, byte for
+byte, with two exceptions, both htslib's own (bcftools 1.25 shows the same differences on its
+files):
+
+- **A `<DEL>`-like allele sized by SVLEN** (no END) whose last base starts a 16 kb window: tabix's
+  reading of the line ends it one base short (BCF-08), so the index built from a VCF.gz puts it in
+  another bin. The index written with the file uses `rlen`, as for BCF.
+- **A CSI for VCF when no `##contig` line has a length:** built from the finished file it is 8
+  levels deep (for 100 Gb), written with it 6 (for 2^31 - 1 bases).
+
 ## The compressed output
 
 To index as bcftools does, BGZF VCF is now cut into blocks as htslib cuts it, with or without `-W`:
@@ -107,8 +119,22 @@ from the contig lengths.
 ## Checks
 
 `dev/index/fuzz_diff.sh` (dev/README.md) runs bcftools 1.25 and mmvt with `--write-index` on random
-sorted VCFs, compares the data and index bytes, re-indexes mmvt's file with `bcftools index` and
-`tabix`, and queries region lists through both indexes. Results are in dev/README.md.
+sorted VCFs (`view` from VCF and BCF to all three outputs at random levels, `-j 1` and `-j 8`,
+`view -G` and `-s`, `sort`, `concat`, `norm`, unsorted records and contigs that come back),
+compares exit status, data and index bytes, re-indexes mmvt's file with `bcftools index` and
+`tabix`, and queries region lists through both indexes. On 2026-12-30, 950 seeds (900 of 3,000
+records, 50 of 30,000) made 52,084 checks, none different; of 11,660 re-indexed files, 104 had
+another index, all for the two reasons above (82 CSIs without contig lengths, 22 BCF-08).
+`tests/index.rs` holds bcftools' outputs and indexes for fixed inputs.
+
+## Performance
+
+Writing the index costs `mmvt view` about 0.4 s per 10 million records, done on the thread that
+writes. On 10 million records of 2 samples at `-j 8`, BGZF VCF takes 6.1 s without an index, 6.5 s
+with a CSI and 6.6 s with a tabix index (bcftools: 26.1, 26.7 and 27.0 s), and BCF 4.6 s without
+and 5.0 s with a CSI (bcftools: 22.2 and 22.5 s). On 1 million records of 100 samples the
+difference is within run-to-run noise. Every output and index was bcftools' byte for byte
+(dev/bench/index.sh; dev/bench/results/2026-12-30-index-bcftools1.25.tsv).
 
 ## Not supported
 

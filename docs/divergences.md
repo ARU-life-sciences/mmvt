@@ -162,9 +162,16 @@ byte for byte (docs/index.md), but:
 - **BCF-85, copied.** In BGZF VCF, a sequence that comes back after others is listed twice in the
   index, as bcftools lists it, and a region query finds only its first block; mmvt warns. For BCF
   both refuse it. Test: `bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning`.
-- **`mmvt norm` takes spans from the text it writes,** where bcftools takes the record's `rlen` in
-  memory. They agree on every case the harness makes (dev/index/fuzz_diff.sh, `norm -f` and `-m-`
-  on realigned SVs among them); `view`, `sort` and `concat` take the record's `rlen`, as bcftools.
+- **`mmvt norm` takes the span of a record it changes from the text it writes,** where bcftools
+  takes the `rlen` in memory, which htslib works out again from the changed record. They agree on
+  every case the harness makes (dev/index/fuzz_diff.sh: `norm -d`, `-m-`, `-m+`, `-m-any`, and
+  `-f` and `-m- -f` on gen_vcf's realigned SVs). They could differ for a record realigned with an
+  INFO/END the header does not declare as one Integer, whose `rlen` bcftools takes at the old POS.
+  A BCF record that norm leaves alone, or a part of one it splits, is indexed by its own `rlen`,
+  as in bcftools; so are the records of `view`, `sort` and `concat`.
+- **Indexing the finished file** with `bcftools index` or `tabix -p vcf` gives another index than
+  the one written with it in two cases, both htslib's (docs/index.md): BCF-08, and a CSI for VCF
+  whose `##contig` lines have no length (8 levels against 6).
 - **Compressed bytes** are bcftools' when bcftools is built with libdeflate 1.27 (mmvt's); with
   another libdeflate the blocks compress to other bytes and the index's offsets follow them.
 

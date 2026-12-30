@@ -511,9 +511,10 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
             |d: Done| {
                 progress.add(d.recs.len() as u64);
                 let mut ok_end = 0;
-                let mut n_ok = 0;
+                // the index's span of each record written (its rlen as read)
+                let mut sp: Vec<(i64, i64)> = Vec::new();
                 let mut fail = None;
-                for &(rid, pos, end) in &d.recs {
+                for (i, &(rid, pos, end)) in d.recs.iter().enumerate() {
                     let chrom = || String::from_utf8_lossy(out_h.contig_name(rid.max(0) as usize).unwrap_or(b"?")).into_owned();
                     if rid != prev_rid {
                         prev_pos = -1;
@@ -541,13 +542,12 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                     prev_rid = rid;
                     prev_pos = pos;
                     ok_end = end;
-                    n_ok += 1;
+                    if spans && !raw_path {
+                        sp.push((pos, pos + d.rlens[i]));
+                    }
                     n_records += 1;
                 }
-                if spans && !raw_path {
-                    let sp: Vec<(i64, i64)> = d.recs.iter().zip(&d.rlens).take(n_ok).map(|(&(_, pos, _), &rlen)| (pos, pos + rlen)).collect();
-                    out.spans(&sp);
-                }
+                out.spans(&sp);
                 out.write_all(&d.out[..ok_end]).with_context(wrote)?;
                 match fail.or(d.err) {
                     Some(e) => Err(e),

@@ -151,8 +151,9 @@ pub(crate) struct Otf {
     builder: Option<IndexBuilder>,
     vcf: Option<VcfKeys>,
     /// spans of VCF lines to come, from the records they were formatted
-    /// from ([`Otf::give`]), in place of reading them from the text
-    given: VecDeque<(i64, i64)>,
+    /// from ([`Otf::give`]), in place of reading them from the text (None:
+    /// read that line's)
+    given: VecDeque<Option<(i64, i64)>>,
     pending: VecDeque<Pending>,
     /// where the records start (after the header)
     first: Option<Pos>,
@@ -226,11 +227,19 @@ impl Otf {
     /// they are formatted from, as htslib's `vcf_write` indexes them: the
     /// record's `rlen` as it is in memory, which the text may not give
     /// (bcftools keeps the `rlen` of a BCF record, and of a record whose
-    /// samples it subsets, as read; `bcf_update_alleles` sets it from END
-    /// or REF alone). Every record line written after must have one.
+    /// samples it subsets, as read). Every record line written after must
+    /// have one.
     pub(crate) fn give(&mut self, spans: &[(i64, i64)]) {
         if self.vcf.is_some() {
-            self.given.extend(spans);
+            self.given.extend(spans.iter().copied().map(Some));
+        }
+    }
+
+    /// [`Otf::give`] for the next VCF line alone; None reads its span from
+    /// the text. Give one for each record line written after, or none.
+    pub(crate) fn give_one(&mut self, span: Option<(i64, i64)>) {
+        if self.vcf.is_some() {
+            self.given.push_back(span);
         }
     }
 
@@ -240,7 +249,7 @@ impl Otf {
             self.header_end(at)?;
         }
         let v = self.vcf.as_mut().expect("a VCF index");
-        let (name, beg, end) = match self.given.pop_front() {
+        let (name, beg, end) = match self.given.pop_front().flatten() {
             Some((beg, end)) => (line.split(|&c| c == b'\t').next().unwrap_or_default(), beg, end),
             None => v.key(line)?,
         };

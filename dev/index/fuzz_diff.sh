@@ -16,11 +16,13 @@
 # runs `sort -W` on the records shuffled, `concat -W` on the file split in three, and `norm -W`
 # with -d or -m (on `bcftools view`'s VCF: mmvt norm copies input lines), against bcftools. Files with
 # samples also go through `view -G` and `view -s s0 -a` (an index from the rlen bcftools keeps when
-# samples go, not from the text). With GEN2 (examples/gen_vcf) set, each seed also runs `norm -f`
+# samples go, not from the text), and their `view -G` BCF through `view`, `norm -d exact` and
+# `norm -m-` (records indexed by the rlen read with them). With GEN2 (examples/gen_vcf) set, each seed also runs `norm -f`
 # and `norm -m- -f` with -W on gen_vcf's reference and VCF (realigned SVs, multiallelics). One seed in four also swaps two records (unsorted, or a sequence
 # that comes back): exit status and index (or none) must agree.
 #
-# Prints `N checks, M differ; K htslib re-index checks, L differ (by cause)`; KEEP=1 keeps the
+# Prints `N checks, M differ; K htslib re-index checks, L differ (by cause: see cause())`; KEEP=1
+# keeps the
 # data of seeds that differ. BCFTOOLS (bgzip and tabix beside it; bcftools 1.25 built with the
 # libdeflate mmvt uses, else compressed bytes differ), MMVT, GEN (region_gen), GEN2 (gen_vcf,
 # optional): the binaries.
@@ -34,7 +36,8 @@ G=${GEN:-target/release/examples/region_gen}
 HERE=$(cd "$(dirname "$0")" && pwd)
 for x in "$B" "$TABIX" "$M" "$G"; do command -v "$x" >/dev/null || { echo "missing: $x" >&2; exit 2; }; done
 B=$(command -v "$B"); M=$(command -v "$M"); G=$(command -v "$G"); TABIX=$(command -v "$TABIX")
-first=$(( $1 ))
+# the seed may be given as an expression of $LSB_JOBINDEX, passed quoted
+eval "first=\$(( $1 ))"
 n=$2
 rec=${3:-3000}
 checks=0
@@ -102,9 +105,25 @@ pair() {
     both=1
 }
 
+# cause FILE WHAT FMT: why htslib's index of the finished FILE differs from the one written with
+# it: -bcf08 when a record's two ends (BCF-08: tabix ends a <DEL> sized by SVLEN one base short)
+# fall in different 16 kb windows; -nolength for a CSI when no ##contig line has a length (tabix's
+# CSI is then 8 levels deep, for 100 Gb; the one written with the file 6, for 2^31 - 1)
+cause() {
+    local n
+    n=$("$B" view -H "$1" 2> /dev/null | python3 -I "$HERE/bcf08_edge.py")
+    if [ "${n:-0}" -gt 0 ]; then
+        echo "$2-bcf08"
+    elif [ "$3" = csi ] && ! "$B" view -h "$1" 2> /dev/null | grep -q '^##contig=<.*length'; then
+        echo "$2-nolength"
+    else
+        echo "$2"
+    fi
+}
+
 # reindex FILE: bcftools index (and tabix) on mmvt's FILE against the index written with it
 reindex() {
-    local f=$1 i
+    local f=$1 i c
     i=$(idx "$f")
     mkdir -p re
     cp "$f" re/x
@@ -115,8 +134,8 @@ reindex() {
         postbad=$((postbad + 1)); why[index-fails]=$((${why[index-fails]:-0} + 1))
         [ "${VERB:-0}" = 1 ] && echo "seed $seed: bcftools index fails on $f: $(head -c 200 re/err)"
     elif ! cmp -s re/x.$t "$i"; then
-        postbad=$((postbad + 1)); why[index-differs]=$((${why[index-differs]:-0} + 1))
-        [ "${VERB:-0}" = 1 ] && echo "seed $seed: bcftools index differs on $f"
+        postbad=$((postbad + 1)); c=$(cause "$f" index-differs $t); why[$c]=$((${why[$c]:-0} + 1))
+        [ "${VERB:-0}" = 1 ] && echo "seed $seed: bcftools index differs on $f ($c)"
     fi
     if [ $t = tbi ]; then
         post=$((post + 1))
@@ -124,8 +143,8 @@ reindex() {
         if ! "$TABIX" -f -p vcf re/x > re/err 2>&1; then
             postbad=$((postbad + 1)); why[tabix-fails]=$((${why[tabix-fails]:-0} + 1))
         elif ! cmp -s re/x.tbi "$i"; then
-            postbad=$((postbad + 1)); why[tabix-differs]=$((${why[tabix-differs]:-0} + 1))
-            [ "${VERB:-0}" = 1 ] && echo "seed $seed: tabix -p vcf differs on $f"
+            postbad=$((postbad + 1)); c=$(cause "$f" tabix-differs tbi); why[$c]=$((${why[$c]:-0} + 1))
+            [ "${VERB:-0}" = 1 ] && echo "seed $seed: tabix -p vcf differs on $f ($c)"
         fi
     fi
     rm -rf re
@@ -181,6 +200,13 @@ for seed in $(seq "$first" $((first + n - 1))); do
             [ $ty = 2 ] && o=b && ext=bcf
             pair "$v.G" $ext view -O$o $W -G "$v.vcf"
             pair "$v.s0" $ext view -O$o $W -s s0 -a "$v.vcf"
+            # a BCF whose gVCF blocks keep the rlen of the FORMAT/LEN they lost: view and norm
+            # index the records they leave alone by it, as bcftools
+            if "$B" view --no-version -G -Ob -o "$v.G.src.bcf" "$v.vcf" 2> /dev/null; then
+                pair "$v.Gv" vcf.gz view -Oz -W "$v.G.src.bcf"
+                pair "$v.Gd" vcf.gz norm -Oz -W -d exact "$v.G.src.bcf"
+                pair "$v.Gm" vcf.gz norm -Oz -W -m- "$v.G.src.bcf"
+            fi
         fi
         if [ $((RANDOM % 2)) = 0 ]; then
             python3 -I - "$seed" "$v.vcf" > "$v.shuf.vcf" <<'EOF'
@@ -219,12 +245,15 @@ EOF
     done
     if [ -n "${GEN2:-}" ]; then
         mkdir -p g
-        rich=; [ $((seed % 2)) = 1 ] && rich=--rich
-        if "$GEN2" --seed "$seed" --out g --records "$rec" $rich > g/log 2>&1; then
+        # (not --rich: bcftools can't read back some of what it writes from
+        # those, BCF-04; and through `bcftools view` first, as mmvt norm
+        # copies the input's text)
+        if "$GEN2" --seed "$seed" --out g --records "$rec" > g/log 2>&1 &&
+            "$B" view --no-version -o g/canon.vcf g/raw.vcf 2>> g/log; then
             for o in z b; do
                 ext=vcf.gz; [ $o = b ] && ext=bcf
-                pair "g.f.$o" $ext norm -O$o -W -f g/ref.fa g/raw.vcf
-                pair "g.m.$o" $ext norm -O$o -W -m- -f g/ref.fa g/raw.vcf
+                pair "g.f.$o" $ext norm -O$o -W -f g/ref.fa g/canon.vcf
+                pair "g.m.$o" $ext norm -O$o -W -m- -f g/ref.fa g/canon.vcf
             done
         else
             echo "seed $seed: gen_vcf failed"; bad=$((bad + 1))

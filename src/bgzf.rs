@@ -397,6 +397,14 @@ impl BgzfOut {
         }
     }
 
+    /// The span of the next VCF record, or None to read it from the text
+    /// ([`Otf::give_one`]).
+    pub(crate) fn span(&mut self, span: Option<(i64, i64)>) {
+        if let Some(ix) = &mut self.index {
+            ix.give_one(span);
+        }
+    }
+
     /// Whether VCF lines are kept whole in blocks (they are unless
     /// switched off; always when indexed). A line begun goes out first.
     pub(crate) fn whole_lines(&mut self, on: bool) -> io::Result<()> {

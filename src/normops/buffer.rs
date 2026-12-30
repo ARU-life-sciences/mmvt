@@ -16,9 +16,9 @@ use super::rmdup::Seen;
 use super::{RmDup, upper_line};
 use crate::bcf::{BcfHeader, BcfRecord, Encoder, format_record, format_sites};
 use crate::norm::{AlleleCase, Normaliser};
+use crate::writer::RecordOut;
 use anyhow::{Context, Result};
 use std::collections::{HashMap, VecDeque};
-use std::io::Write;
 
 const VCF_REF: u8 = 0;
 const VCF_SNP: u8 = 1;
@@ -40,6 +40,8 @@ pub(crate) struct Incoming<'a> {
     pub key: &'a [u8],
     pub vtype: u8,
     pub case_changed: bool,
+    /// its span for an index ([`RecordOut::span`]), None to read the text's
+    pub span: Option<(i64, i64)>,
 }
 
 #[derive(Default)]
@@ -52,6 +54,7 @@ struct Slot {
     key: Vec<u8>,
     vtype: u8,
     case_changed: bool,
+    span: Option<(i64, i64)>,
 }
 
 /// See the [module docs](self).
@@ -152,6 +155,7 @@ impl OpsBuffer {
         s.key.extend_from_slice(r.key);
         s.vtype = r.vtype;
         s.case_changed = r.case_changed;
+        s.span = r.span;
         self.q.push_back(s);
         let mut j = self.q.len() - 1;
         while j > 0 {
@@ -168,7 +172,7 @@ impl OpsBuffer {
     /// What bcftools does after each input line it kept: once the buffer
     /// holds more than one position, lets go of the records on the first
     /// sequence (if it holds two) or those the window lets go.
-    pub fn settle<W: Write + ?Sized>(&mut self, out: &mut W) -> Result<()> {
+    pub fn settle<W: RecordOut + ?Sized>(&mut self, out: &mut W) -> Result<()> {
         let (Some(first), Some(last)) = (self.q.front(), self.q.back()) else { return Ok(()) };
         if first.rid == last.rid && first.pos == last.pos {
             return Ok(());
@@ -184,11 +188,20 @@ impl OpsBuffer {
     }
 
     /// Lets go of everything.
-    pub fn finish<W: Write + ?Sized>(&mut self, out: &mut W) -> Result<()> {
+    pub fn finish<W: RecordOut + ?Sized>(&mut self, out: &mut W) -> Result<()> {
         self.flush(self.q.len(), out)
     }
 
-    fn write<W: Write + ?Sized>(&mut self, rid: u32, pos: i64, bytes: &[u8], case_changed: bool, out: &mut W) -> Result<()> {
+    #[allow(clippy::too_many_arguments)]
+    fn write<W: RecordOut + ?Sized>(
+        &mut self,
+        rid: u32,
+        pos: i64,
+        bytes: &[u8],
+        case_changed: bool,
+        span: Option<(i64, i64)>,
+        out: &mut W,
+    ) -> Result<()> {
         if let Some((r, p)) = self.last_out
             && r == rid
             && pos < p
@@ -198,20 +211,21 @@ impl OpsBuffer {
         if self.last_out.is_none_or(|(r, p)| r != rid || pos > p) {
             self.last_out = Some((rid, pos));
         }
+        out.span(span);
         out.write_all(bytes)?;
         self.written += 1;
         self.case_changed += u64::from(case_changed);
         Ok(())
     }
 
-    fn write_slot<W: Write + ?Sized>(&mut self, s: Slot, out: &mut W) -> Result<()> {
-        let r = self.write(s.rid, s.pos, &s.out, s.case_changed, out);
+    fn write_slot<W: RecordOut + ?Sized>(&mut self, s: Slot, out: &mut W) -> Result<()> {
+        let r = self.write(s.rid, s.pos, &s.out, s.case_changed, s.span, out);
         self.pool.push(s);
         r
     }
 
     /// `flush_buffer(n)`.
-    fn flush<W: Write + ?Sized>(&mut self, n: usize, out: &mut W) -> Result<()> {
+    fn flush<W: RecordOut + ?Sized>(&mut self, n: usize, out: &mut W) -> Result<()> {
         let mut prev: Option<(u32, i64)> = None;
         let mut prev_type = 0u8;
         for _ in 0..n {
@@ -288,7 +302,7 @@ impl OpsBuffer {
 
     /// `mrows_flush`: writes the next record of those waiting (joined or
     /// not); false when none are left.
-    fn mrows_flush<W: Write + ?Sized>(&mut self, out: &mut W) -> Result<bool> {
+    fn mrows_flush<W: RecordOut + ?Sized>(&mut self, out: &mut W) -> Result<bool> {
         let ibeg = self.mrows_first;
         let end = self.mrows.len();
         let nm = end - ibeg;
@@ -337,16 +351,16 @@ impl OpsBuffer {
         Ok(true)
     }
 
-    fn write_single<W: Write + ?Sized>(&mut self, i: usize, out: &mut W) -> Result<()> {
+    fn write_single<W: RecordOut + ?Sized>(&mut self, i: usize, out: &mut W) -> Result<()> {
         let s = std::mem::take(&mut self.mrows[i]);
         let (rid, pos) = (s.rid, s.pos);
-        let r = self.write(rid, pos, &s.out, s.case_changed, out);
+        let r = self.write(rid, pos, &s.out, s.case_changed, s.span, out);
         self.mrows[i] = s;
         r
     }
 
     /// Joins `mrows[a..b]` and writes the record, its letter case set.
-    fn write_joined<W: Write + ?Sized>(&mut self, a: usize, b: usize, out: &mut W) -> Result<()> {
+    fn write_joined<W: RecordOut + ?Sized>(&mut self, a: usize, b: usize, out: &mut W) -> Result<()> {
         let hdr = &self.hdr;
         // records from VCF lines are encoded now, as the workers would have
         if self.encoded.len() < b - a {
@@ -404,13 +418,13 @@ impl OpsBuffer {
                 self.built.encode(hdr, &mut self.eb);
             }
             let eb = std::mem::take(&mut self.eb);
-            let r = self.write(rid, pos, &eb, case_changed, out);
+            let r = self.write(rid, pos, &eb, case_changed, None, out);
             self.eb = eb;
             r
         } else {
             self.text.push(b'\n');
             let t = std::mem::take(&mut self.text);
-            let r = self.write(rid, pos, &t, case_changed, out);
+            let r = self.write(rid, pos, &t, case_changed, None, out);
             self.text = t;
             r
         }

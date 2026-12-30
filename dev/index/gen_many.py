@@ -3,12 +3,16 @@ up to 3,000 sequences (many without records, some without a length, some
 in the header only after the records' sequences), records long enough to
 fill several BGZF blocks, stacks of records at one position, deletions and
 <DEL> with END reaching past the next records, and records past the
-sequence's length. Seeded: the same seed gives the same file.
+sequence's length (but not past 2^31 - 400,000: mmvt refuses, or drops, positions BCF can't
+hold). Seeded: the same seed gives the same file.
 
 usage: python3 -I gen_many.py SEED RECORDS > OUT.vcf
 """
 import random
 import sys
+
+# positions stay below this (END too): BCF holds positions up to 2^31 - 1
+LIMIT = (1 << 31) - 400000
 
 
 def main():
@@ -18,7 +22,7 @@ def main():
     lens = [r.choice([None, r.randrange(1, 2000), r.randrange(1000, 10**6), r.randrange(10**6, 3 * 10**8)]) for _ in range(n)]
     # a long sequence now and then: a CSI with more levels, or no tabix
     if r.random() < 0.2:
-        lens[r.randrange(n)] = r.choice([1 << 29, (1 << 29) + 7, r.randrange(1 << 29, 1 << 31)])
+        lens[r.randrange(n)] = r.choice([1 << 29, (1 << 29) + 7, r.randrange(1 << 29, LIMIT)])
     names = [f"s{i}" if r.random() < 0.9 else f"s{i}:x" for i in range(n)]
     out = sys.stdout
     out.write("##fileformat=VCFv4.2\n")
@@ -44,6 +48,8 @@ def main():
         for _ in range(r.randrange(1, 2 * per + 1)):
             if r.random() < 0.02:
                 pos += ln // 2
+            if pos > LIMIT:
+                break
             ref = r.choice("ACGT")
             alt = r.choice("ACGT")
             info = "."

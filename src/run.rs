@@ -9,7 +9,7 @@ use crate::bcf::{
 use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, info_value, parse_i64};
 use crate::sort::SiteBuffer;
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, index_target, open_output};
+use crate::writer::{RecordOut, Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use mmft::Indexed;
 use crate::region::{IndexedFile, Regions, StreamRead};
@@ -72,6 +72,10 @@ struct Item {
     /// VCF text the sink must encode: it uses a name missing from the
     /// worker's copy of the header
     pending: bool,
+    /// its span for an index of VCF text, from the `rlen` of the BCF record
+    /// it is formatted from (bcftools keeps a read record's); None reads it
+    /// from the text
+    span: Option<(i64, i64)>,
 }
 
 struct Done {
@@ -323,12 +327,12 @@ fn run_on(
                         }
                         _ if outcome == Outcome::Unchanged => {
                             let start = line.as_ptr() as usize - base;
-                            items.push(Item { start, end: start + line.len(), in_out: false, pos0, pending });
+                            items.push(Item { start, end: start + line.len(), in_out: false, pos0, pending, span: None });
                             continue;
                         }
                         _ => out.extend_from_slice(text),
                     }
-                    items.push(Item { start, end: out.len(), in_out: true, pos0, pending });
+                    items.push(Item { start, end: out.len(), in_out: true, pos0, pending, span: None });
                 }
                 return Ok(Done { chunk, out, items, records: n });
             };
@@ -351,7 +355,8 @@ fn run_on(
                     } else {
                         format_record(&rec, hdr, &mut out)?;
                     }
-                    items.push(Item { start, end: out.len(), in_out: true, pos0: 0, pending: false });
+                    let span = (!to_bcf).then(|| (rec.pos(), rec.pos() + rec.rlen()));
+                    items.push(Item { start, end: out.len(), in_out: true, pos0: 0, pending: false, span });
                     continue;
                 };
                 w.text.clear();
@@ -373,7 +378,9 @@ fn run_on(
                             .with_context(|| at_bcf(&rec, hdr))?;
                     }
                 }
-                items.push(Item { start, end: out.len(), in_out: true, pos0: step.pos0, pending: false });
+                // a record bcftools leaves as it is keeps the rlen it was read with
+                let span = (!to_bcf && step.outcome == Outcome::Unchanged).then(|| (rec.pos(), rec.pos() + rec.rlen()));
+                items.push(Item { start, end: out.len(), in_out: true, pos0: step.pos0, pending: false, span });
             }
             Ok(Done { chunk, out, items, records: n })
         },
@@ -430,7 +437,7 @@ fn run_on(
             o
         }
     };
-    buf.finish(&mut out)?;
+    buf.finish_spans(&mut out)?;
     let finished = out.finish_index().with_context(|| match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
@@ -498,7 +505,7 @@ fn resolve(
             let rec = BcfRecord::parse(scratch, live.header())?;
             format_record(&rec, live.header(), &mut d.out)?;
         }
-        d.items[i] = Item { start, end: d.out.len(), in_out: true, pos0, pending: false };
+        d.items[i] = Item { start, end: d.out.len(), in_out: true, pos0, pending: false, span: None };
     }
     Ok(())
 }
@@ -519,6 +526,7 @@ fn emit(
         let rec = &src[it.start..it.end];
         if view {
             // records are written as they come
+            out.span(it.span);
             out.write_all(rec)?;
             if !to_bcf {
                 out.write_all(b"\n")?;
@@ -530,11 +538,11 @@ fn emit(
             Some(h) if to_bcf => {
                 let rid = i32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]);
                 let name = usize::try_from(rid).ok().and_then(|r| h.contig_name(r)).unwrap_or_default();
-                buf.push(name, it.pos0, rec, out)?
+                buf.push_span(name, it.pos0, rec, it.span, out)?
             }
             _ => {
                 let chrom = &rec[..memchr::memchr(b'\t', rec).unwrap_or(rec.len())];
-                buf.push(chrom, it.pos0, rec, out)?
+                buf.push_span(chrom, it.pos0, rec, it.span, out)?
             }
         }
     }

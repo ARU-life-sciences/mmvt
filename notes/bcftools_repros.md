@@ -538,6 +538,11 @@ mmvt copies it: for VCF.gz it decides which records to look at by tabix's readin
 `mmvt view -r chr1:350` gives the same records as bcftools for both files (`tests/regions.rs`,
 `bcf_08_svlen_extent_differs_between_vcf_and_bcf`).
 
+It also means that an index written with the file (`view -Oz --write-index`, from `rlen`) and one
+built from the finished file (`bcftools index`, `tabix -p vcf`, from `tbx_parse1()`) differ when
+such a record's last base starts a 16 kb window; mmvt writes the first, as bcftools does
+(docs/index.md; `dev/index/fuzz_diff.sh` counts these apart).
+
 Reproduced: **yes** (1.25). Upstream: none.
 
 ---

@@ -141,6 +141,41 @@ impl Sink {
     }
 }
 
+/// A writer of records that can be told the span of the next one, for an
+/// index of VCF text: `[pos, pos + rlen)` from the record the line is
+/// formatted from, where the `rlen` bcftools keeps can differ from what the
+/// text gives (a BCF record's own), or None to read it from the text.
+pub(crate) trait RecordOut: Write {
+    fn span(&mut self, span: Option<(i64, i64)>);
+}
+
+impl RecordOut for Sink {
+    fn span(&mut self, span: Option<(i64, i64)>) {
+        if let Sink::Bgzf(b) = self {
+            b.span(span);
+        }
+    }
+}
+
+/// A writer taking records without spans.
+pub(crate) struct NoSpans<'a, W: ?Sized>(pub &'a mut W);
+
+impl<W: Write + ?Sized> Write for NoSpans<'_, W> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.0.write(b)
+    }
+    fn write_all(&mut self, b: &[u8]) -> io::Result<()> {
+        self.0.write_all(b)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl<W: Write + ?Sized> RecordOut for NoSpans<'_, W> {
+    fn span(&mut self, _span: Option<(i64, i64)>) {}
+}
+
 impl Write for Sink {
     #[inline]
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {

@@ -150,6 +150,10 @@ struct Item {
     /// the last record of its input line, after which bcftools looks at
     /// its buffer (not after a line it skipped)
     check: bool,
+    /// its span for an index of VCF text, from a BCF record's `rlen` (the
+    /// read one, kept by bcftools unless it realigns the record, or a
+    /// split's); None reads it from the text
+    span: Option<(i64, i64)>,
 }
 
 struct Done {
@@ -382,6 +386,10 @@ impl Worker {
             vtype: 0,
             case_changed,
             check: false,
+            span: match from {
+                From::Bcf(_, rlen) if !changed && !cx.to_bcf => Some((pos0, pos0 + rlen)),
+                _ => None,
+            },
         };
         // the bytes written
         let start = d.out.len();
@@ -830,6 +838,7 @@ pub fn normalise_ops(
                     key: &d.aux[it.key.0..it.key.1],
                     vtype: it.vtype,
                     case_changed: it.case_changed,
+                    span: it.span,
                 });
                 if it.check {
                     buf.settle(&mut out)?;

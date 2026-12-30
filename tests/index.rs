@@ -96,6 +96,30 @@ fn view_keeps_a_gvcf_blocks_span_when_its_samples_go() {
     }
 }
 
+/// gvcfG.bcf is gvcf.vcf through `bcftools view -G -Ob`: its gVCF block keeps
+/// the rlen of a FORMAT/LEN it no longer has. bcftools indexes a record it
+/// leaves alone by the rlen it read, so view, `norm -d`, `norm -m-` and
+/// `norm -f` of it all write gvcfG.out.vcf.gz's index, not the text's.
+#[test]
+fn norm_indexes_a_bcf_record_by_the_rlen_it_was_read_with() {
+    let d = dir("gvcf-bcf");
+    let reference = d.join("ref.fa");
+    let mut fa = b">chr1\n".to_vec();
+    for _ in 0..200_001 / 60 + 1 {
+        fa.extend_from_slice(&[b'A'; 60]);
+        fa.push(b'\n');
+    }
+    std::fs::write(&reference, fa).unwrap();
+    let r = reference.to_str().unwrap();
+    for (name, args) in [("view", vec!["view"]), ("d", vec!["norm", "-d", "exact"]), ("m", vec!["norm", "-m-"]), ("f", vec!["norm", "-f", r])] {
+        let out = d.join(format!("{name}.vcf.gz"));
+        let o = mmvt().args(&args).args(["--quiet", "--no-provenance", "-Oz", "-W", "-o"]).arg(&out).arg(data("gvcfG.bcf")).output().unwrap();
+        assert!(o.status.success(), "{name}: {}", text(&o.stderr));
+        same(&out, &data("gvcfG.out.vcf.gz"));
+        same(Path::new(&format!("{}.csi", out.display())), &data("gvcfG.out.vcf.gz.csi"));
+    }
+}
+
 #[test]
 fn sort_concat_and_convert_index_as_view_does() {
     let d = dir("others");

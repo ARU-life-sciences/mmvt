@@ -6,8 +6,9 @@
 # and bcf85.vcf (a sequence that comes back, BCF-85). For each, what `bcftools view --no-version
 # --write-index` writes: X.out.vcf.gz with X.out.vcf.gz.csi and .tbi, and X.out.bcf with
 # X.out.bcf.csi; a file is missing where bcftools fails. And gvcf.vcf (a gVCF block sized by one
-# sample's FORMAT/LEN) through `view -G`: gvcfG.out.vcf.gz with .csi and .tbi. BCFTOOLS (bgzip beside it) must be bcftools 1.25 built
-# with libdeflate 1.27, the version mmvt's BGZF uses, so that the compressed bytes are the same.
+# sample's FORMAT/LEN) through `view -G`: gvcfG.out.vcf.gz with .csi and .tbi, and gvcfG.bcf. BCFTOOLS
+# (bgzip beside it) must be bcftools 1.25 built with libdeflate 1.27, the version mmvt's BGZF uses,
+# so that the compressed bytes are the same.
 # GEN: examples/region_gen.
 set -eu
 B=${BCFTOOLS:-bcftools}
@@ -33,6 +34,11 @@ printf '##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000>\n##contig=<ID=chr2,
 "$B" view --no-version -G -Oz -o gvcfG.out.vcf.gz -W gvcf.vcf
 "$B" view --no-version -G -Oz -o t.vcf.gz --write-index=tbi gvcf.vcf
 cmp t.vcf.gz gvcfG.out.vcf.gz && mv t.vcf.gz.tbi gvcfG.out.vcf.gz.tbi && rm t.vcf.gz
+# the same as BCF, whose block keeps the rlen of the FORMAT/LEN it lost: view and norm of it write
+# the same file and index (bcftools indexes a record it leaves alone by the rlen it read)
+"$B" view --no-version -G -Ob -o gvcfG.bcf gvcf.vcf
+"$B" norm --no-version -d exact -Oz -o t.vcf.gz -W gvcfG.bcf
+cmp t.vcf.gz gvcfG.out.vcf.gz && cmp t.vcf.gz.csi gvcfG.out.vcf.gz.csi && rm t.vcf.gz t.vcf.gz.csi
 for x in rg1 rg4 many12 bcf85; do
     in=$x.vcf.gz; [ $x = bcf85 ] && in=bcf85.vcf
     rm -f "$x.out.vcf.gz"* "$x.out.bcf"*
