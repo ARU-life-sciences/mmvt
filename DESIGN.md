@@ -28,7 +28,9 @@ ones are stratte's insertion events, apples/haplotype-windows and tidypopgen inp
   walked once (`BcfCtx::fast`), making htslib's checks (`bcf_record_check`) and the tests for the
   text path together; anything unusual, an error included, leaves it to the general path (parse,
   check, classify), which gives the error. The text of a record read through it is indexed once
-  (its tabs, and the `;`s in INFO), so a column or INFO value is a lookup. The value iterators,
+  (its tabs, and the `;`s in INFO), so a column or INFO value is a lookup; INFO text and the first
+  eight columns come from CHROM to INFO formatted alone (`bcf::format_sites`), so a String INFO
+  does not format every sample. The value iterators,
   shared by both, try the text first and the BCF values after. The BCF branches cost the VCF path
   instructions in those loops, and a call out of line costs more; reading a plain Integer or
   decimal in one pass, as the element is found, wins back more than they cost (docs/reader.md,

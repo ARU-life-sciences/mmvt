@@ -1,0 +1,117 @@
+# wall seconds (median of 3; '>900' = stopped after 900 s, run once) and peak RSS (MB, median): dev/reader/real_check.sh ... bench, 2 cores per job, one node per dataset and build; reader_bench -j 1, 'mmvt 0.1.1' and the build named, alternating on the same node; view/norm: bcftools 1.25 --threads 2 against mmvt -j 2; output to /dev/null. Jobs: aa2088a 859412 (kg_phased, gnomad_head), 860960 (kg_raw_head; OLD_TIMEOUT=900); 5cfd1b6 867411 (BCF input only)
+# data (downloaded 2026-12-29 to scratch, deleted afterwards; licences: 1000 Genomes data are open, gnomAD is CC0):
+#   kg_phased: 1000 Genomes 30x on GRCh38 (NYGC), 3,202 samples, phased SNV/indel chr22: http://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20201028_3202_phased/CCDG_14151_B01_GRM_WGS_2020-08-05_chr22.filtered.shapeit2-duohmm-phased.vcf.gz (519,930,289 bytes, last modified 2020-10-29); whole file; FORMAT GT; BCF 407,324,295 bytes
+#   gnomad_head: gnomAD v4.1 genomes sites chr22, https://storage.googleapis.com/gcp-public-data--gnomad/release/4.1/vcf/genomes/gnomad.genomes.v4.1.sites.chr22.vcf.bgz (8,731,339,280 bytes); its first 600,000,000 bytes: 61,496 complete BGZF blocks, cut at the last whole line and re-compressed (bgzip 1.25) to 525,336,524 bytes; 1,067,022 records, sites only, 240 INFO definitions (about 195 entries a record); BCF 451,784,543 bytes
+#   kg_raw_head: 1000 Genomes 30x raw calls with annotation, chr22: http://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20201028_3202_raw_GT_with_annot/20201028_CCDG_14151_B01_GRM_WGS_2020-08-05_chr22.recalibrated_variants.vcf.gz (27,944,653,807 bytes); its first 1,000,000,000 bytes: 103,513 complete BGZF blocks, cut at the last whole line, re-compressed to 970,735,450 bytes; 63,516 records, 3,202 samples, FORMAT GT:AB:AD:DP:GQ:PGT:PID:PL; BCF 1,020,743,046 bytes
+#   reference for norm: UCSC hg38 chr22, https://hgdownload.soe.ucsc.edu/goldenPath/hg38/chromosomes/chr22.fa.gz (51,834,845 bytes decompressed)
+#   NAME.bcf: bcftools 1.25 view --no-version -Ob of the VCF.gz
+# builds: aa2088a (one walk, one-pass numbers), 2cc0128 (+ info(name) by memmem: changes only reader_check query), 5cfd1b6 (+ BCF INFO text and the first eight columns from CHROM to INFO alone: changes only reader_check on BCF); mmvt view and norm do not use the reader's INFO or text accessors, so their lines from aa2088a stand for the final build
+file	input	task	tool	build	job	runs	wall_s_median	peak_rss_mb_median	checksum
+kg_phased	vcf.gz	count	reader_bench	0.1.1	859412	3	11.82	10	00001f574d4fed6e
+kg_phased	vcf.gz	count	reader_bench	aa2088a	859412	3	10.98	10	00001f574d4fed6e
+kg_phased	vcf.gz	gt	reader_bench	0.1.1	859412	3	55.41	10	00000000107a4d51
+kg_phased	vcf.gz	gt	reader_bench	aa2088a	859412	3	57.80	10	00000000107a4d51
+kg_phased	vcf.gz	fields	reader_bench	0.1.1	859412	3	104.91	10	279d884ac8c53113
+kg_phased	vcf.gz	fields	reader_bench	aa2088a	859412	3	103.43	10	279d884ac8c53113
+kg_phased	bcf	count	reader_bench	0.1.1	859412	3	11.50	17	00001f574d4fed6e
+kg_phased	bcf	count	reader_bench	aa2088a	859412	3	8.77	11	00001f574d4fed6e
+kg_phased	bcf	gt	reader_bench	0.1.1	859412	3	50.27	17	00000000107a4d51
+kg_phased	bcf	gt	reader_bench	aa2088a	859412	3	43.93	11	00000000107a4d51
+kg_phased	bcf	fields	reader_bench	0.1.1	859412	3	262.33	17	279d884ac8c53113
+kg_phased	bcf	fields	reader_bench	aa2088a	859412	3	282.44	11	279d884ac8c53113
+kg_phased	vcf.gz	view -Ou	bcftools	1.25	859412	3	127.63	6	-
+kg_phased	vcf.gz	view -Ou	mmvt	aa2088a	859412	3	141.58	35	-
+kg_phased	vcf.gz	view	bcftools	1.25	859412	3	238.60	5	-
+kg_phased	vcf.gz	view	mmvt	aa2088a	859412	3	147.91	30	-
+kg_phased	vcf.gz	norm -f REF	bcftools	1.25	859412	3	172.93	14	-
+kg_phased	vcf.gz	norm -f REF	mmvt	aa2088a	859412	3	18.81	70	-
+kg_phased	bcf	view -Ou	bcftools	1.25	859412	3	12.90	6	-
+kg_phased	bcf	view -Ou	mmvt	aa2088a	859412	3	11.19	75	-
+kg_phased	bcf	view	bcftools	1.25	859412	3	117.54	5	-
+kg_phased	bcf	view	mmvt	aa2088a	859412	3	108.47	37	-
+kg_phased	bcf	norm -f REF	bcftools	1.25	859412	3	124.29	14	-
+kg_phased	bcf	norm -f REF	mmvt	aa2088a	859412	3	78.64	83	-
+kg_phased	bcf	count	reader_bench	0.1.1	867411	3	11.35	17	00001f574d4fed6e
+kg_phased	bcf	count	reader_bench	5cfd1b6	867411	3	7.73	11	00001f574d4fed6e
+kg_phased	bcf	gt	reader_bench	0.1.1	867411	3	53.48	17	00000000107a4d51
+kg_phased	bcf	gt	reader_bench	5cfd1b6	867411	3	39.70	11	00000000107a4d51
+kg_phased	bcf	fields	reader_bench	0.1.1	867411	3	241.69	17	279d884ac8c53113
+kg_phased	bcf	fields	reader_bench	5cfd1b6	867411	3	102.40	11	279d884ac8c53113
+kg_phased	bcf	view -Ou	bcftools	1.25	867411	3	12.30	6	-
+kg_phased	bcf	view -Ou	mmvt	5cfd1b6	867411	3	15.72	66	-
+kg_phased	bcf	view	bcftools	1.25	867411	3	102.93	5	-
+kg_phased	bcf	view	mmvt	5cfd1b6	867411	3	107.27	38	-
+kg_phased	bcf	norm -f REF	bcftools	1.25	867411	3	123.80	14	-
+kg_phased	bcf	norm -f REF	mmvt	5cfd1b6	867411	3	91.31	70	-
+gnomad_head	vcf.gz	count	reader_bench	0.1.1	859412	3	2.54	10	00000b52dfd8af8e
+gnomad_head	vcf.gz	count	reader_bench	aa2088a	859412	3	2.51	10	00000b52dfd8af8e
+gnomad_head	vcf.gz	gt	reader_bench	0.1.1	859412	3	2.50	10	0000000000000000
+gnomad_head	vcf.gz	gt	reader_bench	aa2088a	859412	3	2.59	10	0000000000000000
+gnomad_head	vcf.gz	fields	reader_bench	0.1.1	859412	3	13.04	10	8eb78d4f8038821c
+gnomad_head	vcf.gz	fields	reader_bench	aa2088a	859412	3	9.99	10	8eb78d4f8038821c
+gnomad_head	bcf	count	reader_bench	0.1.1	859412	3	4.40	20	00000b52dfd8af8e
+gnomad_head	bcf	count	reader_bench	aa2088a	859412	3	3.19	12	00000b52dfd8af8e
+gnomad_head	bcf	gt	reader_bench	0.1.1	859412	3	4.42	20	0000000000000000
+gnomad_head	bcf	gt	reader_bench	aa2088a	859412	3	3.31	12	0000000000000000
+gnomad_head	bcf	fields	reader_bench	0.1.1	859412	3	59.57	20	8eb78d4f8038821c
+gnomad_head	bcf	fields	reader_bench	aa2088a	859412	3	12.37	11	8eb78d4f8038821c
+gnomad_head	vcf.gz	view -Ou	bcftools	1.25	859412	3	21.46	7	-
+gnomad_head	vcf.gz	view -Ou	mmvt	aa2088a	859412	3	13.26	41	-
+gnomad_head	vcf.gz	view	bcftools	1.25	859412	3	20.29	6	-
+gnomad_head	vcf.gz	view	mmvt	aa2088a	859412	3	17.80	31	-
+gnomad_head	vcf.gz	norm -f REF	bcftools	1.25	859412	3	36.62	22	-
+gnomad_head	vcf.gz	norm -f REF	mmvt	aa2088a	859412	3	3.74	51	-
+gnomad_head	bcf	view -Ou	bcftools	1.25	859412	3	3.74	7	-
+gnomad_head	bcf	view -Ou	mmvt	aa2088a	859412	3	3.66	64	-
+gnomad_head	bcf	view	bcftools	1.25	859412	3	8.77	6	-
+gnomad_head	bcf	view	mmvt	aa2088a	859412	3	10.13	43	-
+gnomad_head	bcf	norm -f REF	bcftools	1.25	859412	3	23.41	22	-
+gnomad_head	bcf	norm -f REF	mmvt	aa2088a	859412	3	8.14	73	-
+gnomad_head	bcf	count	reader_bench	0.1.1	867411	3	8.63	20	00000b52dfd8af8e
+gnomad_head	bcf	count	reader_bench	5cfd1b6	867411	3	4.98	12	00000b52dfd8af8e
+gnomad_head	bcf	gt	reader_bench	0.1.1	867411	3	8.39	20	0000000000000000
+gnomad_head	bcf	gt	reader_bench	5cfd1b6	867411	3	4.88	12	0000000000000000
+gnomad_head	bcf	fields	reader_bench	0.1.1	867411	3	122.31	20	8eb78d4f8038821c
+gnomad_head	bcf	fields	reader_bench	5cfd1b6	867411	3	23.93	11	8eb78d4f8038821c
+gnomad_head	bcf	view -Ou	bcftools	1.25	867411	3	6.21	7	-
+gnomad_head	bcf	view -Ou	mmvt	5cfd1b6	867411	3	5.55	72	-
+gnomad_head	bcf	view	bcftools	1.25	867411	3	17.73	6	-
+gnomad_head	bcf	view	mmvt	5cfd1b6	867411	3	17.09	42	-
+gnomad_head	bcf	norm -f REF	bcftools	1.25	867411	3	52.54	23	-
+gnomad_head	bcf	norm -f REF	mmvt	5cfd1b6	867411	3	13.28	68	-
+kg_raw_head	vcf.gz	count	reader_bench	0.1.1	860960	3	8.50	12	000000a0f9eb4cac
+kg_raw_head	vcf.gz	count	reader_bench	aa2088a	860960	3	8.38	12	000000a0f9eb4cac
+kg_raw_head	vcf.gz	gt	reader_bench	0.1.1	860960	3	14.69	13	0000000001566901
+kg_raw_head	vcf.gz	gt	reader_bench	aa2088a	860960	3	16.89	12	0000000001566901
+kg_raw_head	vcf.gz	fields	reader_bench	0.1.1	860960	3	76.29	12	ae3cfc3540e96a5c
+kg_raw_head	vcf.gz	fields	reader_bench	aa2088a	860960	3	67.31	12	ae3cfc3540e96a5c
+kg_raw_head	bcf	count	reader_bench	0.1.1	860960	3	9.85	27	000000a0f9eb4cac
+kg_raw_head	bcf	count	reader_bench	aa2088a	860960	3	9.98	25	000000a0f9eb4cac
+kg_raw_head	bcf	gt	reader_bench	0.1.1	860960	3	11.38	27	0000000001566901
+kg_raw_head	bcf	gt	reader_bench	aa2088a	860960	3	9.93	25	0000000001566901
+kg_raw_head	bcf	fields	reader_bench	0.1.1	860960	1	>900	NA	timeout
+kg_raw_head	bcf	fields	reader_bench	aa2088a	860960	3	111.02	26	ae3cfc3540e96a5c
+kg_raw_head	vcf.gz	view -Ou	bcftools	1.25	860960	3	61.50	14	-
+kg_raw_head	vcf.gz	view -Ou	mmvt	aa2088a	860960	3	53.59	110	-
+kg_raw_head	vcf.gz	view	bcftools	1.25	860960	3	99.82	14	-
+kg_raw_head	vcf.gz	view	mmvt	aa2088a	860960	3	77.36	48	-
+kg_raw_head	vcf.gz	norm -f REF	bcftools	1.25	860960	3	102.38	290	-
+kg_raw_head	vcf.gz	norm -f REF	mmvt	aa2088a	860960	3	12.81	171	-
+kg_raw_head	bcf	view -Ou	bcftools	1.25	860960	3	14.23	12	-
+kg_raw_head	bcf	view -Ou	mmvt	aa2088a	860960	3	11.63	78	-
+kg_raw_head	bcf	view	bcftools	1.25	860960	3	45.38	12	-
+kg_raw_head	bcf	view	mmvt	aa2088a	860960	3	38.45	48	-
+kg_raw_head	bcf	norm -f REF	bcftools	1.25	860960	3	52.30	289	-
+kg_raw_head	bcf	norm -f REF	mmvt	aa2088a	860960	3	34.66	191	-
+kg_raw_head	bcf	count	reader_bench	0.1.1	867411	3	10.23	27	000000a0f9eb4cac
+kg_raw_head	bcf	count	reader_bench	5cfd1b6	867411	3	8.47	25	000000a0f9eb4cac
+kg_raw_head	bcf	gt	reader_bench	0.1.1	867411	3	9.22	27	0000000001566901
+kg_raw_head	bcf	gt	reader_bench	5cfd1b6	867411	3	8.57	25	0000000001566901
+kg_raw_head	bcf	fields	reader_bench	0.1.1	867411	1	>900	NA	timeout
+kg_raw_head	bcf	fields	reader_bench	5cfd1b6	867411	3	95.04	26	ae3cfc3540e96a5c
+kg_raw_head	bcf	view -Ou	bcftools	1.25	867411	3	10.18	12	-
+kg_raw_head	bcf	view -Ou	mmvt	5cfd1b6	867411	3	9.35	81	-
+kg_raw_head	bcf	view	bcftools	1.25	867411	3	44.74	12	-
+kg_raw_head	bcf	view	mmvt	5cfd1b6	867411	3	35.08	45	-
+kg_raw_head	bcf	norm -f REF	bcftools	1.25	867411	3	51.82	289	-
+kg_raw_head	bcf	norm -f REF	mmvt	5cfd1b6	867411	3	40.44	191	-

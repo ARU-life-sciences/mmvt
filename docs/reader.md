@@ -80,32 +80,105 @@ GT. Counting records takes 0.4 to 1.3 s, where BGZF decompression sets the floor
 for noodles-vcf. Peak memory was under 80 MB in every run.
 Every run is in `dev/bench/results/2026-12-29-reader.tsv` (`dev/bench/reader.sh`).
 
-The same records as BCF (`bcftools view -Ob`), with the BGZF VCF from the same later job for
-comparison (job 850494; `dev/bench/results/2026-12-29-reader-bcf.tsv`). On BCF, `bcftools view
--Ou` copies records without parsing them, so it is not the every-field task there.
+The same records as BCF (`bcftools view -Ob`), with the BGZF VCF from the same job for comparison
+(job 859454; `dev/bench/results/2026-12-29-reader-onewalk.tsv`). On BCF, `bcftools view -Ou` copies
+records without parsing them, so it is not the every-field task there.
 
 | Task | bcftools on BCF: view / query | mmvt on BCF, 1 / 8 threads | mmvt on BGZF VCF, 1 / 8 threads |
 | --- | ---: | ---: | ---: |
-| 2 samples: every field | 3.53 / 10.48 | 3.66 / 0.95 | 5.04 / 1.13 |
-| 2 samples: GT | 4.64 | 2.09 / 0.62 | 1.63 / 0.55 |
-| 2 samples: count records | | 1.85 / 0.59 | 1.06 / 0.46 |
-| 100 samples: every field | 1.61 / 12.15 | 4.60 / 1.05 | 6.79 / 1.66 |
-| 100 samples: GT | 5.43 | 1.43 / 0.44 | 1.96 / 0.65 |
-| 100 samples: count records | | 0.92 / 0.31 | 1.24 / 0.41 |
+| 2 samples: every field | 4.68 / 10.82 | 3.43 / 0.79 | 4.97 / 0.96 |
+| 2 samples: GT | 5.79 | 1.82 / 0.64 | 1.78 / 0.66 |
+| 2 samples: count records | | 1.66 / 0.55 | 1.33 / 0.57 |
+| 100 samples: every field | 1.75 / 15.72 | 4.56 / 1.19 | 6.16 / 1.48 |
+| 100 samples: GT | 8.76 | 1.60 / 0.43 | 1.96 / 0.77 |
+| 100 samples: count records | | 1.11 / 0.35 | 1.19 / 0.46 |
 
-On one thread, every field reads a quarter to a third faster from BCF than from VCF, and 2.6 to 2.9
-times as fast as `bcftools query` prints it. With 100 samples every task is faster from BCF. With 2 samples,
-counting records and the genotype matrix are slower from BCF: the BCF path finds every INFO and
-FORMAT field of a record and checks it for the cases it reads through text, which the VCF path
-skips when only the fixed columns or GT are asked for. Peak memory was 17 to 21 MB on one thread
-and up to 106 MB on eight. Single-thread times on that node varied up to twofold for the same
-binary, so the one-thread columns are rough.
+A BCF record is walked once (`BcfCtx::fast`): the walk makes every check htslib's
+`bcf_record_check` makes and the tests for reading the record through its text, and a record
+that fails any of them goes the general way, which gives htslib's error at the same record.
+Against 0.1.1, counting the records of 2 samples takes 27% fewer instructions, the genotype matrix
+24% fewer and every field 15% fewer; at 100 samples, 13%, 6% and 3% fewer (cachegrind on 200,000
+and 20,000 records; `dev/bench/results/2026-12-29-reader-cachegrind.tsv`).
+BCF is also read into buffers of one size, which the allocator reuses (0.1.1 took 60,168 page
+faults counting the 2-sample records, now 6,227). In 5 alternating runs on one thread (job 860475;
+`2026-12-29-reader-onewalk.rb5.tsv`), the medians fell from 2.34 to 1.39 s (count), 2.25 to 1.30 s
+(GT) and 4.38 to 3.40 s (every field) at 2 samples, and from 1.39 to 0.95 s (count) at 100. With 2
+samples, counting records from BCF still costs a little more than from BGZF VCF: the BCF walk
+visits every INFO and FORMAT field, as htslib's check does, where the VCF path only finds the
+fixed columns. Peak memory was 11 to 15 MB on one thread and up to 80 MB on eight. Single-thread
+times on these shared nodes varied up to twofold for the same binary, so the one-thread columns
+are rough.
 
-Reading BCF through the same API costs the VCF path a little. In instructions (cachegrind, on
-20,000 records of 100 samples and 200,000 of 2), reading every field takes 8.2% and 6.4% more than
-before BCF support (239d906), and counting records or the genotype matrix 0.1 to 1.2% more. In
-the same job, on eight threads, every field took 3 to 6% longer and the rest was within noise.
-`Elems` in `src/reader/value.rs` says where the cost comes from and what was tried.
+Reading BCF through the same API costs the VCF path instructions in the value iterators (`Elems`
+in `src/reader/value.rs`); reading a plain Integer (1 to 9 digits) or decimal (up to 15 digits,
+no exponent) in one pass, as the element is found, more than makes up for it. In instructions, on
+20,000 records of 100 samples and 200,000 of 2 (plain VCF), reading every field took 1,456M and
+858M before BCF support (239d906), 1,576M and 913M in 0.1.1, and takes 1,426M and 754M now (-2.1%
+and -12.0% against 239d906; job 867423). Counting records and the genotype matrix take 0.1 to 1.3%
+more than at 239d906, as in 0.1.1. In the 5 alternating runs, every field of 2 samples took 3.84 s from
+plain VCF (0.1.1: 5.33 s) and 4.80 s from BGZF (7.13 s); the differences on count and GT were
+within the node's noise.
+
+`info(name)` on VCF looks for the name in the INFO column: entry by entry when the column is
+short, and with a substring search (memmem) over a column longer than 64 bytes, keeping the first
+occurrence that starts an entry and is its key. Looking up every INFO field the header defines,
+one by one, as `reader_check query` does, took 780 s on 1,067,022 gnomAD records (240 INFO
+definitions, about 195 entries per record) when every lookup walked the entries; on 20,000 of
+them it took 9.77 s that way and takes 1.79 s now, against 0.86 s for `bcftools query`. Walking
+the fields (`info_fields()`, as `reader_bench fields` does) reads all 1,067,022 records in 10 s.
+
+On BCF, an INFO entry's text (`Info::raw`, and `str()` of a String) and the first eight columns
+come from CHROM to INFO formatted alone, not from the whole record: a record of 3,202 samples
+formatted every sample's GT to give one String INFO. Reading every field of the first 300
+records of the phased 1000 Genomes chr22 BCF (`reader_bench fields`, which reads String INFO
+values) took 576M instructions and takes 244M (the VCF: 326M); counting, the genotype matrix and
+every field of the 2- and 100-sample records changed by -0.8% to +0.4%
+(`dev/bench/results/2026-12-30-reader-sites-cachegrind.tsv`). On the whole files (job 867411, one
+thread, alternating with 0.1.1), every field of the phased 1000 Genomes BCF took 102.4 s (0.1.1:
+241.7 s; the BGZF VCF takes 103.4 s), of the gnomAD BCF 23.9 s (122.3 s), and of the raw-calls BCF
+95.0 s, where 0.1.1 was stopped after 900 s.
+
+### Real data
+
+The reader, `mmvt view` and `mmvt norm` against bcftools 1.25 (`dev/reader/real_check.sh`;
+`dev/bench/results/2026-12-29-real-checks.tsv` and `2026-12-29-real-bench.tsv` name the files
+exactly): 1000 Genomes 30x chr22, phased (3,202 samples, GT only, the whole file); the first
+600 MB of gnomAD v4.1 genomes chr22 (1,067,022 sites, 240 INFO definitions); and the first 1 GB of
+the 1000 Genomes raw chr22 calls (3,202 samples, `GT:AB:AD:DP:GQ:PGT:PID:PL`). Each was checked as
+BGZF VCF and as the BCF bcftools writes from it, every output whole, by md5 and byte count.
+
+Every check gave bcftools' bytes but one, which differs by design. On the final build (5cfd1b6,
+job 867408), the 8 BCF checks on each file (`reader_check view` on 1 and 4 threads and through
+text, `query`, `raw`; `mmvt view` to VCF and to BCF; `mmvt norm`) gave the same bytes as bcftools,
+24 of 24. The VCF checks ran on aa2088a (jobs 859411 and 859328; 21 of 22 the same), and the query checks again
+on 2cc0128 (job 861522; 6 of 6). Later commits do not change those paths. The difference is
+`mmvt norm` on the gnomAD VCF. gnomAD writes floats with trailing zeros (`SOR=2.30300`,
+`AF=0.00000`) and puts `##FILTER=<ID=PASS>` after other header lines. htslib writes every record
+again (`SOR=2.303`, `AF=0`, PASS first), while mmvt norm copies the bytes of records it leaves
+alone (docs/divergences.md), so all 1,067,022 records differ, in INFO only. On the VCF that
+`bcftools view` writes from that file, `mmvt norm` and `bcftools norm` agree byte for byte (3
+records realigned). No bcftools bug turned up.
+
+Wall seconds, medians of 3 on one node per file, one thread, `reader_bench` of 0.1.1 and of this
+build alternating (BCF: 5cfd1b6, job 867411; BGZF VCF: aa2088a, jobs 859412 and 860960, which the
+later commits do not change for VCF):
+
+| File (records) | Input | count | GT | every field |
+| --- | --- | ---: | ---: | ---: |
+| 1000 Genomes phased (1,070,401) | BCF | 11.35 → 7.73 | 53.48 → 39.70 | 241.69 → 102.40 |
+| | BGZF VCF | 11.82 → 10.98 | 55.41 → 57.80 | 104.91 → 103.43 |
+| gnomAD (1,067,022) | BCF | 8.63 → 4.98 | 8.39 → 4.88 | 122.31 → 23.93 |
+| | BGZF VCF | 2.54 → 2.51 | 2.50 → 2.59 | 13.04 → 9.99 |
+| 1000 Genomes raw calls (63,516) | BCF | 10.23 → 8.47 | 9.22 → 8.57 | > 900 → 95.04 |
+| | BGZF VCF | 8.50 → 8.38 | 14.69 → 16.89 | 76.29 → 67.31 |
+
+The three BCF runs shared one node, which made the gnomAD BCF times about twice those of an
+earlier job on its own node (count 3.19 s, every field 12.37 s at aa2088a). `mmvt norm -f` against
+`bcftools norm -f` on 2 threads took 18.8 s against 172.9 s (phased VCF), 3.7 against 36.6
+(gnomAD VCF) and 12.8 against 102.4 (raw VCF). mmvt norm copies the records it does not move. On
+BCF the times were 91.3 against 123.8, 13.3 against 52.5 and 40.4 against 51.8. `mmvt view` ranged
+from 38% faster than `bcftools view` (phased VCF to VCF, 147.9 s against 238.6 s) to 28% slower
+(phased BCF to BCF, 15.7 s against 12.3 s; `dev/bench/results/2026-12-29-real-bench.tsv`).
 
 ## How strictly it reads
 
@@ -244,3 +317,16 @@ Where a text notion has no BCF counterpart:
   `mmvt::bcf`), and a cut-short file says which record is incomplete.
 - `header_warnings()` gives the warnings from reading the BCF's dictionary, then those from
   reading its header text.
+
+BCFs written by older htslib read as bcftools 1.25 reads them. `dev/reader/old_bcf.sh` writes
+random VCFs as BCF with each bcftools build on the farm (1.9 with htslib 1.9, 1.10.2, 1.19.1, 1.20
+from a container and a module build, 1.21, 1.21.1, 1.21.2, 1.22, 1.22.1, 1.22.2, 1.23.1, 1.23.2
+and 1.24) and checks the reader, `mmvt view` and `mmvt norm` on each against bcftools 1.25: 10,842
+BCFs with 2,783,726 records from 800 seeds, none different (job 859238;
+`dev/bench/results/2026-12-29-old-htslib-bcf.tsv`), and on the final build another 10,862 BCFs
+with 2,828,688 records from 800 other seeds, none different (job 867421;
+`2026-12-30-old-htslib-bcf-final.tsv`). The bytes of BCFs from htslib 1.22.x and
+older differ from 1.25's for most inputs; from 1.23.1 on they are the same. htslib 1.9 stores
+integers in the reserved range (395 of its 795 BCFs), which bcftools 1.25 prints and reads back
+from the VCF it writes as missing; mmvt reads them as missing, so the script compares its output
+with bcftools reading that VCF.

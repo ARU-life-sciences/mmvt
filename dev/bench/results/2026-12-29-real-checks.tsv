@@ -1,0 +1,86 @@
+# mmvt against bcftools 1.25 (htslib 1.25) on real data: dev/reader/real_check.sh BIN NAME.vcf.gz chr22.fa OUT checks|query (ONLY=bcf for 5cfd1b6); one core per dataset (mmvt -j 1, reader_check -j 4 where shown); 'same' = the same md5 and byte count of the whole output, both exit 0
+# data (downloaded 2026-12-29 to scratch, deleted afterwards; licences: 1000 Genomes data are open, gnomAD is CC0):
+#   kg_phased: 1000 Genomes 30x on GRCh38 (NYGC), 3,202 samples, phased SNV/indel chr22: http://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20201028_3202_phased/CCDG_14151_B01_GRM_WGS_2020-08-05_chr22.filtered.shapeit2-duohmm-phased.vcf.gz (519,930,289 bytes, last modified 2020-10-29); whole file; FORMAT GT; BCF 407,324,295 bytes
+#   gnomad_head: gnomAD v4.1 genomes sites chr22, https://storage.googleapis.com/gcp-public-data--gnomad/release/4.1/vcf/genomes/gnomad.genomes.v4.1.sites.chr22.vcf.bgz (8,731,339,280 bytes); its first 600,000,000 bytes: 61,496 complete BGZF blocks, cut at the last whole line and re-compressed (bgzip 1.25) to 525,336,524 bytes; 1,067,022 records, sites only, 240 INFO definitions (about 195 entries a record); BCF 451,784,543 bytes
+#   kg_raw_head: 1000 Genomes 30x raw calls with annotation, chr22: http://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20201028_3202_raw_GT_with_annot/20201028_CCDG_14151_B01_GRM_WGS_2020-08-05_chr22.recalibrated_variants.vcf.gz (27,944,653,807 bytes); its first 1,000,000,000 bytes: 103,513 complete BGZF blocks, cut at the last whole line, re-compressed to 970,735,450 bytes; 63,516 records, 3,202 samples, FORMAT GT:AB:AD:DP:GQ:PGT:PID:PL; BCF 1,020,743,046 bytes
+#   reference for norm: UCSC hg38 chr22, https://hgdownload.soe.ucsc.edu/goldenPath/hg38/chromosomes/chr22.fa.gz (51,834,845 bytes decompressed)
+#   NAME.bcf: bcftools 1.25 view --no-version -Ob of the VCF.gz
+# builds: aa2088a (one walk, one-pass numbers), 2cc0128 (+ info(name) by memmem: changes only reader_check query), 5cfd1b6 (+ BCF INFO text and the first eight columns from CHROM to INFO alone: changes only reader_check on BCF); mmvt view and norm do not use the reader's INFO or text accessors, so their lines from aa2088a stand for the final build
+# 'VCF mmvt norm' differs on gnomad_head by design: gnomAD writes floats with trailing zeros (SOR=2.30300, AF=0.00000) and puts ##FILTER=<ID=PASS> after other lines; htslib writes them again (SOR=2.303, AF=0, PASS first) and mmvt norm copies the bytes of records it does not move (docs/divergences.md): all 1,067,022 records differ in INFO only. On the VCF bcftools view writes from it, mmvt norm = bcftools norm (the 'of bcftools view's VCF' line, job 859328, aa2088a; 3 records realigned)
+file	check	build	job	same	bytes_bcftools	bytes_mmvt	exit	sec_bcftools	sec_mmvt
+kg_phased	VCF reader_check view	aa2088a	859411	yes	15000177101	15000177101	0/0	257.5	349.3
+kg_phased	VCF reader_check view -j 4	aa2088a	859411	yes	15000177101	15000177101	0/0	257.5	496.7
+kg_phased	VCF reader_check query	aa2088a	859411	yes	14119898061	14119898061	0/0	342.4	536.2
+kg_phased	VCF mmvt view	aa2088a	859411	yes	15000177101	15000177101	0/0	257.5	370.8
+kg_phased	VCF mmvt view -O u	aa2088a	859411	yes	7404033648	7404033648	0/0	156.0	203.7
+kg_phased	VCF mmvt norm	aa2088a	859411	yes	15000177101	15000177101	0/0	292.4	60.1
+kg_phased	VCF mmvt norm -O u	aa2088a	859411	yes	7404033648	7404033648	0/0	158.1	203.4
+kg_phased	BCF reader_check view	aa2088a	859411	yes	15000177101	15000177101	0/0	162.7	649.6
+kg_phased	BCF reader_check view -j 4	aa2088a	859411	yes	15000177101	15000177101	0/0	162.7	649.5
+kg_phased	BCF reader_check view --bcf-text	aa2088a	859411	yes	15000177101	15000177101	0/0	162.7	663.3
+kg_phased	BCF reader_check query	aa2088a	859411	yes	14119898061	14119898061	0/0	223.8	643.7
+kg_phased	BCF reader_check raw	aa2088a	859411	yes	48356965191	48356965191	0/0	421.5	458.5
+kg_phased	BCF mmvt view	aa2088a	859411	yes	15000177101	15000177101	0/0	162.7	194.8
+kg_phased	BCF mmvt view -O u	aa2088a	859411	yes	7404033648	7404033648	0/0	31.5	46.1
+kg_phased	BCF mmvt norm	aa2088a	859411	yes	15000177101	15000177101	0/0	170.2	202.4
+kg_phased	VCF reader_check query	2cc0128	861522	yes	14119898061	14119898061	0/0	407.6	673.0
+kg_phased	BCF reader_check query	2cc0128	861522	yes	14119898061	14119898061	0/0	269.6	754.9
+kg_phased	BCF reader_check view	5cfd1b6	867408	yes	15000177101	15000177101	0/0	163.3	361.4
+kg_phased	BCF reader_check view -j 4	5cfd1b6	867408	yes	15000177101	15000177101	0/0	163.3	288.8
+kg_phased	BCF reader_check view --bcf-text	5cfd1b6	867408	yes	15000177101	15000177101	0/0	163.3	506.3
+kg_phased	BCF reader_check query	5cfd1b6	867408	yes	14119898061	14119898061	0/0	229.9	479.1
+kg_phased	BCF reader_check raw	5cfd1b6	867408	yes	48356965191	48356965191	0/0	284.2	288.0
+kg_phased	BCF mmvt view	5cfd1b6	867408	yes	15000177101	15000177101	0/0	163.3	126.3
+kg_phased	BCF mmvt view -O u	5cfd1b6	867408	yes	7404033648	7404033648	0/0	26.6	34.6
+kg_phased	BCF mmvt norm	5cfd1b6	867408	yes	15000177101	15000177101	0/0	106.8	130.0
+gnomad_head	VCF reader_check view	aa2088a	859411	yes	3751542195	3751542195	0/0	57.5	84.9
+gnomad_head	VCF reader_check view -j 4	aa2088a	859411	yes	3751542195	3751542195	0/0	57.5	87.4
+gnomad_head	VCF reader_check query	aa2088a	859411	yes	1501558718	1501558718	0/0	86.2	779.8
+gnomad_head	VCF mmvt view	aa2088a	859411	yes	3751542195	3751542195	0/0	57.5	65.6
+gnomad_head	VCF mmvt view -O u	aa2088a	859411	yes	1872749685	1872749685	0/0	39.3	47.8
+gnomad_head	VCF mmvt norm	aa2088a	859411	no	3751542195	4027630646	0/0	93.3	22.7
+gnomad_head	VCF mmvt norm -O u	aa2088a	859411	yes	1872749685	1872749685	0/0	74.2	48.5
+gnomad_head	VCF mmvt norm, of bcftools view's VCF	aa2088a	859328	yes	3751542195	3751542195	0/0	NA	NA
+gnomad_head	BCF reader_check view	aa2088a	859411	yes	3751542195	3751542195	0/0	31.4	81.5
+gnomad_head	BCF reader_check view -j 4	aa2088a	859411	yes	3751542195	3751542195	0/0	31.4	82.9
+gnomad_head	BCF reader_check view --bcf-text	aa2088a	859411	yes	3751542195	3751542195	0/0	31.4	90.2
+gnomad_head	BCF reader_check query	aa2088a	859411	yes	1501558718	1501558718	0/0	60.0	96.0
+gnomad_head	BCF reader_check raw	aa2088a	859411	yes	11198791386	11198791386	0/0	84.8	71.8
+gnomad_head	BCF mmvt view	aa2088a	859411	yes	3751542195	3751542195	0/0	31.4	32.5
+gnomad_head	BCF mmvt view -O u	aa2088a	859411	yes	1872749685	1872749685	0/0	14.4	15.5
+gnomad_head	BCF mmvt norm	aa2088a	859411	yes	3751542195	3751542195	0/0	65.1	34.3
+gnomad_head	VCF reader_check query	2cc0128	861522	yes	1501558718	1501558718	0/0	1314.5	1160.8
+gnomad_head	BCF reader_check query	2cc0128	861522	yes	1501558718	1501558718	0/0	591.3	803.8
+gnomad_head	BCF reader_check view	5cfd1b6	867408	yes	3751542195	3751542195	0/0	30.2	72.5
+gnomad_head	BCF reader_check view -j 4	5cfd1b6	867408	yes	3751542195	3751542195	0/0	30.2	66.9
+gnomad_head	BCF reader_check view --bcf-text	5cfd1b6	867408	yes	3751542195	3751542195	0/0	30.2	71.4
+gnomad_head	BCF reader_check query	5cfd1b6	867408	yes	1501558718	1501558718	0/0	46.6	87.9
+gnomad_head	BCF reader_check raw	5cfd1b6	867408	yes	11198791386	11198791386	0/0	72.2	64.2
+gnomad_head	BCF mmvt view	5cfd1b6	867408	yes	3751542195	3751542195	0/0	30.2	28.6
+gnomad_head	BCF mmvt view -O u	5cfd1b6	867408	yes	1872749685	1872749685	0/0	13.3	13.3
+gnomad_head	BCF mmvt norm	5cfd1b6	867408	yes	3751542195	3751542195	0/0	53.1	28.3
+kg_raw_head	VCF reader_check view	aa2088a	859411	yes	6757285364	6757285364	0/0	123.3	276.3
+kg_raw_head	VCF reader_check view -j 4	aa2088a	859411	yes	6757285364	6757285364	0/0	123.3	279.9
+kg_raw_head	VCF reader_check query	aa2088a	859411	yes	8766868700	8766868700	0/0	200.5	353.0
+kg_raw_head	VCF mmvt view	aa2088a	859411	yes	6757285364	6757285364	0/0	123.3	178.6
+kg_raw_head	VCF mmvt view -O u	aa2088a	859411	yes	7020034955	7020034955	0/0	101.9	125.3
+kg_raw_head	VCF mmvt norm	aa2088a	859411	yes	6757285364	6757285364	0/0	136.5	37.1
+kg_raw_head	VCF mmvt norm -O u	aa2088a	859411	yes	7020034955	7020034955	0/0	100.3	133.4
+kg_raw_head	BCF reader_check view	aa2088a	859411	yes	6757285364	6757285364	0/0	76.1	304.1
+kg_raw_head	BCF reader_check view -j 4	aa2088a	859411	yes	6757285364	6757285364	0/0	76.1	322.7
+kg_raw_head	BCF reader_check view --bcf-text	aa2088a	859411	yes	6757285364	6757285364	0/0	76.1	336.1
+kg_raw_head	BCF reader_check query	aa2088a	859411	yes	8766868700	8766868700	0/0	146.9	358.0
+kg_raw_head	BCF reader_check raw	aa2088a	859411	yes	20468968761	20468968761	0/0	170.2	187.2
+kg_raw_head	BCF mmvt view	aa2088a	859411	yes	6757285364	6757285364	0/0	76.1	84.8
+kg_raw_head	BCF mmvt view -O u	aa2088a	859411	yes	7020034955	7020034955	0/0	38.8	35.4
+kg_raw_head	BCF mmvt norm	aa2088a	859411	yes	6757285364	6757285364	0/0	78.1	86.1
+kg_raw_head	VCF reader_check query	2cc0128	861522	yes	8766868700	8766868700	0/0	195.4	357.3
+kg_raw_head	BCF reader_check query	2cc0128	861522	yes	8766868700	8766868700	0/0	136.8	377.8
+kg_raw_head	BCF reader_check view	5cfd1b6	867408	yes	6757285364	6757285364	0/0	76.4	282.7
+kg_raw_head	BCF reader_check view -j 4	5cfd1b6	867408	yes	6757285364	6757285364	0/0	76.4	289.0
+kg_raw_head	BCF reader_check view --bcf-text	5cfd1b6	867408	yes	6757285364	6757285364	0/0	76.4	356.5
+kg_raw_head	BCF reader_check query	5cfd1b6	867408	yes	8766868700	8766868700	0/0	148.9	350.1
+kg_raw_head	BCF reader_check raw	5cfd1b6	867408	yes	20468968761	20468968761	0/0	179.2	205.0
+kg_raw_head	BCF mmvt view	5cfd1b6	867408	yes	6757285364	6757285364	0/0	76.4	90.4
+kg_raw_head	BCF mmvt view -O u	5cfd1b6	867408	yes	7020034955	7020034955	0/0	42.2	39.2
+kg_raw_head	BCF mmvt norm	5cfd1b6	867408	yes	6757285364	6757285364	0/0	81.2	80.2
