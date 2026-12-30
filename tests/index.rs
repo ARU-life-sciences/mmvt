@@ -334,6 +334,49 @@ fn the_builder_rebuilds_bcftools_index_from_offsets() {
     }
 }
 
+/// BCF from VCF to a pipe holds its header back (32 chunks) until it knows
+/// the names missing from it; with -W to a FIFO the header goes out in the
+/// middle of the run, and the data and index are those written to a file.
+#[cfg(unix)]
+#[test]
+fn bcf_held_back_for_a_pipe_is_indexed_as_the_file_is() {
+    use std::fmt::Write as _;
+    let d = dir("held");
+    let mut vcf = String::from("##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000000>\n");
+    vcf.push_str("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    for i in 1..=10_000u32 {
+        let info = if i % 5000 == 50 { "EARLY=1" } else { "." };
+        let alt = if i % 7 == 0 { "C,G" } else { "C" };
+        writeln!(vcf, "chr1\t{}\t.\tA\t{alt}\t50\tPASS\t{info}", i * 10).unwrap();
+    }
+    let input = d.join("in.vcf");
+    std::fs::write(&input, vcf).unwrap();
+    for args in [&["view"][..], &["norm", "-m-"]] {
+        let file = d.join("file.bcf");
+        let o = mmvt().args(args).args(["--quiet", "--no-provenance", "-Ob", "-W", "-o"]).arg(&file).arg(&input).output().unwrap();
+        assert!(o.status.success(), "{args:?}: {}", text(&o.stderr));
+        let fifo = d.join("fifo.bcf");
+        let _ = std::fs::remove_file(&fifo);
+        let _ = std::fs::remove_file(d.join("fifo.bcf.csi"));
+        assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let reader = {
+            let fifo = fifo.clone();
+            std::thread::spawn(move || std::fs::read(fifo).unwrap())
+        };
+        let o = mmvt()
+            .args(args)
+            .args(["--quiet", "--no-provenance", "-j", "3", "--chunk-bytes", "4096", "-Ob", "-W", "-o"])
+            .arg(&fifo)
+            .arg(&input)
+            .output()
+            .unwrap();
+        let got = reader.join().unwrap();
+        assert!(o.status.success(), "{args:?}: {}", text(&o.stderr));
+        assert!(got == std::fs::read(&file).unwrap(), "{args:?}: the FIFO's data differ from the file's");
+        same(&d.join("fifo.bcf.csi"), &d.join("file.bcf.csi"));
+    }
+}
+
 #[test]
 fn bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning() {
     let d = dir("bcf85");

@@ -84,8 +84,9 @@ htslib assumes for it (docs/undeclared.md). With `-W`:
   offset moved by the header's growth, which is also what `bcftools index` makes of mmvt's file.
   Where no record written uses such a name, the header, data and index are bcftools'.
 
-`dev/index/fuzz_diff.sh` checks each of these against bcftools (GEN3), and
-`an_index_follows_the_header_names_missing_from_it_make` in tests/index.rs.
+`dev/index/fuzz_diff.sh` checks each of these against bcftools (GEN3), and tests/index.rs has
+`an_index_follows_the_header_names_missing_from_it_make` and, for BCF held back for a FIFO whose
+header goes out in the middle of the run, `bcf_held_back_for_a_pipe_is_indexed_as_the_file_is`.
 
 ## Indexing the finished file instead
 
@@ -144,11 +145,13 @@ from the contig lengths.
 
 `dev/index/fuzz_diff.sh` (dev/README.md) runs bcftools 1.25 and mmvt with `--write-index` on random
 sorted VCFs (`view` from VCF and BCF to all three outputs at random levels, `-j 1` and `-j 8`,
-`view -G` and `-s`, `sort`, `concat`, `norm`, unsorted records and contigs that come back),
-compares exit status, data and index bytes, re-indexes mmvt's file with `bcftools index` and
-`tabix`, and queries region lists through both indexes. On 2026-12-30, 950 seeds (900 of 3,000
-records, 50 of 30,000) made 53,406 checks, none different; of 11,660 re-indexed files, 104 had
-another index, all for the two reasons above (82 CSIs without contig lengths, 22 BCF-08).
+`view -G` and `-s`, `sort`, `concat` with and without `-a`, `-d`, `-r` and `-G`, `norm`, unsorted
+records and contigs that come back, and `view` and `norm` on records that use names missing from
+the header, to files and to a FIFO), compares exit status, data and index bytes, re-indexes
+mmvt's file with `bcftools index` and `tabix`, and queries region lists through both indexes. On
+2026-12-30, 950 seeds (900 of 3,000 records, 50 of 30,000) made 91,009 checks, none different
+(32,490 of them with names missing from the header); of 23,812 re-indexed files, 104 had another
+index, all for the two reasons above (82 CSIs without contig lengths, 22 BCF-08).
 `tests/index.rs` holds bcftools' outputs and indexes for fixed inputs.
 
 ## Performance

@@ -31,13 +31,15 @@
 # and mmvt's index bcftools' with every offset moved by the header's growth (csishift.py). Where
 # bcftools refuses (view to BCF: "Unchecked error"; norm to VCF: "Invalid BCF") and mmvt writes,
 # mmvt's index must be what `bcftools index` (tabix) makes of mmvt's file. BCF to a FIFO (the
-# header held back until it can be written) must give the file's bytes and index.
+# header held back until it can be written; 4 KiB chunks, and one seed in two a VCF of over 32
+# chunks, so released before the input ends)
+# must give the file's bytes and index, unless mmvt refuses with the documented error for a name
+# first used after the 32 chunks held back (counted as "FIFO late name").
 #
-# Prints `N checks, M differ; K htslib re-index checks, L differ (by cause: see cause())`; KEEP=1
-# keeps the
-# data of seeds that differ. BCFTOOLS (bgzip and tabix beside it; bcftools 1.25 built with the
-# libdeflate mmvt uses, else compressed bytes differ), MMVT, GEN (region_gen), GEN2 (gen_vcf,
-# optional): the binaries.
+# Prints `N checks, M differ; K htslib re-index checks, L differ (by cause: see cause())` and the
+# checks by command; KEEP=1 keeps the data of seeds that differ. BCFTOOLS (bgzip and tabix beside
+# it; bcftools 1.25 built with the libdeflate mmvt uses, else compressed bytes differ), MMVT, GEN
+# (region_gen), GEN2 (gen_vcf, optional), GEN3 (gen_multi, optional): the binaries.
 # For LSF arrays, FIRST_SEED can be an expression of $LSB_JOBINDEX.
 set -u
 B=${BCFTOOLS:-bcftools}
@@ -57,6 +59,9 @@ bad=0
 post=0
 postbad=0
 declare -A why
+# checks per command and options (printed at the end)
+declare -A arm
+count() { arm[$1]=$((${arm[$1]:-0} + 1)); }
 
 # fail MSG: one difference
 fail() {
@@ -85,6 +90,12 @@ pair() {
     "$M" "$cmd" --no-provenance --quiet -j $j "$@" -o "m.$name.$ext" > m.err 2>&1
     local me=$?
     checks=$((checks + 1))
+    local a=$cmd
+    if [ "$cmd" = concat ]; then
+        case " $* " in *" -a "*) a="$a -a" ;; esac
+    fi
+    case " $* " in *" -G "*) a="$a -G" ;; esac
+    count "$a"
     both=0
     if [ $((be == 0)) -ne $((me == 0)) ]; then
         fail "$cmd $* -j $j: exit bcftools $be, mmvt $me"
@@ -179,7 +190,8 @@ query() {
 }
 
 # rebuilt FILE: whether the index beside mmvt's FILE is what bcftools index (tabix: -t) makes of
-# it, or differs for a cause cause() names (counted in why[]); 1 for a difference without one
+# it, or differs for a cause cause() names (counted in why[]); 1 for a difference without one (not
+# rm's exit status: the rm on PATH can fail now and then on a cluster node)
 rebuilt() {
     local f=$1 i c t=csi args=()
     i=$(idx "$f")
@@ -191,14 +203,14 @@ rebuilt() {
         rm -rf re
         return 1
     fi
+    local ok=0
     if ! cmp -s "re/x.$t" "$i"; then
         c=$(cause "$f" undeclared-index-differs $t)
         postbad=$((postbad + 1)); why[$c]=$((${why[$c]:-0} + 1))
-        rm -rf re
-        [ "$c" != undeclared-index-differs ]
-        return
+        [ "$c" = undeclared-index-differs ] && ok=1
     fi
     rm -rf re
+    return $ok
 }
 
 # upair NAME EXT CMD ARGS...: CMD on u/raw.vcf (names missing from its header) through bcftools
@@ -215,6 +227,7 @@ upair() {
     "$M" "$cmd" --no-provenance --quiet -j 3 --chunk-bytes 4096 "$@" -o "$m3" u/raw.vcf > /dev/null 2>&1
     local m3e=$?
     checks=$((checks + 1))
+    count "undeclared $cmd .$ext"
     local what="undeclared: $cmd $* -o .$ext"
     if [ $((me == 0)) -ne $((m3e == 0)) ]; then
         fail "$what: exit -j 1 $me, -j 3 $m3e"
@@ -256,17 +269,26 @@ upair() {
     fi
     if [ "$ext" = bcf ] && [ $((RANDOM % 2)) = 0 ]; then
         # to a FIFO: BCF from VCF is held back until its header can be written
+        # (4 KiB chunks, the smallest; a name first used after 32 chunks is the documented error for
+        # a pipe, docs/undeclared.md)
         rm -f f.bcf f.bcf.csi got.bcf
         mkfifo f.bcf
-        cat f.bcf > got.bcf &
-        "$M" "$cmd" --no-provenance --quiet -j 3 --chunk-bytes 4096 "$@" -o f.bcf u/raw.vcf > /dev/null 2>&1
+        timeout 300 cat f.bcf > got.bcf &
+        timeout 300 "$M" "$cmd" --no-provenance --quiet -j 3 --chunk-bytes 4096 "$@" -o f.bcf u/raw.vcf > f.err 2>&1
         local fe=$?
         wait
         checks=$((checks + 1))
-        if [ $fe != 0 ] || ! cmp -s got.bcf "$m" || ! cmp -s f.bcf.csi "$(idx "$m")"; then
-            fail "$what: to a FIFO (exit $fe), not the file's data and index"
+        local big=""
+        [ "$(wc -c < u/raw.vcf)" -gt $((32 * 4096)) ] && big=" over 32 chunks"
+        if [ $fe = 1 ] && grep -q 'after the BCF header was written to stdout without the line' f.err; then
+            count "undeclared $cmd FIFO late name"
+        else
+            count "undeclared $cmd FIFO$big"
+            if [ $fe != 0 ] || ! cmp -s got.bcf "$m" || ! cmp -s f.bcf.csi "$(idx "$m")"; then
+                fail "$what: to a FIFO (exit $fe), not the file's data and index"
+            fi
         fi
-        rm -f f.bcf f.bcf.csi got.bcf
+        rm -f f.bcf f.bcf.csi got.bcf f.err
     fi
 }
 
@@ -394,7 +416,11 @@ EOF
     fi
     if [ -n "${GEN3:-}" ]; then
         mkdir -p u
-        if "$GEN3" --seed "$seed" --out u --undeclared --records $((150 + seed % 5 * 60)) > u/log 2>&1; then
+        # one seed in two big enough (over 32 chunks of 4 KiB) that BCF held back for a FIFO goes out
+        # before the input ends
+        urec=$((150 + seed % 5 * 60))
+        [ $((seed % 2)) = 0 ] && urec=$((700 + seed % 5 * 150))
+        if "$GEN3" --seed "$seed" --out u --undeclared --records $urec > u/log 2>&1; then
             # htslib writes a PASS line, which mmvt norm (copying the header) does not add
             sed -i '1a ##FILTER=<ID=PASS,Description="All filters passed">' u/raw.vcf
             ucases=("view" "view -v snps" "view -f PASS" "view -m3" "norm -m-" "norm -m+" "norm -d exact"
@@ -423,4 +449,7 @@ done
 causes=""
 for k in "${!why[@]}"; do causes="$causes $k=${why[$k]}"; done
 echo "$checks checks, $bad differ; $post htslib re-index checks, $postbad differ (${causes# })"
+arms=""
+for k in "${!arm[@]}"; do arms="$arms; $k: ${arm[$k]}"; done
+echo "checks by command: ${arms#; }"
 [ $bad = 0 ]
