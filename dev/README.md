@@ -127,9 +127,9 @@ from `bcftools view -Ob`/`-Ou` in the BCF arm) and 20 random formats and options
 `query_gen`, run through `bcftools query` and `mmvt query` at `-j 1` and `-j 3`. The rules are in
 the script's header; it prints `N cases, ... M differ` per array task. VCFv4.4 files get a check of
 `%GT`, `%TGT` and `%IUPACGT` against `bcftools view`'s GT instead (BCF-07). Robustness:
-`cargo build --profile fuzz --example query_gen`, then `query_gen --run FILE --seed S --n N
---garbage` puts random and garbled formats through the library at 1 and 3 threads and counts
-panics and thread differences.
+`query/robust.sh BIN SEED N`, with `query_gen` built with `--profile fuzz` as `BIN/query_gen_fuzz`,
+puts N random and garbled formats through the library on a VCF, its BCF and a VCF with undefined
+tags, at 1 and 3 threads, and counts panics and differences between thread counts.
 
 ## bench/query.sh: mmvt query timings
 

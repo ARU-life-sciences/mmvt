@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `mmvt query -f FORMAT` prints fields of each record as `bcftools query` (1.25) does, byte for
+  byte, from VCF or BCF on `-j` threads: the fixed fields, INFO and FORMAT tags with `{N}`,
+  `[...]` per sample with `%SAMPLE`, `%GT`, `%TGT`, `%IUPACGT` and `%PBINOM(TAG)`, `%LINE`,
+  `%FORMAT`, `%INFO`, the `%_GT_TO_PROB3`-style fields, `-H`/`-HH`, `-l`, `-s`/`-S` (with `^`),
+  `--force-samples`, `-u`, `-N` and `-o`. A GT keeps VCFv4.4's leading phase and an empty FORMAT
+  String prints `.` (bcftools drops both); docs/query.md lists every difference. Library:
+  `Query`, `QueryOpts`, `query_file`.
+
 ## 0.1.1 (Acroceras)
 
 - GitHub releases carry `mmvt` binaries for Linux x86_64, macOS (Apple silicon and Intel) and

@@ -20,7 +20,7 @@
 # (undefined behaviour; docs/query.md): those cases are counted apart.
 # Formats with %_GT_TO_HAP2 run on the records whose FORMAT does not end
 # in GT (where bcftools may read past the record).
-# The VCF arm's -s lists keep a sample (BCF-09: with none kept, bcftools
+# The VCF arm's -s lists keep a sample (BCF-21: with none kept, bcftools
 # brings the samples back after a header line it adds for an undefined
 # tag). VCFv4.4 files get formats without %GT, %TGT, %IUPACGT and %FORMAT, which
 # print a GT, and instead a check that mmvt's %GT is the GT bcftools view
@@ -134,7 +134,7 @@ v44_check() {
 file_cases() {
     local f=$1 s=$2 ns=$3 name=$4 gtopt=()
     grep -q '^##fileformat=VCFv4.4' "$W/r.vcf" && gtopt=(--no-gt)
-    # the VCFs have undefined tags: keep a sample (docs/query.md, BCF-09)
+    # the VCFs have undefined tags: keep a sample (docs/query.md, BCF-21)
     [ "$ARM" = vcf ] && gtopt+=(--some-kept)
     "$BIN/query_gen" --seed "$s" --n "$K" --samples "$ns" ${gtopt[@]+"${gtopt[@]}"} > "$W/cases"
     local nbad=0

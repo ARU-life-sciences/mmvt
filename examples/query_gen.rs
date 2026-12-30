@@ -18,7 +18,7 @@
 //! (`%GT`, `%TGT`, `%IUPACGT`, `%FORMAT`), whose VCFv4.4 phase mmvt
 //! prints on purpose (docs/query.md). `--some-kept` makes every `-s` list
 //! keep a sample (with none kept, bcftools brings the samples back after
-//! a header line it adds for an undefined tag; mmvt does not: BCF-09).
+//! a header line it adds for an undefined tag; mmvt does not: BCF-21).
 //!
 //! The second form runs K random formats (with `--garbage`, random bytes
 //! too) through `mmvt::query_file` on FILE, on one thread and on three,
