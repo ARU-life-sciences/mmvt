@@ -1,6 +1,6 @@
 # mmvt query
 
-`mmvt query -f FORMAT FILE` prints fields of each record in a format of your own, as
+`mmvt query -f FORMAT FILE...` prints fields of each record in a format of your own, as
 `bcftools query` does. Its output is what bcftools 1.25 prints, byte for byte, apart from the
 cases listed under "Where mmvt differs". It reads VCF (plain, gzip, BGZF or zstd) and BCF, on
 `-j` threads; the output does not depend on the number of threads.
@@ -9,6 +9,7 @@ cases listed under "Where mmvt differs". It reads VCF (plain, gzip, BGZF or zstd
 mmvt query -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' calls.vcf.gz
 mmvt query -H -f '%CHROM:%POS %INFO/DP[ %SAMPLE=%AD{1}]\n' -s a,b calls.bcf
 mmvt query -l calls.vcf.gz
+mmvt query -r chr1:10000-20000 -f '%POS\t%REF\t%ALT\n' a.vcf.gz b.bcf
 ```
 
 ## Options
@@ -16,8 +17,13 @@ mmvt query -l calls.vcf.gz
 `-f/--format`, `-H/--print-header` (`-HH` without the `[N]` numbers), `-l/--list-samples`,
 `-s/--samples` and `-S/--samples-file` (a leading `^` prints all but these; `-` is every
 sample), `--force-samples`, `-u/--allow-undef-tags`, `-N/--disable-automatic-newline`,
-`-o/--output` (`--output-file` too) and `-j/--threads`. They mean what they mean in bcftools
-query. Sample lists are read as bcftools reads them: names split at commas, or one a line from a
+`-o/--output` (`--output-file` too), `-j/--threads`, and for regions and several files `-r/--regions`,
+`-R/--regions-file`, `--regions-overlap`, `-t/--targets`, `-T/--targets-file`, `--targets-overlap`
+and `-v/--vcf-list` (below). They mean what they mean in bcftools query. As in bcftools, `-r`
+and `-R` keep one value, the last given, read as a file once `-R` is given (`-t` and `-T` the
+same); `-a/--annots TAGS` builds the format `%CHROM\t%POS\t%MASK\t%REF\t%ALT\t%TAG1\t...\n`
+(the last of `-f` and `-a` wins); `-c/--collapse` is refused, as bcftools refuses it; and
+`--verbosity` is accepted and does nothing. Sample lists are read as bcftools reads them: names split at commas, or one a line from a
 file (plain or gzip), the name ending at the first unescaped space.
 
 ## The format
@@ -25,21 +31,49 @@ file (plain or gzip), the name ending at the first unescaped space.
 The format language is convert.c's (bcftools 1.25):
 
 - fixed fields: `%CHROM %POS %POS0 %END %END0 %ID %REF %ALT %ALT{N} %FIRST_ALT %QUAL %FILTER
-  %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX`;
+  %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX %VKX`;
 - INFO tags as `%TAG` or `%INFO/TAG`, with `{N}` for one value; Flags print 1 or 0; `%INFO`
   prints the whole column;
 - `%FORMAT` prints FORMAT and the printed samples' columns;
 - in `[...]`, once per sample: `%SAMPLE`, FORMAT tags (with `{N}`), `%GT`, `%TGT`, `%IUPACGT`,
-  `%PBINOM(TAG)`;
+  `%PBINOM(TAG)`, `%TBCSQ` (`bcftools csq`'s consequences of each haplotype, tab-separated;
+  `%TBCSQ{0}` the first haplotype's, `{1}` the second's, `{*}` both together);
 - `%_GT_TO_PROB3`, `%_PL_TO_PROB3`, `%_GP_TO_PROB3`, `%_GT_TO_HAP` and `%_GT_TO_HAP2`;
 - `\n`, `\t` and the other backslash escapes; a newline is added to a format without one
   unless `-N`.
 
-Not supported: `-i/-e` filters, `-r/-R/-t/-T` regions and targets, several input files (`-v`,
-`-a`), `%N_PASS(...)`, the expression functions (`%SUM(...)` and the rest), `%TBCSQ` and `%VKX`.
-mmvt says so and exits 1 rather than print something else.
+Not supported: `-i/-e` filters, `%N_PASS(...)` and the expression functions (`%SUM(...)` and the
+rest). mmvt says so and exits 1 rather than print something else.
 
-The library has the same: `mmvt::query_file(input, output, &QueryOpts)` for a whole file, or
+## Regions, targets and several files
+
+- **`-r LIST` / `-R FILE`** read only the regions, through the file's index (a `.tbi` or `.csi`
+  beside BGZF VCF, a `.csi` beside BCF; plain VCF and stdin can't be read this way, as in
+  bcftools). Records come in bcftools' order (the sequences as the list first names them), each
+  record once. `--regions-overlap` decides which records a region takes: `0`/`pos` (POS in the region), `1`/
+  `record` (any base of REF, or up to INFO/END; the default), `2`/`variant` (the bases that
+  differ). The region syntax and the files are those of `mmvt view -r/-R` (docs/regions.md).
+- **`-t LIST` / `-T FILE`** read the whole file and keep the records in the targets (`^` before
+  them: the records outside them), by `--targets-overlap` (`0`, POS, is the default). No index
+  is needed.
+- **Several files** are read together as htslib's synced reader reads them: each needs an index;
+  the sequences come in the order the files' indexes list them (each file's in turn); at one
+  position the records of all files are paired up (bcf_sr_sort.c), and the rows come out in
+  htslib's order. bcftools prints the first file's record of each row that has one, and so does
+  mmvt; the other files decide only that order. `-s` names samples of the first file, which
+  every file must have.
+- **`-v LIST`** reads a list of files (one a line); each is read in turn as the first file,
+  with any files given on the command line beside it, and printed as above. The header line
+  (`-H`) comes once; every file must have the first one's samples ("different samples").
+
+How much of a record htslib parses (just the fixed columns, up to FILTER or INFO, or all) follows
+the format, and decides the length of a record whose INFO/END or FORMAT/LEN is not read: mmvt
+uses the same length for `-r` and `-t`, so `%POS` and `%POS %END` can pick different records with
+`--regions-overlap 1`.
+
+The library has the same: `mmvt::query_file(input, output, &QueryOpts)` for a whole file
+(`QueryOpts::regions` and `targets` for `-r`/`-R` and `-t`/`-T`), `mmvt::query_files` for several,
+`mmvt::query_list` for `-v`, or
 `Query::new(header, &opts)` and `Query::write(&record, &mut state, &mut out)` record by record
 (one `QueryState` per thread, from `Query::state`).
 
@@ -57,6 +91,8 @@ Some of bcftools' behaviour is easy to miss. mmvt copies it:
 - `%_GT_TO_HAP2` at a site where every GT is haploid reads each sample's second allele from the
   next sample's GT, and the last sample's from the next byte of the record (BCF-23): for GTs
   `0`, `1`, `0` and GT followed by DP it prints `0 1 1 0 0 7`.
+- `%_PL_TO_PROB3` of a missing PL divides infinity by infinity. bcftools on x86 prints `-nan`
+  and on ARM `nan` (the sign of a new NaN is the CPU's); mmvt prints `-nan` on every CPU.
 - `%TGT`, `%IUPACGT`, `%PBINOM` and `%_GT_TO_HAP` take the GT's ploidy and integer type from the
   record as htslib stores it (from BCF, the record's own; from VCF, the kept samples').
 - `%MASK` prints nothing; `%RSX` drops the ID's first two characters, whatever they are, and
@@ -65,6 +101,16 @@ Some of bcftools' behaviour is easy to miss. mmvt copies it:
   (from VCF); a VCF line without sample columns prints `.` for FORMAT fields.
 - `-H` numbers fields as convert.c does, and leaves sample names out after a newline in
   `[...]`.
+- **`%TBCSQ`** reads FORMAT/BCSQ as convert.c does: each value's set bits in pairs, the even bit
+  for the first haplotype and the odd for the second, the `k`-th value's bits numbering
+  consequences from `15k`. A missing value counts as its bits (`.` is 0x80 as int8: bit 7, the
+  fourth consequence of the second haplotype, BCF-74), and so does the vector-end padding of a
+  sample with fewer values. A sample whose `%TBCSQ` prints nothing prints nothing at all in
+  `[...]`, the fields before it on its turn included (convert.c's trim for `%TBCSQ`).
+- **BCF-70:** with `-v`, `--regions-overlap` and `--targets-overlap` are ignored: the defaults
+  (`1` and `0`) apply.
+- **BCF-73:** a record at POS 0 is in every `-t` target on its sequence (and out of every `^`
+  target); `mmvt view -t` the same.
 
 ## Where mmvt differs
 
@@ -93,6 +139,14 @@ Some of bcftools' behaviour is easy to miss. mmvt copies it:
   for them (docs/reader.md). For those, `%PBINOM` and `%_GT_TO_HAP(2)` take the GT's ploidy from
   its values, so they can differ from bcftools when the record stores more values per sample
   than any sample uses.
+- **BCF-72:** `--disable-automatic-newline` takes no value, as the usage says (`-N`). bcftools'
+  long option takes one, so `--disable-automatic-newline -f FMT` reads `-f` as its value.
+- **BCF-74:** `%TBCSQ` with a bit past the INFO/BCSQ list (a missing value and fewer than four
+  consequences, say): bcftools reads past its list (undefined behaviour: in our runs nothing,
+  or bytes of freed memory); mmvt takes it as an empty consequence (`.` when nothing else).
+- **BCF-75:** several files with `-t`/`-T`, where targets take one record of a pair at a position
+  and leave its partner (by length: `--targets-overlap 1` or `2`): bcftools fails an assertion in
+  bcf_sr_sort.c ("j<=reader->nbuffer"); mmvt stops with an error that says so.
 - **Errors:** messages differ, and the exit status is 1, not 255. mmvt checks only what it prints,
   so it can print records bcftools refuses, and it stops at the first bad record where bcftools,
   which reads ahead, may stop a record earlier.
@@ -109,9 +163,23 @@ mmvt may not check). On the final code, 160,624 BCF cases and 80,948 VCF cases: 
 55,915 identical, 25,130 and 24,098 where both fail, 2,154 and 935 where bcftools fails and mmvt
 prints more, 1 BCF case of the `%_GT_TO_HAP` undefined behaviour above, and 0 that differ. A run
 before the last BCF change, whose VCF path is the same, compared 161,887 VCF cases with 0
-differences. The generator writes neither left-out GTs nor empty FORMAT Strings (BCF-04,
+differences. After the regions and several-files changes (job 908272, at b716c88): 1,200 VCF
+and 1,194 BCF files, 24,280 and 24,141 cases, 0 that differ. The generator writes neither
+left-out GTs nor empty FORMAT Strings (BCF-04,
 BCF-06); tests/query.rs covers those and the other cases above, with outputs taken from
 bcftools.
+
+Regions, targets and several files (dev/region/synced_diff.sh, as LSF arrays): a random VCF from
+examples/region_gen.rs cut into 2 to 4 overlapping parts by dev/region/overlap_parts.py (alleles
+changed, records repeated, blocks in other orders, extra INFO lines; BGZF VCF with `.tbi` and BCF
+with `.csi`), then random `-r`/`-R` with `--regions-overlap`, `-t`/`-T` (with `^`) with
+`--targets-overlap`, several files and `-v`, under random formats, through bcftools and through
+mmvt on one thread and on four with small chunks (and concat `-a`, below in docs/concat.md). A
+check passes when the outputs are the same, or when both fail; the two mmvt runs must agree. On the
+final code (jobs 907878 and 907880, at b716c88): 532 seeds (500 of 800 records, and 32 of 400 on
+a build with overflow checks), 20,748 checks, 445 where bcftools fails (and mmvt too), 0 that
+differ. tests/synced.rs has the cases found by hand and BCF-70 to BCF-75, with outputs from
+bcftools 1.25.
 
 Robustness: dev/query/robust.sh puts 300,000 random and garbled formats through the library
 (built with overflow checks) on one and three threads: 0 panics, 0 differences between thread
@@ -145,3 +213,20 @@ threads it is 4 to 12 times faster. Peak memory is 11 to 16 MB on one thread and
 
 Before the faster BCF reader (job 866456 at 7a00b12, 2026-12-30-query.tsv), mmvt -j 1 on BCF ran
 at 0.6 to 1.05 times bcftools' speed by CPU time.
+
+Regions and several files (dev/bench/synced.sh, LSF job 907874 on node-11-2-1, 8 cores, mmvt at
+b716c88): two files from `examples/bench_vcf` (4,997,773 and 4,999,046 records, 2 samples) as
+BGZF VCF with `.tbi` and BCF with `.csi`, format `%CHROM\t%POS\t%REF\t%ALT\t%INFO/DP[\t%GT]\n`,
+every output identical to bcftools'. Wall seconds, medians of 3:
+
+| run | input | bcftools 1.25 | mmvt -j 1 | mmvt -j 8 |
+|---|---|---:|---:|---:|
+| `-r`, 1,000 regions of 1 to 50 kb (227,447 lines) | BGZF | 0.48 | 0.30 | 0.14 |
+| `-r`, 1,000 regions of 1 to 50 kb | BCF | 0.32 | 0.28 | 0.12 |
+| two files (4,997,773 lines) | BGZF | 14.03 | 7.05 | 4.44 |
+| two files | BCF | 5.85 | 6.10 | 3.30 |
+
+On two BCF files mmvt on one thread is 4% slower than bcftools (CPU 5.79 s against 5.41 s). The
+pairing of records across files runs on one thread whatever `-j`, so 8 threads gain less there
+than on one file. Peak memory: bcftools 7 to 14 MB, mmvt 16 to 30 MB on one thread and 48 to 176
+MB on 8. dev/bench/results/2026-12-30-synced.tsv has CPU times and every run.

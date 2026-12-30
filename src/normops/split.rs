@@ -8,6 +8,7 @@
 use super::rec::{Built, Miss, Num, fmt_chars, fmt_nums, info_nums, info_string};
 use crate::bcf::{BcfHeader, BcfRecord, INT32_END, TagNumber, TagType};
 use anyhow::{Result, bail};
+use std::sync::Arc;
 
 /// The settings that change how records are split.
 #[derive(Clone, Debug, Default)]
@@ -21,6 +22,9 @@ pub(crate) struct SplitOpts {
     pub overlaps_missing: bool,
     /// `--old-rec-tag`: the tag's dictionary number
     pub old_rec_tag: Option<usize>,
+    /// the header split records are built through, when lines were added
+    /// to the one records are read with ([`Built::gate`], BCF-60)
+    pub gate: Option<Arc<BcfHeader>>,
 }
 
 /// `bcf_alleles2gt`.
@@ -85,6 +89,7 @@ pub(crate) fn split(src: &BcfRecord, hdr: &BcfHeader, o: &SplitOpts, cx: &mut Sc
     for i in 0..n {
         let dst = &mut out[i];
         dst.clear();
+        dst.gate.clone_from(&o.gate);
         dst.rid = src.rid();
         dst.pos = src.pos();
         dst.qual = src.qual_bits();

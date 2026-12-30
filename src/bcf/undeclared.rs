@@ -18,16 +18,20 @@
 //! number its header doesn't define, which `bcftools view -O b` refuses to
 //! write and `bcftools norm -O b` writes anyway (notes/bcftools_repros.md,
 //! BCF-03). [`LiveHeader`] adds the same lines, numbered in the order the
-//! records first use the names, so that a BCF writer can put them into the
-//! header it writes (docs/bcf.md, "Tags missing from the header").
+//! records first use the names, and notes which of them the records written
+//! use, so that a BCF writer can put those into the header it writes
+//! ([`LiveHeader::out_header`]; docs/bcf.md, "Tags missing from the
+//! header"). A line no record written uses is left out, as bcftools leaves
+//! all of them out, so output bcftools can write comes out as its does.
 
-use super::{BcfHeader, Encoder, header_bytes};
+use super::{BcfHeader, BcfRecord, Encoder, header_bytes};
 use crate::writer::Sink;
 use anyhow::{Result, bail};
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::{Arc, PoisonError, RwLock};
 
 /// What kind of name a header lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,11 +109,27 @@ impl std::error::Error for Undeclared {}
 pub struct LiveHeader {
     hdr: BcfHeader,
     added: Vec<Undeclared>,
+    /// what each added line defines (in `added`'s order)
+    dummies: Vec<Dummy>,
+    /// how many of `dummies` no record written has used yet
+    unused: usize,
+    /// a header went out that cannot be written again: a record using a
+    /// line it lacks is an error
+    frozen: bool,
+}
+
+/// The number an added line defines, of its kind, and whether a record
+/// written has used it.
+#[derive(Clone, Copy, Debug)]
+struct Dummy {
+    what: Missing,
+    id: usize,
+    used: bool,
 }
 
 impl LiveHeader {
     pub fn new(hdr: BcfHeader) -> LiveHeader {
-        LiveHeader { hdr, added: Vec::new() }
+        LiveHeader { hdr, added: Vec::new(), dummies: Vec::new(), unused: 0, frozen: false }
     }
 
     /// The header with the lines added so far.
@@ -154,8 +174,119 @@ impl LiveHeader {
                 String::from_utf8_lossy(&line)
             );
         }
+        let id = match u.what {
+            Missing::Contig => self.hdr.contig_id(&u.name),
+            _ => self.hdr.tag_id(&u.name),
+        }
+        .expect("just defined");
+        self.dummies.push(Dummy { what: u.what, id, used: false });
+        self.unused += 1;
         self.added.push(u);
         Ok(())
+    }
+
+    /// Notes the added lines that `rec` (a BCF record encoded against this
+    /// header, to be written) uses: the contig, a FILTER, or an INFO or
+    /// FORMAT key, each of the kind the line defines. Once the header has
+    /// gone out ([`LiveHeader::freeze`]), a line it lacked that `rec` uses
+    /// is an error.
+    pub(crate) fn note(&mut self, rec: &[u8]) -> Result<()> {
+        if self.unused == 0 {
+            return Ok(());
+        }
+        let r = BcfRecord::parse(rec, &self.hdr)?;
+        let flt = r.filters();
+        for i in 0..self.dummies.len() {
+            let d = self.dummies[i];
+            if d.used {
+                continue;
+            }
+            let uses = match d.what {
+                Missing::Contig => usize::try_from(r.rid()).ok() == Some(d.id),
+                Missing::Filter => (0..flt.len()).any(|k| flt.raw_int(k).and_then(|x| usize::try_from(x).ok()) == Some(d.id)),
+                Missing::Info => r.info().any(|f| f.key == d.id),
+                Missing::Format => r.format().any(|f| f.key == d.id),
+            };
+            if !uses {
+                continue;
+            }
+            if self.frozen {
+                bail!(
+                    "{}: a record uses it after the BCF header was written to stdout without the line htslib assumes for it; \
+                     write to a file (-o), whose header gets the line, or add the line to the input",
+                    self.added[i]
+                );
+            }
+            self.dummies[i].used = true;
+            self.unused -= 1;
+        }
+        Ok(())
+    }
+
+    /// Whether some added line is not yet used by a record written.
+    pub(crate) fn has_unused(&self) -> bool {
+        self.unused > 0
+    }
+
+    /// Whether a record written uses an added line.
+    pub(crate) fn uses_added(&self) -> bool {
+        self.dummies.iter().any(|d| d.used)
+    }
+
+    /// The header is written and cannot be written again (stdout): from now
+    /// on [`LiveHeader::note`] refuses a record using a line it lacks.
+    pub(crate) fn freeze(&mut self) {
+        self.frozen = true;
+    }
+
+    /// `base` (the header written, whose dictionary is the input's) with
+    /// the added lines the records written so far use, each with its
+    /// number (`IDX`), in the order they were added.
+    pub(crate) fn out_header(&self, base: &BcfHeader) -> Result<BcfHeader> {
+        let mut h = base.clone();
+        for (u, d) in self.added.iter().zip(&self.dummies) {
+            if !d.used {
+                continue;
+            }
+            let mut line = u.header_line();
+            line.pop();
+            line.extend_from_slice(format!(",IDX={}>", d.id).as_bytes());
+            h.append(&line)?;
+            let id = match d.what {
+                Missing::Contig => h.contig_id(&u.name),
+                _ => h.tag_id(&u.name),
+            };
+            if id != Some(d.id) || !u.defined_in(&h) {
+                bail!("{u}: the line htslib assumes for it cannot take number {} in the output header", d.id);
+            }
+        }
+        Ok(h)
+    }
+}
+
+/// `chr1:23` for a BCF record (its bytes), for messages.
+pub(crate) fn raw_at(rec: &[u8], hdr: &BcfHeader) -> String {
+    let int = |i: usize| rec.get(i..i + 4).map_or(-1, |b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let chrom = usize::try_from(int(8)).ok().and_then(|r| hdr.contig_name(r)).unwrap_or(b"?");
+    format!("{}:{}", String::from_utf8_lossy(chrom), i64::from(int(12)) + 1)
+}
+
+/// The header workers encode against: the sink's [`LiveHeader`] as it was
+/// when a chunk started. Every number in it is final, so a record that
+/// encodes against it encodes as against the sink's.
+pub(crate) struct Snapshot(RwLock<Arc<BcfHeader>>);
+
+impl Snapshot {
+    pub(crate) fn new(h: &BcfHeader) -> Snapshot {
+        Snapshot(RwLock::new(Arc::new(h.clone())))
+    }
+
+    pub(crate) fn get(&self) -> Arc<BcfHeader> {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn set(&self, h: &BcfHeader) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(h.clone());
     }
 }
 
@@ -251,6 +382,33 @@ mod tests {
         // a second record adds nothing
         out.clear();
         assert_eq!(live.encode(&mut enc, line, &mut out).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_out_header_has_only_the_lines_records_written_use() {
+        let base = BcfHeader::parse(H.as_bytes()).unwrap();
+        let mut live = LiveHeader::new(base.clone());
+        let mut enc = Encoder::new();
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        live.encode(&mut enc, b"chr2\t5\t.\tA\tG\t.\tq10\tXX=1\tGT\t0/1", &mut a).unwrap();
+        live.encode(&mut enc, b"chr1\t9\t.\tA\tG\t.\t.\tZZ=2\tGT:YY\t0/1:3", &mut b).unwrap();
+        assert!(live.has_unused() && !live.uses_added());
+        // nothing written uses them: the header is the input's
+        assert_eq!(live.out_header(&base).unwrap().meta_text(true), base.meta_text(true));
+        // the second record written: its lines, with htslib's numbers
+        live.note(&b).unwrap();
+        assert!(live.uses_added() && live.has_unused());
+        let text = String::from_utf8(live.out_header(&base).unwrap().meta_text(true)).unwrap();
+        assert!(text.ends_with(
+            "##INFO=<ID=ZZ,Number=1,Type=String,Description=\"Dummy\",IDX=6>\n\
+             ##FORMAT=<ID=YY,Number=1,Type=String,Description=\"Dummy\",IDX=7>\n"
+        ), "{text}");
+        assert!(!text.contains("chr2") && !text.contains("q10") && !text.contains("XX"), "{text}");
+        // once the header is out, a record that needs another line fails
+        live.freeze();
+        let e = live.note(&a).unwrap_err().to_string();
+        assert!(e.contains("contig chr2") && e.contains("write to a file (-o)"), "{e}");
+        assert_eq!(raw_at(&a, live.header()), "chr2:5");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 {% set name = "mmvt" %}
-{% set version = "0.1.1" %}
+{% set version = "0.2.0" %}
 
 package:
   name: {{ name }}
@@ -7,7 +7,7 @@ package:
 
 source:
   url: https://github.com/ARU-life-sciences/mmvt/archive/refs/tags/{{ version }}.tar.gz
-  sha256: be187f96872ab79e75f743615743c91737856e452f30e320527cf65b0f7e7fe3
+  sha256: 023bf28165705a634843d21d2266cee2efeb8486b5a8755fe5afc5fcbdd4e70e
 
 build:
   number: 0

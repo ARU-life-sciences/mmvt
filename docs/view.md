@@ -68,6 +68,8 @@ the samples kept.
 - `^` in front leaves the targets out instead.
 - `--targets-overlap pos|record|variant` (or 0, 1, 2): whether a record is in a target by its POS
   (the default), by any base of REF, or by any base that differs from an ALT.
+- A record at POS 0 is in every target on its sequence, wherever the targets are, and out of
+  every `^` target: htslib's test lets position -1 through (BCF-73, copied).
 
 Targets are read as a stream, as `bcftools view -t` reads them: the input needs no index and is
 read from start to end. mmvt refuses a targets file with a `.tbi` or `.csi` index beside it,
@@ -107,9 +109,11 @@ because bcftools then reads it through the index, with different column rules.
 - **Not supported:** `-i`/`-e` expressions, `-h`, `-H`,
   `--with-header`, `-l` (use `-O z0`..`z9` or `-O b0`..`b9`), `--threads` (use `-j`), and a
   targets file read through its index. `-W`/`--write-index` is supported (docs/index.md).
-- **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these options.
-  bcftools reads it with a dummy header line, as mmvt's plain conversion and `-r`/`-R` alone do
-  (docs/bcf.md).
+- **A contig, FILTER, INFO or FORMAT name missing from the header** is read as htslib reads it,
+  with every option, and VCF output is bcftools'. Subsetting samples stops where bcftools stops
+  ("Undefined tags in the header, cannot proceed in the sample subset mode"). To BCF, where bcftools
+  refuses to write a record that uses such a name, mmvt writes it with the header line htslib
+  assumed (docs/undeclared.md).
 
 `-r` and `-R` (docs/regions.md) combine with every option here, as in bcftools: the regions pick
 the records through the index, then the options subset and filter them.

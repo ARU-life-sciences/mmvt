@@ -295,7 +295,10 @@ pub struct Summary {
     /// names the input header lacked, with the record that first used each
     /// (`chr1:23`): records were encoded with the header line htslib assumes
     /// ([`crate::bcf::Undeclared::header_line`]), which BCF output has in
-    /// its header (VCF output, as bcftools', leaves the header as it was)
+    /// its header if a record written uses the name (VCF output, as
+    /// bcftools', leaves the header as it was). Only names in records that
+    /// were encoded are listed: a VCF line copied as it is to VCF output is
+    /// not looked at.
     pub undeclared: Vec<(crate::bcf::Undeclared, String)>,
 }
 

@@ -9,9 +9,12 @@ into a comment on https://github.com/samtools/bcftools/issues/2216. BCF-03 to BC
 BCF-11 while porting `bcftools view`'s subsetting and filtering (docs/view.md), BCF-12 to BCF-14
 while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 while porting
 `bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), BCF-40 to BCF-42 on 2026-12-29
-and 2026-12-30, while porting `bcftools concat` (docs/concat.md), and BCF-85 on 2026-12-30, while
-porting `--write-index` (htslib's on-the-fly indexing; docs/index.md). None of them has been posted
-upstream; this file is the record.
+and 2026-12-30, while porting `bcftools concat` (docs/concat.md), BCF-60 on 2026-12-30, while making
+every mmvt command read names missing from the header (docs/undeclared.md), BCF-70 to BCF-75 on
+2026-12-30, while porting `query -r/-R/-t/-T`, `query` on several files and `-v`, and `concat -a`
+(docs/query.md, docs/concat.md), and BCF-85 on 2026-12-30, while porting `--write-index` (htslib's
+on-the-fly indexing; docs/index.md). None of them has been posted upstream; this file is the
+record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -92,6 +95,31 @@ parse\"", "concat exit status 0 error"). None of the three is reported. On devel
 `prev_pos`), and BCF-41 is fixed: both read loops are now followed by `if ( ret < -1 )
 error("Failed to read ...")`.
 
+**Upstream check, BCF-60** (issues of samtools/bcftools, open and closed, searched 2026-12-30 with
+`gh search issues` for "norm split tag not defined in header", "norm -m dropped INFO", "norm split
+missing header INFO lost", "norm out_hdr", "norm join INFO not defined header", "split multiallelic
+undefined tag", "not defined in the header norm", "norm split INFO missing", "norm -m- loses",
+"Missing headers may cause later processing to fail", "norm undefined tag", "norm -m dropped"). Not
+reported. Related: #2639 (open: `norm -m+` loses AD/PL values, a different cause). On develop
+(bcftools 552ac1d5, 2026-12-27; `vcfnorm.c` read, not run) `out_hdr` is still a `bcf_hdr_dup()` made
+before the first record is read (line 2528), and split and join still update through it.
+
+**Upstream check, BCF-70 to BCF-75** (issues of samtools/bcftools and samtools/htslib, open and
+closed, searched 2026-12-30 with `gh search issues` for "query vcf-list regions-overlap", "query -v
+regions-overlap", "concat regions-overlap default", "regions-overlap default concat",
+"disable-automatic-newline", "targets position 0", "POS=0 targets", "TBCSQ", "TBCSQ missing",
+"bcf_sr_sort_next assertion", "j<=reader->nbuffer", "Assertion nbuffer targets", and in htslib
+"regions overlap position 0", "targets pos 0"). None of the six is reported. Related to BCF-75:
+bcftools#1222 (closed 2020: the same assertion from `stats -R` with adjacent BED regions, fixed
+then). Related to BCF-74: bcftools#1539 (closed: a csq bitmask pointing at every consequence, in
+`csq`, not `query`). On develop (htslib 0ce6f9fc, 2026-12-14; bcftools 552ac1d5, 2026-12-27; read,
+not run): BCF-72 is fixed by 63b86261 (2026-12-23, "Fix mismatches between documentation, usage
+and code": `no_argument`), not in a release; the code behind the other five is unchanged
+(`vcfquery.c` still sets up the `-v` readers without the overlap options, `vcfconcat.c` still
+never sets `regions_overlap` before the options, `_bcf_sr_regions_overlap()` and
+`process_tbcsq()` are as in 1.25, and `bcf_sr_sort.c:714` still asserts).
+
+
 **Upstream check, BCF-85** (issues and PRs of samtools/htslib and samtools/bcftools, open and
 closed, searched 2026-12-30 with `gh search issues` for "Chromosome blocks not continuous
 write-index", "write-index not continuous", "hts_idx_tbi_name", "write-index chromosome twice",
@@ -127,6 +155,13 @@ indexes go wrong). Whether develop still has it was not checked.
 | BCF-40 | `concat` of VCF to a `.bcf` name without `-O b` writes VCF lines in a BCF file, exit 0 | yes | yes | none |
 | BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
 | BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
+| BCF-60 | `norm -m -`/`-m +` drops INFO and FORMAT fields (GT too) missing from the header from the records it splits or joins | yes | yes | related: #2639 |
+| BCF-70 | `query -v` ignores `--regions-overlap` and `--targets-overlap` | yes | yes (low) | none |
+| BCF-71 | `concat -a -r` defaults to `--regions-overlap 0`; the usage says 1 | yes | yes (low) | none |
+| BCF-72 | `query --disable-automatic-newline` takes an argument (swallows the next option) | yes | no (fixed on develop) | fixed by 63b86261 (develop) |
+| BCF-73 | `-t`/`-T`: a record at POS 0 is in every target on its sequence (`view`, `query`) | yes | yes (low) | none |
+| BCF-74 | `query %TBCSQ` reads missing and vector-end values as bits, and past the INFO/BCSQ list | yes (past the list: undefined, crashed once) | yes | related: #1539 |
+| BCF-75 | `query` on several files with `-t`: assertion `j<=reader->nbuffer` when targets drop one record of a pair | yes | yes | related: #1222 |
 | BCF-85 | `--write-index` on BGZF VCF lists a sequence that comes back twice; `-r` then misses its later records, exit 0 | yes | yes | related: htslib#1292, #1412 |
 
 ---
@@ -1193,6 +1228,308 @@ Expected: "The chromosome block chr1 is not sorted, consider running with -a." f
 
 Reproduced: **yes** (1.25). Upstream: none. mmvt copies this to stay byte-identical, and warns
 (`docs/divergences.md`).
+
+---
+
+## BCF-60: `norm -m` drops fields missing from the header from the records it splits or joins
+
+**Suggested title:** norm -m-/-m+ silently drops INFO/FORMAT fields that are not in the header from split and joined records
+
+htslib reads an INFO or FORMAT field the header lacks with a dummy header line (`Type=String`) that
+it adds to the header it reads with (`args->hdr`). `bcftools norm` writes through `args->out_hdr`,
+a `bcf_hdr_dup()` made before the first record is read (`vcfnorm.c:2491` at 1.25), which never gets
+those lines. `split_multiallelic_to_biallelics()` and `merge_biallelics_to_multiallelic()` build
+each new record with `bcf_update_info_*()`, `bcf_update_format_*()` and `bcf_update_genotypes()`
+through `args->out_hdr` (`vcfnorm.c:922` to `1434` and `1551` to `2056`), and these return -1 for a
+field that header doesn't define (`vcf.c:5687`, `5849`), which norm ignores. So a split or joined
+record loses the field (and its GT, when GT is the field missing from the header), with no
+message beyond htslib's warning when the field was read; records that are not split or joined keep
+it. When every record that uses the name is split or joined, norm exits 0 (below); otherwise VCF
+output fails at the first record that keeps it ("Invalid BCF, the INFO tag id=3 is too large") and
+BCF output writes it (BCF-03). The same applies to a name the header defines only as the other kind
+(an INFO tag used as FORMAT). Suggested fix: make `out_hdr` after reading, or add htslib's lines to
+`out_hdr` as they appear (or fail on a -1 from the update calls).
+
+```bash
+d=$(mktemp -d); cd "$d"
+hdr() {
+printf '##fileformat=VCFv4.3\n##FILTER=<ID=PASS,Description="All filters passed">\n'
+printf '##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n'
+}
+{ hdr; printf 'chr1\t5\t.\tA\tG,T\t.\tPASS\tXI=4\tGT:XF\t1/2:7\n'; } > split.vcf
+{ hdr; printf 'chr1\t9\t.\tC\tT\t.\tPASS\tXI=5\tGT:XF\t0/1:8\n'
+       printf 'chr1\t9\t.\tC\tG\t.\tPASS\tXI=6\tGT:XF\t0/1:9\n'; } > join.vcf
+bcftools --version | head -1
+bcftools norm -m- --no-version split.vcf 2>/dev/null | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+bcftools norm -m+ --no-version join.vcf 2>/dev/null | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+# the same with header lines for XI and XF: the fields are kept
+decl='##INFO=<ID=XI,Number=1,Type=String,Description="x">\n##FORMAT=<ID=XF,Number=1,Type=String,Description="x">'
+sed "4a $decl" split.vcf | bcftools norm -m- --no-version 2>/dev/null | grep -v '^##'
+sed "4a $decl" join.vcf | bcftools norm -m+ --no-version 2>/dev/null | grep -v '^##'
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	5	.	A	G	.	PASS	.	GT	1/0
+chr1	5	.	A	T	.	PASS	.	GT	0/1
+exit 0
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	9	.	C	T,G	.	PASS	.	GT	2/1
+exit 0
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	5	.	A	G	.	PASS	XI=4	GT:XF	1/0:7
+chr1	5	.	A	T	.	PASS	XI=4	GT:XF	0/1:7
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	9	.	C	T,G	.	PASS	XI=5	GT:XF	2/1:8
+```
+
+Expected: the first two as the last two (`XI=4`, `GT:XF ... :7`), or an error naming the field.
+
+Reproduced: **yes** (1.25). Upstream: none (related: #2639). mmvt copies this to stay
+byte-identical, and warns with a count of the fields left out (`docs/undeclared.md`).
+
+---
+
+## BCF-70: `query -v` ignores `--regions-overlap` and `--targets-overlap`
+
+**Suggested title:** query -v (--vcf-list) ignores --regions-overlap and --targets-overlap
+
+Without `-v`, `main_vcfquery()` passes the overlap options to the synced reader
+(`bcf_sr_set_opt(..., BCF_SR_REGIONS_OVERLAP, regions_overlap)`, `vcfquery.c:398`, and the targets
+one at `:404`). The `-v` loop (`vcfquery.c:429-441`) makes a new reader for each listed file and
+sets its regions and targets without either call, so htslib's defaults apply: `1` (record) for
+regions and `0` (POS) for targets, whatever was asked. A `-r` query with `--regions-overlap pos`
+then also prints records that start before the region (a `<DEL>` here), and `--targets-overlap
+record` is not applied. Suggested fix: the two `bcf_sr_set_opt()` calls in the loop too.
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n##INFO=<ID=END,Number=1,Type=Integer,Description="End">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n1\t100\t.\tA\t<DEL>\t.\t.\tEND=200\n1\t150\t.\tC\tG\t.\t.\t.\n' > a.vcf
+bgzip a.vcf && tabix a.vcf.gz
+echo a.vcf.gz > list.txt
+bcftools query -f '%POS %END\n' -r 1:150 --regions-overlap pos a.vcf.gz
+echo ---
+bcftools query -f '%POS %END\n' -r 1:150 --regions-overlap pos -v list.txt
+echo ---
+bcftools query -f '%POS %END\n' -t 1:150 --targets-overlap record -v list.txt
+```
+
+Observed (bcftools 1.25):
+
+```
+150 150
+---
+100 200
+150 150
+---
+150 150
+```
+
+Expected: `150 150` alone each time (the first command), as without `-v`.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt copies it (tests/synced.rs,
+`bcf_70_a_vcf_list_takes_no_overlap_options`).
+
+---
+
+## BCF-71: `concat -a -r` defaults to `--regions-overlap 0`; the usage says 1
+
+**Suggested title:** concat --regions-overlap defaults to 0 (POS), though the usage says the default is 1
+
+The usage (`vcfconcat.c:994` at 1.25) gives `[1]` as the default of `--regions-overlap`, as the
+other commands have it, but `args->regions_overlap` comes from `calloc` (`vcfconcat.c:1005`) and
+is set only by the option (`:1085`), so `bcf_sr_set_opt(..., BCF_SR_REGIONS_OVERLAP, 0)` runs
+(`:170`): `concat -a -r` takes records by POS, and a `<DEL>` that starts before the region and
+covers it is left out. Suggested fix: `args->regions_overlap = 1` next to the other defaults (or
+`[0]` in the usage, if POS is meant).
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n##INFO=<ID=END,Number=1,Type=Integer,Description="End">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n1\t100\t.\tA\t<DEL>\t.\t.\tEND=200\n1\t150\t.\tC\tG\t.\t.\t.\n' > a.vcf
+bgzip a.vcf && tabix a.vcf.gz && cp a.vcf.gz b.vcf.gz && tabix b.vcf.gz
+bcftools concat 2>&1 | grep regions-overlap
+bcftools concat -a -D -r 1:150 a.vcf.gz b.vcf.gz 2>/dev/null | grep -v '^#'
+echo ---
+bcftools concat -a -D -r 1:150 --regions-overlap 1 a.vcf.gz b.vcf.gz 2>/dev/null | grep -v '^#'
+```
+
+Observed (bcftools 1.25):
+
+```
+       --regions-overlap 0|1|2    Include if POS in the region (0), record overlaps (1), variant overlaps (2) [1]
+1	150	.	C	G	.	.	.
+---
+1	100	.	A	<DEL>	.	.	END=200
+1	150	.	C	G	.	.	.
+```
+
+Expected: Both commands print both records, as the usage promises for the default.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt copies it, so that its output matches
+(tests/synced.rs, `bcf_71_concat_regions_overlap_defaults_to_pos`).
+
+---
+
+## BCF-72: `query --disable-automatic-newline` takes an argument
+
+**Suggested title:** query --disable-automatic-newline is declared with a required argument and swallows the next option
+
+The long option is declared `{"disable-automatic-newline",required_argument,NULL,'N'}`
+(`vcfquery.c:281` at 1.25), but `-N` (`"...:uN"` in the short options) takes none and the usage
+lists none. So `--disable-automatic-newline -f FMT FILE` reads `-f` as its argument, then `FMT`
+as a file, and fails "Missing the --format option"; `--disable-automatic-newline=anything`
+works. Suggested fix: `no_argument` (done on develop by 63b86261).
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n1\t5\t.\tC\tA\t.\t.\t.\n1\t7\t.\tG\tA\t.\t.\t.\n' > a.vcf
+bcftools query -N -f '%POS,' a.vcf; echo " exit $?"
+bcftools query --disable-automatic-newline -f '%POS,' a.vcf 2>&1; echo "exit $?"
+bcftools query --disable-automatic-newline=yes -f '%POS,' a.vcf; echo " exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+5,7, exit 0
+Error: Missing the --format option
+exit 255
+5,7, exit 0
+```
+
+Expected: The second command prints `5,7,` like the first.
+
+Reproduced: **yes** (1.25). Upstream: fixed on develop by 63b86261 (2026-12-23), not in a
+release. mmvt takes it as a flag (tests/synced.rs, `bcf_72_disable_automatic_newline_takes_no_value`).
+
+---
+
+## BCF-73: a record at POS 0 is in every target on its sequence
+
+**Suggested title:** -t/-T: a record at POS 0 passes any target on its chromosome (and fails any ^target)
+
+A record at POS 0 has `pos` -1, and the targets check in `next_line()` asks
+`bcf_sr_regions_overlap(targets, chr, -1, ...)`. In `_bcf_sr_regions_overlap()`
+(`synced_bcf_reader.c:2203` at htslib 1.25) a start below the previous one counts as a seek: the
+regions are sought back to the sequence's first and `reg->start = reg->end = -1` (`:2219`). The
+loop that advances while `reg->end < start` then never runs (`-1 < -1` is false), and `reg->start
+<= end` (`:2233`) is true for -1, so the record "overlaps" whatever targets the sequence has, and
+`^` excludes it. Records at POS 0 are invalid but tolerated everywhere else (tabix warns
+"Coordinate <= 0"), and they show up in converted data. Suggested fix: return -1 when `end < 0`
+(or check against the first region after the seek).
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n##contig=<ID=2,length=1000>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n1\t0\t.\tN\tA\t.\t.\t.\n1\t5\t.\tC\tA\t.\t.\t.\n2\t0\t.\tN\tA\t.\t.\t.\n' > a.vcf
+bcftools view -H -t 1:500-600 a.vcf; echo "exit $?"
+echo ---
+bcftools view -H -t ^1:500-600 a.vcf
+echo ---
+bcftools query -f '%CHROM:%POS\n' -t 1:500-600 a.vcf
+```
+
+Observed (bcftools 1.25):
+
+```
+1	0	.	N	A	.	.	.
+exit 0
+---
+1	5	.	C	A	.	.	.
+2	0	.	N	A	.	.	.
+---
+1:0
+```
+
+Expected: Nothing for `-t 1:500-600` (exit 0), and both chr1 records for `^1:500-600`.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt copies it in `view -t` and in `query -t`
+(tests/synced.rs, `bcf_73_a_record_at_pos_0_is_in_every_target_on_its_sequence`).
+
+---
+
+## BCF-74: `%TBCSQ` reads missing values as bits, and past its list
+
+**Suggested title:** query %TBCSQ prints a consequence for a missing FORMAT/BCSQ, and reads past the INFO/BCSQ list
+
+`process_tbcsq()` (`convert.c:488` at 1.25) reads each FORMAT/BCSQ value as an unsigned integer
+of its BCF type and prints `csq->str[(j*30+i)/2]` for every set bit (`convert.c:543` and `:553`),
+skipping only zero. htslib's missing value (int8 0x80) and vector-end padding (0x81) are not
+skipped, so a sample with `BCSQ=.` gets the fourth consequence on its second haplotype (bit 7),
+and a sample with fewer values than another gets bit 0 of the next value (consequence 15k). And
+nothing checks the index against `csq->n`, the number of INFO/BCSQ consequences: a bit past the
+list reads past the `str` array (whatever an earlier record left there, or unallocated memory).
+In our runs that printed nothing, bytes of freed memory, or crashed with a segmentation fault
+(one sample with two values, the others padded, and four consequences); the block below shows the deterministic half.
+Suggested fix: skip `bcf_int*_missing` and `bcf_int*_vector_end` values, and bits whose index is
+`>= csq->n`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n##INFO=<ID=BCSQ,Number=.,Type=String,Description="Consequences">\n##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n##FORMAT=<ID=BCSQ,Number=.,Type=Integer,Description="Bitmask">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\tC\n1\t10\t.\tA\tG\t.\t.\tBCSQ=c1,c2,c3,c4\tGT:BCSQ\t0|0:.\t0|1:2\t1|0:1\n' > a.vcf
+bcftools query -f '[%SAMPLE %GT %BCSQ %TBCSQ\n]' a.vcf
+```
+
+Observed (bcftools 1.25):
+
+```
+A 0|0 . .	c4
+B 0|1 2 .	c1
+C 1|0 1 c1	.
+```
+
+Expected: no line for sample A: a missing bitmask has no consequences, so `%TBCSQ` prints
+nothing and convert.c leaves the sample out.
+
+Reproduced: **yes** (1.25; the read past the list: undefined, its outputs varied). Upstream:
+none; related: #1539 (a bitmask problem in `csq` itself). mmvt copies the bits (tests/synced.rs,
+`bcf_74_tbcsq_counts_a_missing_value_as_bits`) and prints a consequence past the list as empty.
+
+---
+
+## BCF-75: an assertion in `bcf_sr_sort_next` when targets drop one record of a pair
+
+**Suggested title:** Several files with -t: assertion `j<=reader->nbuffer' when targets drop one of two records at a position
+
+With several readers, `next_line()` checks targets only on each reader's first buffered record at
+the position (`synced_bcf_reader.c:1244-1276` at htslib 1.25) and shifts it out when it fails.
+`bcf_sr_sort_next()` pairs all the records at the position once (`bcf_sr_sort.c:689`, keyed by
+chromosome and position) and hands out the rows on later calls. Here the insertions pass
+`^1:102` by length and are paired and printed first; the deletions, paired with each other, come
+to the front next, fail the targets check and are shifted out, and the cached row then points at
+a record that is gone: `assert( j<=reader->nbuffer )` (`bcf_sr_sort.c:714`). Any command that
+reads several files with targets can hit it (`query`, `isec`, `merge`, `stats`) when records at
+one position differ in length and `--targets-overlap` is 1 or 2. Suggested fix: apply targets to
+every record at the position before sorting (or reset the sort when a record is shifted out).
+
+```bash
+d=$(mktemp -d); cd "$d"
+h='##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf "$h"'1\t100\t.\tG\tGC\t.\t.\t.\n1\t100\t.\tGATAC\tG\t.\t.\t.\n' > a.vcf
+printf "$h"'1\t100\t.\tG\tGT\t.\t.\t.\n1\t100\t.\tGATAC\tA\t.\t.\t.\n' > b.vcf
+bgzip a.vcf && tabix a.vcf.gz && bgzip b.vcf && tabix b.vcf.gz
+bcftools query -f '%POS %REF %ALT\n' -t ^1:102 --targets-overlap pos a.vcf.gz b.vcf.gz; echo "exit $?"
+bcftools query -f '%POS %REF %ALT\n' -t ^1:102 --targets-overlap record a.vcf.gz b.vcf.gz 2>&1 | head -1
+```
+
+Observed (bcftools 1.25):
+
+```
+100 G GC
+100 GATAC G
+exit 0
+bcftools: bcf_sr_sort.c:714: bcf_sr_sort_next: Assertion `j<=reader->nbuffer' failed.
+```
+
+Expected: `100 G GC` (the first file's insertion) for the second command too, and no assertion.
+
+Reproduced: **yes** (1.25). Upstream: none; related: #1222 (closed 2020: the same assertion from
+`stats -R`). mmvt stops with an error that says so (tests/synced.rs,
+`bcf_75_a_paired_record_dropped_by_targets_is_an_error`).
 
 ---
 

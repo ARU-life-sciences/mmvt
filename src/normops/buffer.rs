@@ -14,11 +14,12 @@ use super::merge::Merger;
 use super::rec::Built;
 use super::rmdup::Seen;
 use super::{RmDup, upper_line};
-use crate::bcf::{BcfHeader, BcfRecord, Encoder, format_record, format_sites};
+use crate::bcf::{BcfHeader, BcfRecord, Encoder, LiveHeader, Undeclared, format_record, format_sites, raw_at};
 use crate::norm::{AlleleCase, Normaliser};
 use crate::writer::RecordOut;
 use anyhow::{Context, Result};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 const VCF_REF: u8 = 0;
 const VCF_SNP: u8 = 1;
@@ -60,7 +61,15 @@ struct Slot {
 /// See the [module docs](self).
 pub(crate) struct OpsBuffer {
     window: i64,
-    hdr: BcfHeader,
+    /// the header records are read with: the input's, plus the lines
+    /// htslib assumes for names it lacks, added as records first use them
+    pub live: LiveHeader,
+    /// the header bcftools writes with, made before any line was added: a
+    /// joined record keeps only the INFO and FORMAT fields it defines
+    /// (BCF-60)
+    init: Arc<BcfHeader>,
+    /// names added while records were joined, with the record
+    pub firsts: Vec<(Undeclared, String)>,
     to_bcf: bool,
     q: VecDeque<Slot>,
     pool: Vec<Slot>,
@@ -96,7 +105,9 @@ impl OpsBuffer {
     pub fn new(window: i64, hdr: &BcfHeader, to_bcf: bool) -> OpsBuffer {
         OpsBuffer {
             window,
-            hdr: hdr.clone(),
+            live: LiveHeader::new(hdr.clone()),
+            init: Arc::new(hdr.clone()),
+            firsts: Vec::new(),
             to_bcf,
             q: VecDeque::new(),
             pool: Vec::new(),
@@ -169,6 +180,27 @@ impl OpsBuffer {
         }
     }
 
+    /// The fields left out of joined records (BCF-60).
+    pub fn dropped(&self) -> u64 {
+        self.built.dropped
+    }
+
+    /// Notes the lines htslib assumes that the records still waiting use, as
+    /// if they were written: for a BCF header that has to go out before
+    /// they do (stdout).
+    pub fn note_queued(&mut self) -> Result<()> {
+        if !self.to_bcf {
+            return Ok(());
+        }
+        let first = self.mrows_first.min(self.mrows.len());
+        for s in self.q.iter().chain(self.mrows[first..].iter()) {
+            if let Err(e) = self.live.note(&s.out) {
+                return Err(e.context(raw_at(&s.out, self.live.header())));
+            }
+        }
+        Ok(())
+    }
+
     /// What bcftools does after each input line it kept: once the buffer
     /// holds more than one position, lets go of the records on the first
     /// sequence (if it holds two) or those the window lets go.
@@ -210,6 +242,12 @@ impl OpsBuffer {
         }
         if self.last_out.is_none_or(|(r, p)| r != rid || pos > p) {
             self.last_out = Some((rid, pos));
+        }
+        if self.to_bcf && self.live.has_unused() {
+            // the lines it uses go into the header
+            if let Err(e) = self.live.note(bytes) {
+                return Err(e.context(raw_at(bytes, self.live.header())));
+            }
         }
         out.span(span);
         out.write_all(bytes)?;
@@ -361,17 +399,26 @@ impl OpsBuffer {
 
     /// Joins `mrows[a..b]` and writes the record, its letter case set.
     fn write_joined<W: RecordOut + ?Sized>(&mut self, a: usize, b: usize, out: &mut W) -> Result<()> {
-        let hdr = &self.hdr;
         // records from VCF lines are encoded now, as the workers would have
+        // (with the lines htslib assumes for names the header lacks)
         if self.encoded.len() < b - a {
             self.encoded.resize_with(b - a, Vec::new);
         }
         for (s, e) in self.mrows[a..b].iter().zip(self.encoded.iter_mut()) {
             if s.text {
                 e.clear();
-                self.enc.encode(hdr, &s.bcf, e).with_context(|| super::at(&s.bcf))?;
+                let before = self.live.added().len();
+                let r = self.live.encode(&mut self.enc, &s.bcf, e);
+                for u in &self.live.added()[before..] {
+                    self.firsts.push((u.clone(), super::at(&s.bcf)));
+                }
+                r.with_context(|| super::at(&s.bcf))?;
             }
         }
+        // bcftools updates the joined record through the header it made at
+        // the start, which refuses the fields of a line added since (BCF-60)
+        self.built.gate = (!self.live.added().is_empty()).then(|| Arc::clone(&self.init));
+        let hdr = self.live.header();
         let recs: Vec<BcfRecord> = self.mrows[a..b]
             .iter()
             .zip(&self.encoded)

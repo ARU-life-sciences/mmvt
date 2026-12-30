@@ -33,6 +33,7 @@ use crate::bcf::{
     enc_vint, format_record, htslib_level, records, shift,
 };
 use crate::par::ordered_map;
+use crate::region::Regions;
 use crate::text::{VcfText, open_sniffed};
 use crate::writer::{Sink, index_target, open_output};
 use anyhow::{Context, Result, anyhow, bail};
@@ -67,6 +68,31 @@ pub struct ConcatOpts {
     /// write a CSI or tabix index of the BGZF output as it is written
     /// (`-W`, [`crate::WriterOpts::write_index`]); not with `naive`
     pub write_index: Option<crate::index::IndexFormat>,
+    /// the files may overlap (`-a`): each BGZF with an index, read together
+    /// a sequence at a time and written position by position
+    pub allow_overlaps: bool,
+    /// with `allow_overlaps`, a record in several files is written once,
+    /// from the first (`-d`, `-D`): how records pair up across files, as
+    /// [`parse_rm_dups`] reads `-d`'s value
+    pub rm_dups: Option<u32>,
+    /// with `allow_overlaps`, only the records in these regions (`-r`, `-R`)
+    pub regions: Option<Regions>,
+    /// leave out the samples and FORMAT (`-G`)
+    pub drop_genotypes: bool,
+}
+
+/// `-d`'s value as `bcftools concat` reads it: how records pair up across
+/// files to count as one (htslib's `COLLAPSE_*`): `snps`, `indels`, `both`,
+/// `all` (or `any`), `exact` (or `none`).
+pub fn parse_rm_dups(s: &str) -> Option<u32> {
+    Some(match s {
+        "snps" => crate::synced::PAIR_SNPS,
+        "indels" => crate::synced::PAIR_INDELS,
+        "both" => crate::synced::PAIR_SNPS | crate::synced::PAIR_INDELS,
+        "any" | "all" => crate::synced::PAIR_ANY,
+        "none" | "exact" => 0,
+        _ => return None,
+    })
 }
 
 impl Default for ConcatOpts {
@@ -82,6 +108,10 @@ impl Default for ConcatOpts {
             provenance: None,
             chunk: 1 << 20,
             write_index: None,
+            allow_overlaps: false,
+            rm_dups: None,
+            regions: None,
+            drop_genotypes: false,
         }
     }
 }
@@ -108,7 +138,8 @@ pub struct ConcatSummary {
 /// The file names in a list (`-f`), as htslib's `hts_readlines` reads
 /// them: one a line, empty lines passed over; plain or compressed.
 pub fn read_file_list(path: &Path) -> Result<Vec<PathBuf>> {
-    let (mut r, _) = open_sniffed(path, 1).with_context(|| format!("cannot read the file list {}", path.display()))?;
+    // the error names the file
+    let (mut r, _) = open_sniffed(path, 1).context("cannot read the file list")?;
     let mut text = Vec::new();
     r.read_to_end(&mut text).with_context(|| format!("cannot read the file list {}", path.display()))?;
     Ok(text
@@ -131,7 +162,224 @@ pub fn concat_files(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Res
     if opts.naive && opts.write_index.is_some() {
         bail!("cannot --write-index in the {} mode", if opts.naive_force { "--naive-force" } else { "--naive" });
     }
-    if opts.naive { naive(inputs, output, opts) } else { plain(inputs, output, opts) }
+    if opts.naive && (opts.allow_overlaps || opts.drop_genotypes) {
+        bail!("naive joining (-n) can't be combined with -a or -G");
+    }
+    if !opts.allow_overlaps && (opts.rm_dups.is_some() || opts.regions.is_some()) {
+        bail!("-d, -D, -r and -R need -a");
+    }
+    if opts.naive {
+        naive(inputs, output, opts)
+    } else if opts.allow_overlaps {
+        overlaps(inputs, output, opts)
+    } else {
+        plain(inputs, output, opts)
+    }
+}
+
+/// The headers merged as `bcftools concat` merges them (each file opened
+/// and closed in turn; `-G` drops samples and FORMAT first), the warnings
+/// merging gives, and each file's header.
+fn merge_headers(inputs: &[PathBuf], opts: &ConcatOpts) -> Result<(BcfHeader, Vec<String>)> {
+    let mut out_hdr: Option<BcfHeader> = None;
+    let mut warnings = Vec::new();
+    for p in inputs {
+        let (_, h) = open(p, 1, opts.chunk)?;
+        let h = if opts.drop_genotypes { h.sites_only()? } else { h };
+        let o = match &mut out_hdr {
+            None => out_hdr.insert(BcfHeader::merge_first(&h)?),
+            Some(o) => {
+                warnings.extend(o.merge(&h).with_context(|| format!("merging the header of {}", p.display()))?);
+                o
+            }
+        };
+        if h.samples().len() != o.samples().len() {
+            bail!("{}: {} samples, where {} has {}; files to join need the same samples (`bcftools merge` joins files of other samples)", p.display(), h.samples().len(), inputs[0].display(), o.samples().len());
+        }
+        if h.samples() != o.samples() {
+            bail!("{}: other sample names (or another order) than {}; files to join need the same samples (`bcftools merge` joins files of other samples)", p.display(), inputs[0].display());
+        }
+    }
+    Ok((out_hdr.expect("one file at least"), warnings))
+}
+
+/// The output, its merged header written and its index (`-W`) begun:
+/// (sink, BCF?, the path).
+fn start_output(out_hdr: &BcfHeader, output: &Path, opts: &ConcatOpts) -> Result<(Sink, bool, Option<PathBuf>)> {
+    let threads = opts.threads.max(1);
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
+    let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
+    let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let out = if to_bcf {
+        let mut h = out_hdr.clone();
+        if let Some(p) = &prov {
+            h.append(p)?;
+        }
+        let mut s = bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0;
+        s.index(index.as_ref(), Some(&h))?;
+        s
+    } else {
+        let mut s = Sink::new(w, bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
+        s.write_all(&out_hdr.meta_text(false))?;
+        if let Some(p) = &prov {
+            s.write_all(p)?;
+            s.write_all(b"\n")?;
+        }
+        s.write_all(&out_hdr.columns_text())?;
+        s
+    };
+    Ok((out, to_bcf, path))
+}
+
+/// A BCF record without its samples (`bcf_subset(hdr, rec, 0, 0)`): no
+/// FORMAT, no sample count.
+fn drop_samples(raw: &[u8], out: &mut Vec<u8>) {
+    let ls = le_u32(raw, 0) as usize;
+    out.extend_from_slice(&raw[..8 + ls]);
+    let b = out.len() - (8 + ls);
+    out[b + 4..b + 8].copy_from_slice(&0u32.to_le_bytes());
+    out[b + 28..b + 32].copy_from_slice(&0u32.to_le_bytes());
+}
+
+/// A VCF line cut before its FORMAT column (`-G`, as bcftools cuts it: at
+/// the eighth tab).
+fn sites_part(line: &[u8]) -> &[u8] {
+    match memchr::memchr_iter(b'\t', line).nth(7) {
+        Some(t) => &line[..t],
+        None => line,
+    }
+}
+
+/// One file of `-a`: its header (for VCF with `-G`, the line's first
+/// eight columns are read with the header's sites part), and its numbers
+/// in the merged header.
+struct OvFile {
+    hdr: BcfHeader,
+    tr: Option<Transl>,
+    is_bcf: bool,
+}
+
+/// `bcftools concat -a`: the files read together through their indexes,
+/// a sequence (or region) at a time, by htslib's synced reader; at each
+/// position, the records paired across the files (by their alleles) come
+/// out row by row, each row's records in file order (only the first with
+/// `rm_dups`).
+fn overlaps(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatSummary> {
+    let threads = opts.threads.max(1);
+    let (out_hdr, warnings) = merge_headers(inputs, opts)?;
+    let mut idx = Vec::with_capacity(inputs.len());
+    let mut files = Vec::with_capacity(inputs.len());
+    for p in inputs {
+        let f = crate::region::IndexedFile::open(p)?;
+        let hdr = f.bcf_header().clone();
+        let tr = transl(&hdr, &out_hdr);
+        files.push(OvFile { hdr, tr, is_bcf: f.is_bcf() });
+        idx.push(f);
+    }
+    // bcftools 1.25 reads -r/-R with its own default overlap, pos (BCF-71)
+    let mut sync = crate::synced::Synced::start(
+        idx,
+        inputs,
+        crate::synced::SyncOpts {
+            regions: opts.regions.clone(),
+            targets: None,
+            unpack: 0,
+            pair: opts.rm_dups.unwrap_or(0),
+            threads,
+            chunk: opts.chunk,
+        },
+    )?;
+    let (mut out, to_bcf, path) = start_output(&out_hdr, output, opts)?;
+    let wrote = || match &path {
+        Some(p) => format!("cannot write {}", p.display()),
+        None => "cannot write to stdout".to_string(),
+    };
+    let progress = mmio::log::progress("joining", None, mmio::log::Unit::Count("records"));
+    let mut n_records = 0u64;
+    let (files, out_h) = (&files, &out_hdr);
+    let dedup = opts.rm_dups.is_some();
+    let chunk = opts.chunk.max(1 << 16);
+    // VCF indexed: each line's span from the record it is formatted from
+    // (whose rlen is as read, before -G drops the samples)
+    let spans = out.indexes_vcf();
+    let workers = (0..threads).map(|_| Encoder::new()).collect();
+    ordered_map(
+        workers,
+        || {
+            let mut batch: Vec<(usize, Vec<u8>)> = Vec::new();
+            let mut bytes = 0;
+            while bytes < chunk {
+                let Some(row) = sync.next_row()? else { break };
+                for (i, rec) in row.into_iter().enumerate() {
+                    let Some(rec) = rec else { continue };
+                    bytes += rec.raw.len();
+                    batch.push((i, rec.raw));
+                    if dedup {
+                        break;
+                    }
+                }
+            }
+            Ok((!batch.is_empty()).then_some(batch))
+        },
+        |enc: &mut Encoder, batch: Vec<(usize, Vec<u8>)>| -> Result<(Vec<u8>, u64, Vec<(i64, i64)>)> {
+            let mut out = Vec::with_capacity(batch.iter().map(|b| b.1.len()).sum::<usize>() * 3 / 2);
+            let mut sp = Vec::new();
+            let (mut raw, mut cut, mut rec) = (Vec::new(), Vec::new(), Vec::new());
+            for (i, line) in &batch {
+                let f = &files[*i];
+                let name = || inputs[*i].display().to_string();
+                let r: &[u8] = if f.is_bcf {
+                    BcfRecord::parse(line, &f.hdr).with_context(|| format!("{}: a BCF record mmvt can't read", name()))?;
+                    line
+                } else {
+                    raw.clear();
+                    enc.encode(&f.hdr, line, &mut raw).with_context(|| {
+                        let mut c = line.splitn(3, |&b| b == b'\t');
+                        let (chr, pos) = (c.next().unwrap_or_default(), c.next().unwrap_or_default());
+                        format!("{}, {}:{}", name(), String::from_utf8_lossy(chr), String::from_utf8_lossy(pos))
+                    })?;
+                    &raw
+                };
+                let r: &[u8] = if opts.drop_genotypes {
+                    cut.clear();
+                    drop_samples(r, &mut cut);
+                    &cut
+                } else {
+                    r
+                };
+                let r: &[u8] = match &f.tr {
+                    Some(t) => {
+                        rec.clear();
+                        translate(r, t, &mut rec).with_context(name)?;
+                        &rec
+                    }
+                    None => r,
+                };
+                if to_bcf {
+                    out.extend_from_slice(r);
+                } else {
+                    if spans {
+                        let pos = le_u32(r, 12) as i32 as i64;
+                        sp.push((pos, pos + le_u32(r, 16) as i32 as i64));
+                    }
+                    let br = BcfRecord::parse(r, out_h)?;
+                    format_record(&br, out_h, &mut out)?;
+                    out.push(b'\n');
+                }
+            }
+            Ok((out, batch.len() as u64, sp))
+        },
+        |(buf, n, sp): (Vec<u8>, u64, Vec<(i64, i64)>)| {
+            progress.add(n);
+            n_records += n;
+            out.spans(&sp);
+            out.write_all(&buf).with_context(wrote)
+        },
+    )?;
+    progress.finish();
+    out.finish().with_context(wrote)?;
+    Ok(ConcatSummary { files: inputs.len(), records: n_records, warnings, unsorted: 0, first_unsorted: None, path })
 }
 
 enum Input {
@@ -339,47 +587,8 @@ fn raw_pos(s: &[u8]) -> Option<i64> {
 fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatSummary> {
     let threads = opts.threads.max(1);
     // the headers first, as bcftools reads them (each file opened and closed)
-    let mut out_hdr: Option<BcfHeader> = None;
-    let mut warnings = Vec::new();
-    for p in inputs {
-        let (_, h) = open(p, 1, opts.chunk)?;
-        let o = match &mut out_hdr {
-            None => out_hdr.insert(BcfHeader::merge_first(&h)?),
-            Some(o) => {
-                warnings.extend(o.merge(&h).with_context(|| format!("merging the header of {}", p.display()))?);
-                o
-            }
-        };
-        if h.samples().len() != o.samples().len() {
-            bail!("{}: {} samples, where {} has {}; files to join need the same samples (`bcftools merge` joins files of other samples)", p.display(), h.samples().len(), inputs[0].display(), o.samples().len());
-        }
-        if h.samples() != o.samples() {
-            bail!("{}: other sample names (or another order) than {}; files to join need the same samples (`bcftools merge` joins files of other samples)", p.display(), inputs[0].display());
-        }
-    }
-    let out_hdr = out_hdr.expect("one file at least");
-    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
-    let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
-    let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
-    let mut out = if to_bcf {
-        let mut h = out_hdr.clone();
-        if let Some(p) = &prov {
-            h.append(p)?;
-        }
-        let mut s = bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0;
-        s.index(index.as_ref(), Some(&h))?;
-        s
-    } else {
-        let mut s = Sink::new(w, bgzf, threads, opts.level);
-        s.index(index.as_ref(), None)?;
-        s.write_all(&out_hdr.meta_text(false))?;
-        if let Some(p) = &prov {
-            s.write_all(p)?;
-            s.write_all(b"\n")?;
-        }
-        s.write_all(&out_hdr.columns_text())?;
-        s
-    };
+    let (out_hdr, warnings) = merge_headers(inputs, opts)?;
+    let (mut out, to_bcf, path) = start_output(&out_hdr, output, opts)?;
     let wrote = || match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
@@ -395,9 +604,13 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
         // VCF to VCF, lines are copied as they are (`vcf_write_line`, which
         // cuts blocks where they fill), unless indexed: then bcftools reads
         // and writes the records again (`bcf_write`)
-        let raw_path = !is_bcf_in && !to_bcf && index.is_none();
+        let raw_path = !is_bcf_in && !to_bcf && opts.write_index.is_none();
         out.whole_lines(!raw_path)?;
         let spans = out.indexes_vcf();
+        let drop_gt = opts.drop_genotypes;
+        // -G reads a VCF line's first eight columns with the header's sites
+        // part (same numbers); a BCF record loses its samples after reading
+        let src = if drop_gt && !is_bcf_in { src.sites_only()? } else { src };
         let tr = transl(&src, &out_hdr);
         let nsamples = src.samples().len();
         let name = p.display().to_string();
@@ -418,6 +631,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                     }
                     for l in lines {
                         let l = l.strip_suffix(b"\r").unwrap_or(l);
+                        let l = if drop_gt { sites_part(l) } else { l };
                         let tab = memchr::memchr(b'\t', l);
                         let chrom = &l[..tab.unwrap_or(l.len())];
                         let Some(rid) = out_h.contig_id(chrom) else {
@@ -437,9 +651,16 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                     }
                     return Ok(d);
                 }
-                let mut rec = Vec::new();
+                let (mut rec, mut cut) = (Vec::new(), Vec::new());
                 let mut one = |raw: &[u8], d: &mut Done| -> Result<()> {
                     rec.clear();
+                    let raw: &[u8] = if drop_gt && is_bcf_in {
+                        cut.clear();
+                        drop_samples(raw, &mut cut);
+                        &cut
+                    } else {
+                        raw
+                    };
                     let r: &[u8] = match tr {
                         Some(t) => {
                             translate(raw, t, &mut rec)?;
@@ -488,6 +709,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                 } else {
                     let mut raw = Vec::new();
                     for line in crate::text::lines(&chunk) {
+                        let line = if drop_gt { sites_part(line) } else { line };
                         raw.clear();
                         if let Err(e) = enc.encode(src, line, &mut raw) {
                             let at = {

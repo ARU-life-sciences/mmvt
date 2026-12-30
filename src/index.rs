@@ -121,7 +121,8 @@ impl Index {
 
     /// Reads the index at `path` (BGZF, as htslib writes it, or plain).
     pub fn load(path: &Path) -> Result<Index> {
-        let (mut src, _) = mmft::io::input::open(path, 1).with_context(|| format!("cannot open the index {}", path.display()))?;
+        let (mut src, _) = mmft::io::input::open(path, 1)
+            .map_err(|e| crate::text::open_error(e, path, format!("cannot open the index {}", path.display())))?;
         let mut b = Vec::new();
         src.read_to_end(&mut b).with_context(|| format!("cannot read the index {}", path.display()))?;
         Index::parse(&b).with_context(|| format!("bad index {}", path.display()))

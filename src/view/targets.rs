@@ -88,7 +88,8 @@ impl Targets {
                 bail!("{}: {idx} is an index of the targets file; mmvt reads targets files without one (see docs/view.md)", fail());
             }
         }
-        let (mut r, is_bcf) = crate::text::open_sniffed(Path::new(name), 1).with_context(fail)?;
+        // the error names the file
+        let (mut r, is_bcf) = crate::text::open_sniffed(Path::new(name), 1).context("Failed to read the targets")?;
         if is_bcf {
             bail!("{}: a BCF file", fail());
         }
@@ -100,43 +101,68 @@ impl Targets {
 
     /// Whether the synced reader passes `rec` (in `hdr`'s numbering).
     pub(crate) fn keeps(&self, rec: &BcfRecord, hdr: &BcfHeader) -> bool {
-        let hit = self.overlaps(rec, hdr);
-        hit != self.exclude
+        let Some(name) = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)) else {
+            return self.exclude;
+        };
+        self.keeps_site(name, rec.pos(), rec.rlen(), rec.alleles())
     }
 
-    fn overlaps(&self, rec: &BcfRecord, hdr: &BcfHeader) -> bool {
-        let Some(name) = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)) else {
-            return false;
-        };
-        let Some(regs) = self.regions.get(name) else { return false };
-        let pos = rec.pos();
+    /// Whether a record needs its length to be tested (`--targets-overlap`
+    /// record or variant).
+    pub(crate) fn needs_rlen(&self) -> bool {
+        self.overlap != Overlap::Pos
+    }
+
+    /// Whether the synced reader passes a record on sequence `name` at
+    /// `pos` (0-based) covering `rlen` bases, with these alleles (REF
+    /// first; C strings). `rlen` is not used for `--targets-overlap pos`.
+    pub(crate) fn keeps_site<'a>(&self, name: &[u8], pos: i64, rlen: i64, alleles: impl Iterator<Item = &'a [u8]>) -> bool {
         let (beg, end) = match self.overlap {
             Overlap::Pos => (pos, pos),
-            Overlap::Record => (pos, pos + rec.rlen() - 1),
-            Overlap::Variant => {
-                // _set_variant_boundaries: REF bases every ALT shares at
-                // the start, at most rlen
-                let mut off = 0;
-                if rec.n_allele() > 0 {
-                    off = rec.rlen();
-                    let mut als = rec.alleles();
-                    let r = als.next().map(cstr).unwrap_or(b"");
-                    for a in als {
-                        let a = cstr(a);
-                        let j = r.iter().zip(a).take_while(|(x, y)| x == y).count() as i64;
-                        off = off.min(j);
-                        if off == 0 {
-                            break;
-                        }
-                    }
-                }
-                (pos + off, pos + rec.rlen() - 1)
-            }
+            Overlap::Record => (pos, pos + rlen - 1),
+            Overlap::Variant => variant_bounds(pos, rlen, alleles),
         };
+        self.overlaps_range(name, beg, end) != self.exclude
+    }
+
+    /// Whether a target on `name` overlaps `beg..=end` (0-based), as
+    /// `bcf_sr_regions_overlap` finds it.
+    pub(crate) fn overlaps_range(&self, name: &[u8], beg: i64, end: i64) -> bool {
+        let Some(regs) = self.regions.get(name) else { return false };
+        // BCF-73: a start before 0 (a record at POS 0) makes htslib seek
+        // back to the sequence's first target and leave its cursor at
+        // -1..-1, which it then counts as overlapping
+        if beg < 0 {
+            return end >= -1;
+        }
         // the first target ending at or after beg
         let i = regs.partition_point(|&(_, e)| e < beg);
         i < regs.len() && regs[i].0 <= end
     }
+
+    /// `^`: records overlapping no target pass.
+    pub(crate) fn is_exclude(&self) -> bool {
+        self.exclude
+    }
+}
+
+/// `_set_variant_boundaries`: the REF bases every ALT shares at the start
+/// (at most `rlen`) left out; `pos` to `pos + rlen - 1` otherwise.
+pub(crate) fn variant_bounds<'a>(pos: i64, rlen: i64, mut alleles: impl Iterator<Item = &'a [u8]>) -> (i64, i64) {
+    let mut off = 0;
+    if let Some(r) = alleles.next() {
+        let r = cstr(r);
+        off = rlen;
+        for a in alleles {
+            let a = cstr(a);
+            let j = r.iter().zip(a).take_while(|(x, y)| x == y).count() as i64;
+            off = off.min(j);
+            if off == 0 {
+                break;
+            }
+        }
+    }
+    (pos + off, pos + rlen - 1)
 }
 
 fn cstr(b: &[u8]) -> &[u8] {
