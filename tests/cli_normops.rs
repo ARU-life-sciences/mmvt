@@ -142,7 +142,7 @@ fn the_summary_counts_what_bcftools_counts_with_a_and_c_s() {
 fn bcftools_options_mmvt_lacks_or_reads_otherwise_are_errors() {
     let input = atom("in.vcf.gz");
     let r = atom("ref.fa");
-    let cases: [(&[&str], &str); 10] = [
+    let cases: [(&[&str], &str); 9] = [
         (&["-a", "--atom-overlaps", "x"], "--atom-overlaps x"),
         (&["-m-", "-S", "alpha"], "--sort alpha"),
         (&["-f", s(&r), "-N-1"], "--no-realign -1"),
@@ -150,7 +150,6 @@ fn bcftools_options_mmvt_lacks_or_reads_otherwise_are_errors() {
         (&["-a", "-i", "QUAL>10"], "not supported"),
         (&["-a", "-e", "QUAL>10"], "not supported"),
         (&["-a", "-g", "a.gff"], "not supported"),
-        (&["-a", "-W"], "not supported"),
         (&["-a", "--right-align"], "not supported"),
         (&["-a", "-r", "chr1", "-"], "index"),
     ];

@@ -29,7 +29,8 @@ use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::run::{NormOpts, bcf_facts, patch};
 use crate::view::Targets;
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::index::otf::Target;
+use crate::writer::{RecordOut, Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use buffer::{Incoming, OpsBuffer};
 use mmft::Indexed;
@@ -245,6 +246,10 @@ struct Item {
     /// the last record of its input line, after which bcftools looks at
     /// its buffer (not after a line it skipped)
     check: bool,
+    /// its span for an index of VCF text, from a BCF record's `rlen` (the
+    /// read one, kept by bcftools unless it realigns the record, or a
+    /// split's); None reads it from the text
+    span: Option<(i64, i64)>,
     pend: Pend,
 }
 
@@ -570,6 +575,12 @@ impl Worker {
             text
         };
         let mut item = Item { in_out: true, text: lazy || pend, pos0, case_changed, ..Item::default() };
+        if let From::Bcf(_, rlen) = from
+            && !changed
+            && !cx.to_bcf
+        {
+            item.span = Some((pos0, pos0 + rlen));
+        }
         // the bytes written
         let start = d.out.len();
         if cx.to_bcf {
@@ -1091,6 +1102,7 @@ pub fn normalise_ops(
         Input::Vcf(VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?)
     };
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
 
     // the header as htslib reads it, with --old-rec-tag's line added
@@ -1165,11 +1177,14 @@ pub fn normalise_ops(
     let mut out = if hold {
         Out::Held(Vec::new())
     } else if to_bcf {
-        let (s, n) = bcf_sink(w.take().expect("not yet used"), &with_prov(&hdr)?, threads, bcf_level)?;
+        let h = with_prov(&hdr)?;
+        let (mut s, n) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+        s.index(index.as_ref(), Some(&h))?;
         header_len = n;
         Out::Open(s)
     } else {
         let mut s = Sink::new(w.take().expect("not yet used"), bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
         let (meta, columns) = match &inp {
             Input::Vcf(v) => (v.meta.clone(), v.columns.clone()),
             Input::Bcf(_) => (hdr.meta_text(false), hdr.columns_text()),
@@ -1394,7 +1409,7 @@ pub fn normalise_ops(
             if chunks >= crate::run::HOLD_CHUNKS && matches!(out, Out::Held(_)) {
                 // the records still to come go out after the header
                 buf.note_queued()?;
-                release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), threads, bcf_level)?;
+                release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), index.as_ref(), threads, bcf_level)?;
             }
             // a worker's error, once the records before it are through
             match d.err {
@@ -1407,20 +1422,27 @@ pub fn normalise_ops(
     progress.finish();
     buf.finish(&mut out)?;
     if matches!(out, Out::Held(_)) {
-        release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), threads, bcf_level)?;
+        release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), index.as_ref(), threads, bcf_level)?;
     }
     let Out::Open(out) = out else { unreachable!("released") };
-    out.finish().with_context(|| match &path {
+    let finished = out.finish_index().with_context(|| match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
     })?;
+    let mut shift = 0i64;
     if let Some(p) = &path
         && to_bcf
         && rewritable
         && buf.live.uses_added()
     {
         let h = with_prov(&buf.live.out_header(&hdr)?)?;
-        rewrite_header(p, header_len, &h, bcf_level).with_context(|| format!("cannot write the header of {} again", p.display()))?;
+        let new_len = rewrite_header(p, header_len, &h, bcf_level)
+            .with_context(|| format!("cannot write the header of {} again", p.display()))?;
+        // the records moved with the header's new length
+        shift = new_len as i64 - header_len as i64;
+    }
+    if let Some(f) = finished {
+        f.write(shift)?;
     }
     let mut norm = Stats::default();
     let mut dropped = buf.dropped();
@@ -1489,14 +1511,25 @@ impl Write for Out {
     }
 }
 
+impl RecordOut for Out {
+    /// Held records are BCF, whose index reads the records themselves.
+    fn span(&mut self, span: Option<(i64, i64)>) {
+        if let Out::Open(s) = self {
+            s.span(span);
+        }
+    }
+}
+
 /// Writes the BCF header, with the lines htslib assumes that the records
 /// written use, then the records held back; later records may use no other.
+#[allow(clippy::too_many_arguments)]
 fn release(
     out: &mut Out,
     w: &mut Option<Box<dyn Write + Send>>,
     buf: &mut OpsBuffer,
     base: &BcfHeader,
     prov: Option<&[u8]>,
+    index: Option<&Target>,
     threads: usize,
     level: u32,
 ) -> Result<()> {
@@ -1505,6 +1538,7 @@ fn release(
         h.append(p)?;
     }
     let (mut s, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, level)?;
+    s.index(index, Some(&h))?;
     if let Out::Held(v) = out {
         s.write_all(v)?;
     }
@@ -1537,6 +1571,7 @@ fn insert(buf: &mut OpsBuffer, d: &Done, it: &Item, to_bcf: bool, chrom: &mut Ve
         vtype: it.vtype,
         case_changed: it.case_changed,
         als: &d.aux[it.als.0..it.als.1],
+        span: it.span,
     });
     if it.check {
         buf.settle(out)?;

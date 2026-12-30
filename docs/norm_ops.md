@@ -139,8 +139,9 @@ provenance, formatting of input htslib would rewrite) apply here too.
 
 ## Not supported
 
-Filters (`-i`, `-e`), `-g`/`--gff-annot` and `--right-align` (HGVS 3' rule), and `-W`/`--write-index`
-stop mmvt with an error. Every other option of bcftools 1.25's `norm` is taken.
+Filters (`-i`, `-e`), `-g`/`--gff-annot` and `--right-align` (HGVS 3' rule) stop mmvt with an
+error. Every other option of bcftools 1.25's `norm` is taken, `-W`/`--write-index` included
+(docs/index.md).
 
 ## How it was checked
 

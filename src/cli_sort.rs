@@ -45,6 +45,20 @@ pub(crate) struct SortArgs {
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = super::parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     pub(crate) no_provenance: bool,
@@ -60,6 +74,14 @@ pub(crate) struct SortArgs {
 impl SortArgs {
     pub(crate) fn threads(&self) -> usize {
         self.threads.filter(|&n| n > 0).unwrap_or_else(mmio::default_threads)
+    }
+
+    pub(crate) fn write_index(&self) -> Option<mmvt::index::IndexFormat> {
+        self.write_index
+    }
+
+    pub(crate) fn output_type(&self) -> Option<&str> {
+        self.output_type.as_deref()
     }
 
     pub(crate) fn input(&self) -> &Path {
@@ -83,6 +105,7 @@ pub(crate) fn sort(a: &SortArgs, prov: &mmio::Provenance) -> Result<()> {
         bcf,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(mmvt::vcfsort::SortOpts::default().chunk),
+        write_index: a.write_index,
     };
     let output = a.output.as_deref().unwrap_or(Path::new("-"));
     let s = mmvt::vcfsort::sort_file(a.input(), output, &opts)?;
@@ -150,6 +173,20 @@ pub(crate) struct ConcatArgs {
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = super::parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     pub(crate) no_provenance: bool,
@@ -265,6 +302,25 @@ impl ConcatArgs {
         self.threads.filter(|&n| n > 0).unwrap_or_else(mmio::default_threads)
     }
 
+    pub(crate) fn write_index(&self) -> Option<mmvt::index::IndexFormat> {
+        self.write_index
+    }
+
+    pub(crate) fn output_type(&self) -> Option<&str> {
+        self.output_type.as_deref()
+    }
+
+    /// `--naive` or `--naive-force`, if given (bcftools names the last).
+    pub(crate) fn naive_mode(&self) -> Option<&'static str> {
+        if self.naive_force {
+            Some("--naive-force")
+        } else if self.naive {
+            Some("--naive")
+        } else {
+            None
+        }
+    }
+
     /// The regions of -r/-R, with bcftools concat's default overlap (pos).
     fn regions(&self) -> Option<Result<mmvt::region::Regions>> {
         let overlap = self.regions.overlap.unwrap_or(mmvt::region::Overlap::Pos);
@@ -303,6 +359,7 @@ pub(crate) fn concat(a: &ConcatArgs, inputs: &[PathBuf], prov: &mmio::Provenance
         explicit_type: a.output_type.is_some(),
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(mmvt::vcfconcat::ConcatOpts::default().chunk),
+        write_index: a.write_index,
         allow_overlaps: a.allow_overlaps,
         rm_dups: if a.remove_duplicates { Some(0) } else { a.rm_dups },
         regions: a.regions().transpose()?,

@@ -1,0 +1,92 @@
+# every run of 2026-12-30-index-bcftools1.25.tsv (same jobs and inputs)
+input	run	rep	wall_s	cpu_s	peak_anon_mb
+c2	bcftools -Oz no index: BGZF VCF	1	29.32	29.08	1
+c2	bcftools -Oz no index: BGZF VCF	2	26.14	26.01	1
+c2	bcftools -Oz no index: BGZF VCF	3	26.13	26.01	1
+c2	mmvt -j 1 -Oz no index: BGZF VCF	1	20.86	39.54	25
+c2	mmvt -j 1 -Oz no index: BGZF VCF	2	17.94	34.39	25
+c2	mmvt -j 1 -Oz no index: BGZF VCF	3	25.17	39.78	17
+c2	mmvt -j 8 -Oz no index: BGZF VCF	1	6.46	44.73	178
+c2	mmvt -j 8 -Oz no index: BGZF VCF	2	6.05	44.20	168
+c2	mmvt -j 8 -Oz no index: BGZF VCF	3	6.08	43.85	191
+c2	bcftools -Oz CSI: BGZF VCF	1	26.41	26.39	4
+c2	bcftools -Oz CSI: BGZF VCF	2	27.04	26.80	4
+c2	bcftools -Oz CSI: BGZF VCF	3	26.67	26.59	4
+c2	mmvt -j 1 -Oz CSI: BGZF VCF	1	23.53	42.98	24
+c2	mmvt -j 1 -Oz CSI: BGZF VCF	2	22.69	39.20	32
+c2	mmvt -j 1 -Oz CSI: BGZF VCF	3	17.39	33.80	34
+c2	mmvt -j 8 -Oz CSI: BGZF VCF	1	6.38	45.85	241
+c2	mmvt -j 8 -Oz CSI: BGZF VCF	2	6.54	45.04	232
+c2	mmvt -j 8 -Oz CSI: BGZF VCF	3	6.48	45.18	213
+c2	bcftools -Oz tabix: BGZF VCF	1	27.13	27.03	4
+c2	bcftools -Oz tabix: BGZF VCF	2	26.97	26.79	4
+c2	bcftools -Oz tabix: BGZF VCF	3	26.93	26.77	4
+c2	mmvt -j 1 -Oz tabix: BGZF VCF	1	19.88	37.13	33
+c2	mmvt -j 1 -Oz tabix: BGZF VCF	2	16.15	30.82	25
+c2	mmvt -j 1 -Oz tabix: BGZF VCF	3	20.99	39.50	32
+c2	mmvt -j 8 -Oz tabix: BGZF VCF	1	6.59	44.90	236
+c2	mmvt -j 8 -Oz tabix: BGZF VCF	2	6.62	46.92	208
+c2	mmvt -j 8 -Oz tabix: BGZF VCF	3	6.44	46.17	241
+c2	bcftools -Ob no index: BCF	1	21.58	21.45	1
+c2	bcftools -Ob no index: BCF	2	22.21	22.08	1
+c2	bcftools -Ob no index: BCF	3	27.12	27.03	1
+c2	mmvt -j 1 -Ob no index: BCF	1	16.85	26.52	24
+c2	mmvt -j 1 -Ob no index: BCF	2	11.86	22.68	24
+c2	mmvt -j 1 -Ob no index: BCF	3	16.81	27.05	24
+c2	mmvt -j 8 -Ob no index: BCF	1	4.62	32.42	202
+c2	mmvt -j 8 -Ob no index: BCF	2	4.66	32.50	222
+c2	mmvt -j 8 -Ob no index: BCF	3	4.62	33.43	220
+c2	bcftools -Ob CSI: BCF	1	22.56	22.54	5
+c2	bcftools -Ob CSI: BCF	2	22.02	21.88	5
+c2	bcftools -Ob CSI: BCF	3	22.53	22.02	4
+c2	mmvt -j 1 -Ob CSI: BCF	1	17.92	28.30	38
+c2	mmvt -j 1 -Ob CSI: BCF	2	15.03	27.86	37
+c2	mmvt -j 1 -Ob CSI: BCF	3	12.08	22.77	38
+c2	mmvt -j 8 -Ob CSI: BCF	1	4.89	34.12	294
+c2	mmvt -j 8 -Ob CSI: BCF	2	4.96	33.70	262
+c2	mmvt -j 8 -Ob CSI: BCF	3	5.09	33.97	265
+c100	bcftools -Oz no index: BGZF VCF	1	52.78	49.95	1
+c100	bcftools -Oz no index: BGZF VCF	2	54.90	51.84	1
+c100	bcftools -Oz no index: BGZF VCF	3	53.37	48.93	1
+c100	mmvt -j 1 -Oz no index: BGZF VCF	1	33.44	56.58	26
+c100	mmvt -j 1 -Oz no index: BGZF VCF	2	32.77	57.98	25
+c100	mmvt -j 1 -Oz no index: BGZF VCF	3	29.71	56.29	25
+c100	mmvt -j 8 -Oz no index: BGZF VCF	1	9.18	59.78	210
+c100	mmvt -j 8 -Oz no index: BGZF VCF	2	8.87	60.52	213
+c100	mmvt -j 8 -Oz no index: BGZF VCF	3	8.95	60.85	200
+c100	bcftools -Oz CSI: BGZF VCF	1	49.24	48.82	5
+c100	bcftools -Oz CSI: BGZF VCF	2	49.19	48.57	5
+c100	bcftools -Oz CSI: BGZF VCF	3	63.20	63.05	5
+c100	mmvt -j 1 -Oz CSI: BGZF VCF	1	30.40	56.96	28
+c100	mmvt -j 1 -Oz CSI: BGZF VCF	2	30.94	56.95	28
+c100	mmvt -j 1 -Oz CSI: BGZF VCF	3	34.70	60.99	28
+c100	mmvt -j 8 -Oz CSI: BGZF VCF	1	8.55	61.01	213
+c100	mmvt -j 8 -Oz CSI: BGZF VCF	2	8.53	60.94	209
+c100	mmvt -j 8 -Oz CSI: BGZF VCF	3	8.52	60.76	213
+c100	bcftools -Oz tabix: BGZF VCF	1	53.48	53.39	5
+c100	bcftools -Oz tabix: BGZF VCF	2	58.73	58.05	5
+c100	bcftools -Oz tabix: BGZF VCF	3	51.72	51.64	5
+c100	mmvt -j 1 -Oz tabix: BGZF VCF	1	29.81	55.88	32
+c100	mmvt -j 1 -Oz tabix: BGZF VCF	2	31.68	62.31	28
+c100	mmvt -j 1 -Oz tabix: BGZF VCF	3	31.10	55.89	28
+c100	mmvt -j 8 -Oz tabix: BGZF VCF	1	8.53	60.77	215
+c100	mmvt -j 8 -Oz tabix: BGZF VCF	2	9.10	62.34	220
+c100	mmvt -j 8 -Oz tabix: BGZF VCF	3	8.64	60.67	216
+c100	bcftools -Ob no index: BCF	1	25.22	25.04	1
+c100	bcftools -Ob no index: BCF	2	26.78	26.07	1
+c100	bcftools -Ob no index: BCF	3	25.52	25.21	1
+c100	mmvt -j 1 -Ob no index: BCF	1	14.22	29.95	24
+c100	mmvt -j 1 -Ob no index: BCF	2	14.59	30.18	21
+c100	mmvt -j 1 -Ob no index: BCF	3	14.53	29.52	24
+c100	mmvt -j 8 -Ob no index: BCF	1	4.57	31.73	169
+c100	mmvt -j 8 -Ob no index: BCF	2	4.57	31.55	186
+c100	mmvt -j 8 -Ob no index: BCF	3	4.75	31.99	168
+c100	bcftools -Ob CSI: BCF	1	28.48	28.39	5
+c100	bcftools -Ob CSI: BCF	2	27.19	27.11	5
+c100	bcftools -Ob CSI: BCF	3	25.36	24.86	5
+c100	mmvt -j 1 -Ob CSI: BCF	1	17.46	33.90	25
+c100	mmvt -j 1 -Ob CSI: BCF	2	14.64	30.00	26
+c100	mmvt -j 1 -Ob CSI: BCF	3	14.47	29.71	24
+c100	mmvt -j 8 -Ob CSI: BCF	1	4.57	31.71	163
+c100	mmvt -j 8 -Ob CSI: BCF	2	4.77	31.50	172
+c100	mmvt -j 8 -Ob CSI: BCF	3	4.80	31.64	199

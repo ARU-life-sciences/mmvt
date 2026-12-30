@@ -58,7 +58,8 @@ is bcftools' own. Names in records left out still take their numbers, as htslib 
 There is no first pass over the input. A BCF file (`-o x.bcf`) has its header written again at the
 end if records used such names (the file is copied once, and only then). BCF to stdout holds the
 first 32 chunks of input (32 MiB) back; a name first used by a record written after them is an
-error that says to write to a file or to add the line.
+error that says to write to a file or to add the line. With `-W` the index follows the header: bcftools'
+index with every offset moved by the header's growth (docs/index.md).
 
 ## Names in BCF input
 

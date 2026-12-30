@@ -238,6 +238,20 @@ struct ViewArgs {
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     no_provenance: bool,
@@ -383,6 +397,20 @@ struct NormArgs {
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     no_provenance: bool,
@@ -409,16 +437,14 @@ struct NormArgs {
     /// Accepted for bcftools command lines: mmvt shows its own progress
     #[arg(long = "progress", hide = true, value_name = "INT", num_args = 0..=1, require_equals = true, default_missing_value = "0")]
     progress: Option<String>,
-    /// bcftools' -i/--include, -e/--exclude, -g/--gff-annot,
-    /// -W/--write-index and --right-align, refused with a clear error
+    /// bcftools' -i/--include, -e/--exclude, -g/--gff-annot and
+    /// --right-align, refused with a clear error
     #[arg(short = 'i', long = "include", hide = true, value_name = "EXPR")]
     include: Option<String>,
     #[arg(short = 'e', long = "exclude", hide = true, value_name = "EXPR")]
     exclude: Option<String>,
     #[arg(short = 'g', long = "gff-annot", hide = true, value_name = "FILE")]
     gff_annot: Option<String>,
-    #[arg(short = 'W', long = "write-index", hide = true, value_name = "FMT", num_args = 0..=1, require_equals = true, default_missing_value = "csi")]
-    write_index: Option<String>,
     #[arg(long = "right-align", hide = true)]
     right_align: bool,
 }
@@ -461,7 +487,9 @@ fn output_format(output_type: Option<&str>, output: Option<&Path>) -> Result<(Op
         // a digit alone means plain VCF at that level, as for bcftools
         ty.or(level.map(|_| 'v'))
     };
-    let vcf_level = level.unwrap_or(mmio::bgzf::DEFAULT_LEVEL);
+    // htslib's levels (`bgzf_compress`: 6 by default, through its table to
+    // libdeflate's), for VCF as for BCF: blocks as bcftools compresses them
+    let vcf_level = mmvt::bcf::htslib_level(level.unwrap_or(6));
     Ok(match ty {
         None => (None, None, vcf_level),
         Some('v') => (Some(false), Some(false), vcf_level),
@@ -498,6 +526,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
             bgzf,
             level,
             bcf,
+            write_index: a.write_index,
             provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
             chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
             ..v
@@ -521,6 +550,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         bgzf,
         level,
         bcf,
+        write_index: a.write_index,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
         ..NormOpts::default()
@@ -557,6 +587,54 @@ fn warn_undeclared(s: &mmvt::Summary, bcf: Option<bool>) {
             );
         }
     }
+}
+
+/// `-W`/`--write-index=FMT` as bcftools 1.25 reads it
+/// (`write_index_parse`): csi or tbi, also as `=csi` or `=tbi`.
+pub(crate) fn parse_index_format(s: &str) -> std::result::Result<mmvt::index::IndexFormat, String> {
+    match s {
+        "csi" | "=csi" => Ok(mmvt::index::IndexFormat::Csi),
+        "tbi" | "=tbi" => Ok(mmvt::index::IndexFormat::Tbi),
+        _ => Err(format!("unsupported index format '{s}': csi or tbi")),
+    }
+}
+
+/// The command line with `-WFMT` as `--write-index=FMT`: getopt reads the
+/// rest of `-Wtbi` as -W's optional argument (bcftools' `W::`), where clap
+/// would read `-W -t bi`.
+fn getopt_w(args: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let mut past = false;
+    args.into_iter()
+        .map(|a| {
+            if past || a == "--" {
+                past = true;
+                return a;
+            }
+            match a.to_str() {
+                Some(s) if s.len() > 2 && s.starts_with("-W") && !s.starts_with("-W=") => format!("--write-index={}", &s[2..]).into(),
+                _ => a,
+            }
+        })
+        .collect()
+}
+
+/// What makes `--write-index` impossible for this command line, checked
+/// before anything runs (bcftools finds out once the output is open).
+fn write_index_problem(cmd: &Cmd) -> Option<String> {
+    let (fmt, output, output_type, naive) = match cmd {
+        Cmd::View(a) => (a.write_index, a.output.as_deref(), a.output_type.as_deref(), None),
+        Cmd::Norm(a) => (a.write_index, a.output.as_deref(), a.output_type.as_deref(), None),
+        Cmd::Sort(a) => (a.write_index(), a.output.as_deref(), a.output_type(), None),
+        Cmd::Concat(a) => (a.write_index(), a.output.as_deref(), a.output_type(), Some(a.naive_mode())),
+        Cmd::Query(_) => (None, None, None, None),
+    };
+    let fmt = fmt?;
+    if let Some(Some(mode)) = naive {
+        return Some(format!("cannot --write-index in the {mode} mode"));
+    }
+    let output = output.unwrap_or(Path::new("-"));
+    let (bcf, bgzf, _) = output_format(output_type, Some(output)).ok()?;
+    mmvt::writer::index_path(output, fmt, bcf, bgzf).err().map(|e| format!("{e:#}"))
 }
 
 /// bcftools' reading of -O: a type letter (v, z, u, b) and an optional
@@ -700,9 +778,6 @@ impl NormArgs {
         if self.gff_annot.is_some() {
             return no("-g/--gff-annot (right-aligning indels in transcripts on the - strand)", "");
         }
-        if self.write_index.is_some() {
-            return no("-W/--write-index", "; index the output with tabix or bcftools index");
-        }
         if self.right_align {
             return no("--right-align (a bcftools debugging option)", "");
         }
@@ -845,6 +920,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         bcf,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
+        write_index: a.write_index,
     };
     let s = match reference {
         Some(r) if ops.is_empty() => mmvt::normalise_file(a.input(), r, out, &opts)?,
@@ -950,7 +1026,7 @@ fn joined_optional_values(args: impl IntoIterator<Item = std::ffi::OsString>) ->
 }
 
 fn main() {
-    let cli = Cli::parse_from(joined_optional_values(std::env::args_os()));
+    let cli = Cli::parse_from(getopt_w(joined_optional_values(std::env::args_os())));
     if let Cmd::Norm(a) = &cli.cmd
         && a.fasta_ref.is_none()
         && a.multiallelics.is_empty()
@@ -960,6 +1036,10 @@ fn main() {
         && !a.check_ref.iter().any(|c| c.contains('C'))
     {
         eprintln!("mmvt: error: norm needs the reference (-f), or -a, -m, -d or -c C");
+        std::process::exit(2);
+    }
+    if let Some(msg) = write_index_problem(&cli.cmd) {
+        eprintln!("mmvt: error: {msg}");
         std::process::exit(2);
     }
     let (name, threads, inputs, output, no_prov, prov_full) = match &cli.cmd {
@@ -1131,12 +1211,20 @@ mod tests {
         let Cmd::Norm(a) = Cli::try_parse_from(["mmvt", "norm", "-N", "10"]).unwrap().cmd else { unreachable!() };
         assert_eq!(a.file.as_deref(), Some(Path::new("10")));
         // options bcftools has and mmvt does not are refused
-        for args in [&["-i", "QUAL>1"][..], &["-e", "QUAL>1"], &["-W"], &["--write-index=tbi"], &["-g", "a.gff"], &["--right-align"]] {
+        for args in [&["-i", "QUAL>1"][..], &["-e", "QUAL>1"], &["-g", "a.gff"], &["--right-align"]] {
             let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
             v.extend_from_slice(args);
             v.push("in.vcf");
             let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
             assert!(a.refuse_unsupported().is_err(), "{args:?}");
+        }
+        // -W is taken (docs/index.md)
+        for args in [&["-W"][..], &["--write-index=tbi"]] {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            assert!(a.refuse_unsupported().is_ok() && a.write_index.is_some(), "{args:?}");
         }
     }
 
@@ -1185,7 +1273,8 @@ mod tests {
     fn bcftools_command_lines_parse() {
         let cli = Cli::try_parse_from(["mmvt", "norm", "-f", "r.fa", "--no-version", "-c", "w", "-w", "500", "-O", "z", "in.vcf"]).unwrap();
         let Cmd::Norm(a) = cli.cmd else { unreachable!() };
-        assert_eq!(a.output_type().unwrap(), (Some(false), Some(true), mmio::bgzf::DEFAULT_LEVEL));
+        // htslib's default level 6 is libdeflate's 7
+        assert_eq!(a.output_type().unwrap(), (Some(false), Some(true), 7));
         assert_eq!(a.site_win, 500);
     }
 
@@ -1210,13 +1299,48 @@ mod tests {
         assert_eq!(t(&["-o", "x.bcf"]).unwrap(), (bcf, bgzf, 7));
         assert_eq!(t(&["-O", "z", "-o", "x.BCF"]).unwrap(), (bcf, bgzf, 7));
         assert_eq!(t(&["-O", "u", "-o", "x.bcf"]).unwrap(), (bcf, raw, 0));
-        assert_eq!(t(&["-O", "b", "-o", "x.vcf"]).unwrap(), (raw, raw, 6));
+        assert_eq!(t(&["-O", "b", "-o", "x.vcf"]).unwrap(), (raw, raw, 7));
         assert_eq!(t(&["-O", "u0", "-o", "x.vcf"]).unwrap(), (raw, raw, 0));
         assert_eq!(t(&["-O", "b0", "-o", "x.vcf.gz"]).unwrap(), (raw, bgzf, 0));
-        assert_eq!(t(&["-O", "5"]).unwrap(), (raw, raw, 5));
+        assert_eq!(t(&["-O", "5"]).unwrap(), (raw, raw, 6));
         assert_eq!(t(&["-O", "5", "-o", "x.bcf"]).unwrap(), (bcf, bgzf, 6));
         // other names follow -O, or mmvt's own rule without it (.gz is BGZF)
         assert_eq!(t(&["-O", "u", "-o", "x.gz"]).unwrap(), (bcf, raw, 0));
-        assert_eq!(t(&["-o", "x.gz"]).unwrap(), (None, None, 6));
+        assert_eq!(t(&["-o", "x.gz"]).unwrap(), (None, None, 7));
+    }
+
+    #[test]
+    fn write_index_reads_as_bcftools_reads_it() {
+        use mmvt::index::IndexFormat::{Csi, Tbi};
+        let w = |cmd: &str, args: &[&str]| {
+            let mut v = vec!["mmvt", cmd];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            match Cli::try_parse_from(getopt_w(v.iter().map(std::ffi::OsString::from))).map(|c| c.cmd) {
+                Ok(Cmd::View(a)) => Ok(a.write_index),
+                Ok(Cmd::Norm(a)) => Ok(a.write_index),
+                Ok(Cmd::Sort(a)) => Ok(a.write_index()),
+                Ok(Cmd::Concat(a)) => Ok(a.write_index()),
+                Ok(_) => unreachable!(),
+                Err(e) => Err(e.to_string()),
+            }
+        };
+        for cmd in ["view", "norm", "sort", "concat"] {
+            assert_eq!(w(cmd, &[]).unwrap(), None);
+            assert_eq!(w(cmd, &["-W"]).unwrap(), Some(Csi), "{cmd}");
+            assert_eq!(w(cmd, &["--write-index"]).unwrap(), Some(Csi));
+            assert_eq!(w(cmd, &["--write-index=tbi"]).unwrap(), Some(Tbi));
+            assert_eq!(w(cmd, &["--write-index=csi"]).unwrap(), Some(Csi));
+            assert_eq!(w(cmd, &["-W=tbi"]).unwrap(), Some(Tbi));
+            // getopt's optional argument after '=' keeps the '='
+            assert_eq!(w(cmd, &["--write-index==tbi"]).unwrap(), Some(Tbi));
+            assert!(w(cmd, &["--write-index=bai"]).is_err());
+            // attached, as getopt takes it (not -W -t bi)
+            assert_eq!(w(cmd, &["-Wtbi"]).unwrap(), Some(Tbi));
+            assert_eq!(w(cmd, &["-Wcsi"]).unwrap(), Some(Csi));
+            assert!(w(cmd, &["-Wbai"]).is_err());
+        }
+        // `-W tbi`: tbi is the input (and in.vcf one too many for view)
+        assert!(w("sort", &["-W", "tbi"]).is_err());
     }
 }

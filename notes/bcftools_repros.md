@@ -11,9 +11,10 @@ while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 
 `bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), BCF-40 to BCF-42 on 2026-12-29
 and 2026-12-30, while porting `bcftools concat` (docs/concat.md), BCF-60 on 2026-12-30, while making
 every mmvt command read names missing from the header (docs/undeclared.md), BCF-65 to BCF-67 on
-2026-12-30, while porting `norm -a` (atomizing; docs/norm_ops.md), and BCF-70 to BCF-75
-on 2026-12-30, while porting `query -r/-R/-t/-T`, `query` on several files and `-v`, and `concat
--a` (docs/query.md, docs/concat.md). None of them has been posted upstream; this file is the
+2026-12-30, while porting `norm -a` (atomizing; docs/norm_ops.md), BCF-70 to BCF-75 on
+2026-12-30, while porting `query -r/-R/-t/-T`, `query` on several files and `-v`, and `concat
+-a` (docs/query.md, docs/concat.md), and BCF-85 on 2026-12-30, while porting `--write-index`
+(htslib's on-the-fly indexing; docs/index.md). None of them has been posted upstream; this file is the
 record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
@@ -129,6 +130,17 @@ and code": `no_argument`), not in a release; the code behind the other five is u
 never sets `regions_overlap` before the options, `_bcf_sr_regions_overlap()` and
 `process_tbcsq()` are as in 1.25, and `bcf_sr_sort.c:714` still asserts).
 
+
+**Upstream check, BCF-85** (issues and PRs of samtools/htslib and samtools/bcftools, open and
+closed, searched 2026-12-30 with `gh search issues` for "Chromosome blocks not continuous
+write-index", "write-index not continuous", "hts_idx_tbi_name", "write-index chromosome twice",
+"on-the-fly index unsorted chromosome", "write-index contig repeated", "Chromosome blocks not
+continuous", "write-index", and `gh search prs` for "tbi_name"). Not reported. Related: htslib#1292
+and #1412 (closed: "Chromosome blocks not continuous" from `tabix`/`bcftools index` on unsorted
+files, the refusal `--write-index` skips for VCF); htslib#936 (open: `hts_idx_set_meta`, the meta
+block the names are kept in); htslib#2201, #2199, #2219 (open: other ways threaded on-the-fly
+indexes go wrong). Whether develop still has it was not checked.
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
@@ -164,6 +176,7 @@ never sets `regions_overlap` before the options, `_bcf_sr_regions_overlap()` and
 | BCF-73 | `-t`/`-T`: a record at POS 0 is in every target on its sequence (`view`, `query`) | yes | yes (low) | none |
 | BCF-74 | `query %TBCSQ` reads missing and vector-end values as bits, and past the INFO/BCSQ list | yes (past the list: undefined, crashed once) | yes | related: #1539 |
 | BCF-75 | `query` on several files with `-t`: assertion `j<=reader->nbuffer` when targets drop one record of a pair | yes | yes | related: #1222 |
+| BCF-85 | `--write-index` on BGZF VCF lists a sequence that comes back twice; `-r` then misses its later records, exit 0 | yes | yes | related: htslib#1292, #1412 |
 
 ---
 
@@ -573,6 +586,11 @@ Expected: both records from both files, as both end at 350.
 mmvt copies it: for VCF.gz it decides which records to look at by tabix's reading of each line, so
 `mmvt view -r chr1:350` gives the same records as bcftools for both files (`tests/regions.rs`,
 `bcf_08_svlen_extent_differs_between_vcf_and_bcf`).
+
+It also means that an index written with the file (`view -Oz --write-index`, from `rlen`) and one
+built from the finished file (`bcftools index`, `tabix -p vcf`, from `tbx_parse1()`) differ when
+such a record's last base starts a 16 kb window; mmvt writes the first, as bcftools does
+(docs/index.md; `dev/index/fuzz_diff.sh` counts these apart).
 
 Reproduced: **yes** (1.25). Upstream: none.
 
@@ -1696,3 +1714,62 @@ Expected: `100 G GC` (the first file's insertion) for the second command too, an
 Reproduced: **yes** (1.25). Upstream: none; related: #1222 (closed 2020: the same assertion from
 `stats -R`). mmvt stops with an error that says so (tests/synced.rs,
 `bcf_75_a_paired_record_dropped_by_targets_is_an_error`).
+
+---
+
+## BCF-85: `--write-index` on BGZF VCF indexes a sequence that comes back twice
+
+**Suggested title:** On-the-fly VCF indexing accepts a chromosome that comes back, and region queries then miss its later records
+
+For a BGZF VCF, `vcf_write()` (`vcf.c:4711` at htslib 1.25) numbers each record's sequence with
+`hts_idx_tbi_name()` (`hts.c:2749`), which starts a new number, and appends the name to the index,
+whenever the contig differs from the last record's; it never looks at the names added before. So
+records on chr1, chr2, chr1 go to sequences 0, 1 and 2, `hts_idx_push()`'s "Chromosome blocks not
+continuous" check (`hts.c:2692`, which looks for bins already made for the sequence) never fires,
+and the index lists chr1 twice. `bcftools view --write-index` (and every other command that writes
+an index) succeeds; a region query looks up the first chr1 only and silently misses the records
+after chr2, and `bcftools index` and `tabix` refuse the same file. BCF output refuses it, since BCF
+numbers sequences as the header does. Suggested fix: have `hts_idx_tbi_name()` return a name's
+earlier number when it comes back (a hash of the names, or a flag per header contig), so that
+`hts_idx_push()` reports the error as it does for BCF.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000>\n##contig=<ID=chr2,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t300\t.\tA\tC\t.\t.\t.\n'
+printf 'chr2\t200\t.\tA\tC\t.\t.\t.\n'
+printf 'chr1\t400\t.\tA\tC\t.\t.\t.\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view --no-version -Oz -o out.vcf.gz --write-index in.vcf; echo "exit $?"
+bcftools index -s out.vcf.gz
+bcftools view -H -r chr1 out.vcf.gz
+bcftools view --no-version -Oz -o out2.vcf.gz in.vcf
+bcftools index out2.vcf.gz; echo "exit $?"
+bcftools view --no-version -Ob -o out.bcf --write-index in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25; the index counts one record on chr1, and `-r chr1` finds only chr1:300):
+
+```
+bcftools 1.25
+exit 0
+chr1	1000	1
+chr2	1000	1
+chr1	300	.	A	C	.	.	.
+[E::hts_idx_push] Chromosome blocks not continuous
+index: failed to create index for "out2.vcf.gz"
+exit 255
+[E::hts_idx_push] Chromosome blocks not continuous
+[main_vcfview] Error: cannot write to out.bcf
+exit 255
+```
+
+Expected: `--write-index` refuses the VCF as it refuses the BCF ("Chromosome blocks not
+continuous"), or at least writes an index that finds chr1:400.
+
+Reproduced: **yes** (1.25). Upstream: none (related: htslib#1292, #1412). mmvt copies the index
+byte for byte, as the contract asks, and warns that the sequence comes back and what a query will
+miss (`docs/index.md`). Test: `bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning`.

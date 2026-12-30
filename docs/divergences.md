@@ -131,7 +131,7 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **A contig, FILTER, INFO or FORMAT name missing from the header** is read as htslib reads it,
   with the same output as bcftools (docs/undeclared.md). To BCF, where bcftools refuses to write a
   record that uses one, mmvt writes it with the header line htslib assumed.
-- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
+- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
 
 ## mmvt sort and bcftools sort
@@ -171,6 +171,35 @@ copied:
   writes the header first for a bad `-d`. `-n` output matches after decompression; the blocks it
   compresses again can differ in their compressed bytes, as the libdeflate versions differ.
   `--ligate` and its options are not supported.
+
+## --write-index
+
+`-W`/`--write-index` on `view`, `norm`, `sort` and `concat` writes the index bcftools 1.25 writes,
+byte for byte (docs/index.md), but:
+
+- **Refused before anything is written:** standard output, output that would not be BGZF, and
+  `concat --naive`, with exit status 2. bcftools finds out after creating the output file (for
+  `sort`, after sorting) and exits 255.
+- **Unsorted records** stop mmvt with htslib's message ("Unsorted positions on sequence #1: 300
+  followed by 200") and exit status 1, 255 in bcftools; neither writes the index.
+- **BCF-85, copied.** In BGZF VCF, a sequence that comes back after others is listed twice in the
+  index, as bcftools lists it, and a region query finds only its first block; mmvt warns. For BCF
+  both refuse it. Test: `bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning`.
+- **`mmvt norm` takes the span of a record it changes from the text it writes,** where bcftools
+  takes the `rlen` in memory, which htslib works out again from the changed record. They agree on
+  every case the harness makes (dev/index/fuzz_diff.sh: `norm -d`, `-m-`, `-m+`, `-m-any`, and
+  `-f` and `-m- -f` on gen_vcf's realigned SVs). They could differ for a record realigned with an
+  INFO/END the header does not declare as one Integer, whose `rlen` bcftools takes at the old POS.
+  A BCF record that norm leaves alone, or a part of one it splits, is indexed by its own `rlen`,
+  as in bcftools; so are the records of `view`, `sort` and `concat`.
+- **Names missing from the header.** Where mmvt's output differs from bcftools' (BCF whose header
+  has the lines htslib assumed; `norm` to VCF, where bcftools stops), the index is that of mmvt's
+  file: for BCF, bcftools' with every offset moved by the header's growth (docs/index.md).
+- **Indexing the finished file** with `bcftools index` or `tabix -p vcf` gives another index than
+  the one written with it in two cases, both htslib's (docs/index.md): BCF-08, and a CSI for VCF
+  whose `##contig` lines have no length (8 levels against 6).
+- **Compressed bytes** are bcftools' when bcftools is built with libdeflate 1.27 (mmvt's); with
+  another libdeflate the blocks compress to other bytes and the index's offsets follow them.
 
 ## mmvt query
 
