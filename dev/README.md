@@ -115,13 +115,17 @@ BCFTOOLS=/path/to/bcftools-1.25/bcftools MMVT=target/release/mmvt GEN=target/rel
 
 Each seed makes a set with `gen_multi --undeclared` (INFO, FORMAT and FILTER names and a contig
 missing from the header, each first used part way through the file, in records to split, join and
-drop) and runs 16 `norm` cases (`-m`, `-d`, `--old-rec-tag`, `-f` with `-c w` and `wx`), plain
+drop) and runs 28 `norm` cases (`-m`, `-d`, `--old-rec-tag`, `-f` with `-c w`, `wx` and `s`, `-a`
+alone and with `-m`, `-d`, `--atom-overlaps .` and `--old-rec-tag`, `-t`), plain
 `view` and 22 `view` filter and subset cases, `sort`, `concat` and two `query` formats on it, VCF
 and BCF out. Where bcftools succeeds, VCF out must be its bytes and BCF out its records byte for
 byte, with its header plus the lines htslib assumes for the names the records written use
 (`undeclared.py bcfcmp`). Where bcftools fails, mmvt must fail too, except norm to VCF and view to
 BCF, which write; then bcftools must read mmvt's BCF back to mmvt's VCF. `-j 1` and `-j 3` with 4
-KiB chunks, and BCF to a file and to stdout, must agree. It prints `N checks, M differ; ...`.
+KiB chunks, and BCF to a file and to stdout, must agree. A bcftools crash (killed by a signal)
+where mmvt succeeds is a `CRASH` line, counted apart. `ATOM=1` adds `--atom` to the generator (more
+MNPs and complex alleles, ALTs equal to REF, REF unlike the reference, AD and QS), for `-a` and
+`-c s`. It prints `N checks, M differ; ...`.
 
 ## Fuzzing the BCF reader and encoder
 
@@ -285,6 +289,28 @@ minutes each on node-local disk) against bcftools 1.25: 622,858 checks, 0 differ
 which 45,714 stop in both tools at the same record. The cases where bcftools 1.25 corrupts its
 memory (BCF-12 to BCF-14 in notes/bcftools_repros.md) are left out.
 
+## golden/norm_a.sh: norm -a, -c s, -N, -S and regions against bcftools
+
+```sh
+cargo build --release --bin mmvt --example gen_multi
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/norm_a.sh 1 20   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes two inputs with `examples/gen_multi --atom` (MNPs and complex alleles, ALTs that
+share or overlap changes, `*`, symbolic alleles, N, ALTs equal to REF, REF bases that differ from
+the reference, AD and QS to sum, Number=A/R/G/1/2/./0 fields, GT haploid to tetraploid, 0 to 5
+samples), one of them with `--odd` (wrong value counts, bad REF; bcftools often stops). Each runs
+under 58 option sets (10 of them with regions or targets) with VCF and BCF in (BGZF VCF with `.tbi`
+and BCF with `.csi` where `-r` or `-R` is given), and is checked for the same exit status, the
+record named when both stop, VCF out at 1 and 8 threads, BCF out (`-O u`) and the summary counts
+(with `-c s`, the REF/ALT counts). Where bcftools is killed by a signal and mmvt succeeds the run is
+counted apart (CRASH lines): bcftools corrupting its heap (BCF-65, BCF-67), which the clean set
+mostly avoids. Seeds 1 to 1000 (50 jobs of 20 seeds, 7 to 23 minutes each, job 907614): 980,246
+checks, 0 differ; 59,742 option sets stop in both tools at the same record, and in 76 runs bcftools
+crashed (18 in the clean set at one seed, BCF-65's one byte past the buffer in the last sample,
+followed by `-m -`; 58 in the odd set at six seeds, BCF-67's writes past abuf's buffers for records
+given `*`; each rerun under valgrind).
+
 ## fuzz: examples/fuzz_normops.rs
 
 ```sh
@@ -293,7 +319,8 @@ target/fuzz/examples/fuzz_normops --seed 1 --iters 200000   # inputs: tests/data
 ```
 
 Corrupt VCF records and header lines and corrupt BCF bytes, run through `normalise_ops` with random
-`-m`, `-d`, `--old-rec-tag`, `-c` and thread settings; it reports panics by location, keeps the
+`-m`, `-d`, `--old-rec-tag`, `-c`, `-a`, `--atom-overlaps`, `-c s`, `-N`, `-S lex`, targets and
+thread settings (inputs also from tests/data/atomize); it reports panics by location, keeps the
 input of each, and exits 3 on a hang. Seeds 1 to 8 (10,000 each), 101 to 108 and 201 to 208
 (200,000 each): 3,280,000 inputs, 0 panics, 0 hangs; 31% to 36% run to the end, the rest stop with
 an error. About 1,000 inputs a second on node-local disk.
@@ -308,6 +335,16 @@ dev/bench/norm_ops.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOO
 `-m -any -f` on bench_vcf's records, `-m +any` on those records split by bcftools, and `-d exact`
 on the two merged by position, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3 runs,
 every output compared with bcftools'. Results: `bench/results/2026-12-30-norm-ops-*`.
+
+## bench/norm_atom.sh: norm -a timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/norm_atom.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOOLS set
+```
+
+`-a` and `-a -f` on bench_vcf's records, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3
+runs, every output compared with bcftools'. Results: `bench/results/2026-12-30-norm-atom-*`.
 
 ## query/fuzz_diff.sh: mmvt query against bcftools query
 

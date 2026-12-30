@@ -1,0 +1,67 @@
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=q10,Description="low">
+##contig=<ID=chr1,length=123>
+##contig=<ID=chr2,length=55>
+##INFO=<ID=AD,Number=R,Type=Integer,Description="summed by -a">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="x">
+##INFO=<ID=AF,Number=A,Type=Float,Description="x">
+##INFO=<ID=SR,Number=R,Type=String,Description="x">
+##INFO=<ID=SA,Number=A,Type=String,Description="x">
+##INFO=<ID=I2,Number=2,Type=Integer,Description="x">
+##INFO=<ID=IG,Number=G,Type=Integer,Description="x">
+##INFO=<ID=IV,Number=.,Type=Integer,Description="x">
+##INFO=<ID=FL,Number=0,Type=Flag,Description="x">
+##INFO=<ID=END,Number=1,Type=Integer,Description="x">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="x">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="x">
+##FORMAT=<ID=QS,Number=R,Type=Integer,Description="summed by -a">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="x">
+##FORMAT=<ID=GL,Number=G,Type=Float,Description="x">
+##FORMAT=<ID=XR,Number=R,Type=String,Description="x">
+##FORMAT=<ID=XA,Number=A,Type=String,Description="x">
+##FORMAT=<ID=FA,Number=A,Type=Float,Description="x">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="x">
+##INFO=<ID=OR,Number=1,Type=String,Description="Original variant. Format: CHR|POS|REF|ALT|USED_ALT_IDX">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s1	s2
+chr1	1	mnp2	A	T	10	PASS	AD=1,2;AC=4;AF=0.5;SR=a,b;SA=x;I2=7,8;FL;OR=chr1|1|ACG|TCA,AGG|1	GT:AD:QS:PL:XA:FA	0/1:1,2:5,6:1,2,3:p:0.5	1|0:.:1,.:.:.:.
+chr1	2	mnp2	C	G	10	PASS	AD=1,3;AC=5;AF=.;SR=a,c;SA=y;I2=7,8;FL;OR=chr1|1|ACG|TCA,AGG|2	GT:AD:QS:PL:XA:FA	0/0:1,3:5,7:1,4,6:q:0.25	0|1:.:1,3:.:.:.
+chr1	3	mnp2	G	A	10	PASS	AD=1,2;AC=4;AF=0.5;SR=a,b;SA=x;I2=7,8;FL;OR=chr1|1|ACG|TCA,AGG|1	GT:AD:QS:PL:XA:FA	0/1:1,2:5,6:1,2,3:p:0.5	1|0:.:1,.:.:.:.
+chr1	5	ploidy	A	G	.	.	AD=1,3;SR=a,c;IV=1,2,3;OR=chr1|5|ACGT|TCGA,GCGT|2	GT:AD	0/./1:1,3	1:4,6
+chr1	5	ploidy	A	T	.	.	AD=1,.;SR=a,.;IV=1,2,3;OR=chr1|5|ACGT|TCGA,GCGT|1	GT:AD	0/1/.:1,2	.:4,5
+chr1	8	ploidy	T	A	.	.	AD=1,.;SR=a,.;IV=1,2,3;OR=chr1|5|ACGT|TCGA,GCGT|1	GT:AD	0/1/0:1,2	0:4,5
+chr1	9	delsnv	ACG	A	.	q10	SA=del;OR=chr1|9|ACG|A,ATG|1	GT:XR:GL	0/1:aa,bb:-1,-2,-3	1/.:x,y:.
+chr1	10	delsnv	C	T	.	q10	SA=snv;OR=chr1|9|ACG|A,ATG|2	GT:XR:GL	0/.:aa,cc:-1,-4,-6	./1:x,z:.
+chr1	13	dupalt	A	T	.	.	OR=chr1|13|ACG|TCG,TCG|1,2	GT	0/1	1/1
+chr1	17	alt_is_ref	A	A	.	.	OR=chr1|17|ACGT|ACGT|1	GT	0/1	1/1
+chr1	21	sym	AAAA	TTTT,*,<DEL>	.	.	END=24	GT	0/1	2/3
+chr1	25	case	C	c	.	.	OR=chr1|25|CCC|cGC|1	GT:XR	0/1:.,	1/1:.,
+chr1	26	case	C	G	.	.	OR=chr1|25|CCC|cGC|1	GT:XR	0/1:.,	1/1:.,
+chr1	29	narrow	G	T	.	.	OR=chr1|29|GGGG|TGGA|1	GT:XR:XA	0/1:.,.:.	1|1:abc,de:f
+chr1	32	narrow	G	A	.	.	OR=chr1|29|GGGG|TGGA|1	GT:XR:XA	0/1:.,.:.	1|1:abc,de:f
+chr1	45	mnp_rep	C	T	.	.	AC=2;OR=chr1|45|CACACA|TACAGA|1	GT:DP	0|1:7	1|1:8
+chr1	49	mnp_rep	C	G	.	.	AC=2;OR=chr1|45|CACACA|TACAGA|1	GT:DP	0|1:7	1|1:8
+chr1	51	del_rep	CAC	C	.	.	AC=1;OR=chr1|51|CACA|CA|1	GT	0/1	0/0
+chr1	55	swap	G	T	.	.	AC=3;AF=0.75;OR=chr1|55|G|T|1	GT:AD	0/1:3,4	1|1:0,5
+chr1	60	set	A	AT	.	.	AC=1;OR=chr1|60|AT|ATT,CT|1	GT	0/1	0/.
+chr1	60	set	A	C	.	.	AC=1;OR=chr1|60|AT|ATT,CT|2	GT	0/.	0/1
+chr1	62	n_ref	A	G	.	.	OR=chr1|62|ANC|ANCT,GNC|2	GT	0/0	0/1
+chr1	64	n_ref	C	CT	.	.	OR=chr1|62|ANC|ANCT,GNC|1	GT	0/1	1/0
+chr1	66	iupac	C	R	.	.	.	GT	0/1	0/0
+chr1	70	lex_t	G	T	.	.	OR=chr1|70|G|T|1	GT	0/1	0/0
+chr1	70	lex_c	G	C	.	.	OR=chr1|70|G|C|1	GT	0/1	0/0
+chr1	70	lex_mnp	G	C	.	.	OR=chr1|70|GT|CA|1	GT	0/1	0/0
+chr1	71	lex_mnp	T	A	.	.	OR=chr1|70|GT|CA|1	GT	0/1	0/0
+chr1	80	mix	G	A	20	PASS	AD=10,1;AC=1;SR=r,a;OR=chr1|80|GCAAA|ACAA,GTAAAT,GCAAC|1	GT:AD:QS:PL:XR	0/1:10,1:1,2:1,2,3:r,a	0/0:5,.:9,9:.:r,a
+chr1	81	mix	C	T	20	PASS	AD=10,2;AC=1;SR=r,b;OR=chr1|80|GCAAA|ACAA,GTAAAT,GCAAC|2	GT:AD:QS:PL:XR	0/.:10,2:1,3:1,4,6:r,b	1/0:5,4:9,9:.:r,
+chr1	81	mix	CA	C	20	PASS	AD=10,1;AC=1;SR=r,a;OR=chr1|80|GCAAA|ACAA,GTAAAT,GCAAC|1	GT:AD:QS:PL:XR	0/1:10,1:1,2:1,2,3:r,a	./0:5,.:9,9:.:r,a
+chr1	84	mix	A	AT	20	PASS	AD=10,2;AC=1;SR=r,b;OR=chr1|80|GCAAA|ACAA,GTAAAT,GCAAC|2	GT:AD:QS:PL:XR	0/0:10,2:1,3:1,4,6:r,b	1/.:5,4:9,9:.:r,
+chr1	84	mix	A	C	20	PASS	AD=10,3;AC=1;SR=r,c;OR=chr1|80|GCAAA|ACAA,GTAAAT,GCAAC|3	GT:AD:QS:PL:XR	0/0:10,3:1,4:1,7,10:r,c	./1:5,4:9,9:.:r,c
+chr2	3	chr2_mnp	G	C	.	.	AD=1,2;OR=chr2|3|GACC|CAGC,GATC|1	GT:AD	0/1:1,2	0/0:4,5
+chr2	5	chr2_mnp	C	G	.	.	AD=1,2;OR=chr2|3|GACC|CAGC,GATC|1	GT:AD	0/1:1,2	./.:4,5
+chr2	5	chr2_mnp	C	T	.	.	AD=1,3;OR=chr2|3|GACC|CAGC,GATC|2	GT:AD	0/.:1,3	1/1:4,6
+chr2	8	missing_ref	.	A	.	.	.	GT	0/1	1/1
+chr2	11	end_tag	A	T	.	.	END=14;OR=chr2|11|ACGT|TCGA|1	GT	0/1	1/1
+chr2	14	end_tag	T	A	.	.	END=14;OR=chr2|11|ACGT|TCGA|1	GT	0/1	1/1
+chr2	19	haploid	T	G	.	.	OR=chr2|19|TCGA|GCGT|1	GT:PL:GL	1:1,2:.	0/1:1,2,3:0.1,0.2,0.3
+chr2	22	haploid	A	T	.	.	OR=chr2|19|TCGA|GCGT|1	GT:PL:GL	1:1,2:.	0/1:1,2,3:0.1,0.2,0.3

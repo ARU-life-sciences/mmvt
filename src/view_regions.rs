@@ -25,6 +25,49 @@ pub struct RegionArgs {
 
 impl clap::Args for RegionArgs {
     fn augment_args(cmd: Command) -> Command {
+        region_options(cmd).arg(
+            Arg::new("more")
+                .value_name("REGION")
+                .num_args(0..)
+                .action(ArgAction::Append)
+                .help("Regions after the file, as bcftools takes them (when no -r or -R)"),
+        )
+    }
+
+    fn augment_args_for_update(cmd: Command) -> Command {
+        Self::augment_args(cmd)
+    }
+}
+
+/// The region options of `norm`: as [`RegionArgs`], without regions after
+/// the file (bcftools norm takes none).
+#[derive(Debug, Default)]
+pub struct NormRegionArgs(pub RegionArgs);
+
+impl clap::Args for NormRegionArgs {
+    fn augment_args(cmd: Command) -> Command {
+        region_options(cmd)
+    }
+
+    fn augment_args_for_update(cmd: Command) -> Command {
+        Self::augment_args(cmd)
+    }
+}
+
+impl clap::FromArgMatches for NormRegionArgs {
+    fn from_arg_matches(m: &ArgMatches) -> Result<Self, clap::Error> {
+        RegionArgs::from_arg_matches(m).map(NormRegionArgs)
+    }
+
+    fn update_from_arg_matches(&mut self, m: &ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(m)?;
+        Ok(())
+    }
+}
+
+/// -r, -R and --regions-overlap.
+fn region_options(cmd: Command) -> Command {
+    {
         cmd.arg(
             Arg::new("regions")
                 .short('r')
@@ -48,17 +91,6 @@ impl clap::Args for RegionArgs {
                 .value_parser(parse_overlap)
                 .help("When a record is in a region: its POS is (pos), any base it covers is (record), or any base of the variant, an indel's anchor base left out, is (variant) [default: record]"),
         )
-        .arg(
-            Arg::new("more")
-                .value_name("REGION")
-                .num_args(0..)
-                .action(ArgAction::Append)
-                .help("Regions after the file, as bcftools takes them (when no -r or -R)"),
-        )
-    }
-
-    fn augment_args_for_update(cmd: Command) -> Command {
-        Self::augment_args(cmd)
     }
 }
 
@@ -79,7 +111,7 @@ impl clap::FromArgMatches for RegionArgs {
             list,
             is_file,
             overlap: m.get_one::<Overlap>("regions_overlap").copied(),
-            more: m.get_many::<String>("more").map(|v| v.cloned().collect()).unwrap_or_default(),
+            more: m.try_get_many::<String>("more").ok().flatten().map(|v| v.cloned().collect()).unwrap_or_default(),
         })
     }
 

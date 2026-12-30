@@ -14,12 +14,22 @@
 //!   SVLEN; `*` and a symbolic ALT among others; two contigs.
 //! - tests/data/normops-gen7: seed 7 of examples/gen_multi (120 records,
 //!   2 samples; dev/golden/norm_m.sh runs hundreds of seeds).
+//! - tests/data/atomize: for `-a`, `-c s`, `-N`, `-S lex`, regions and
+//!   targets (input in.vcf.gz, indexed, and in.bcf): MNPs, an SNV next to
+//!   a deletion, ALTs sharing an atom or equal to REF, '*' and `<DEL>`,
+//!   lowercase ALTs, INFO and FORMAT fields of Number A, R (AD and QS
+//!   summed), G, 2, . and 0, haploid and triploid GTs, String fields too
+//!   narrow for what -a writes (BCF-65); REFs that differ from the
+//!   reference (swapped with an ALT, set from it, N and IUPAC codes, `.`),
+//!   records at one position in another order than `-S lex`'s.
 //!
 //! Each case runs at 1 and 3 threads with 4 KiB chunks. BCF is compared
 //! after decompression. The regression tests at the end are named after
 //! what they caught, or after the bcftools bug (notes/bcftools_repros.md)
 //! where mmvt does not copy bcftools.
 
+use mmvt::region::Regions;
+use mmvt::view::Targets;
 use mmvt::{AlleleCase, CheckRef, Collapse, Multiallelics, NormOps, NormOpts, RmDup, normalise_ops};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -184,6 +194,82 @@ fn remove_duplicates() {
     same("normops-gen7", "in.vcf", "expected.rmdup-exact.f.vcf", true, lenient(), ops);
 }
 
+// --- -a, -c s, -N, -S lex, regions and targets ------------------------------
+
+/// `-c s` alone: no error, warning or record left out on a bad REF.
+fn fix_only() -> NormOpts {
+    NormOpts { check_ref: CheckRef::Lenient { warn: false, exclude: false }, ..NormOpts::default() }
+}
+
+fn atomize() -> NormOps {
+    NormOps { atomize: true, ..NormOps::default() }
+}
+
+#[test]
+fn atomize_records() {
+    same("atomize", "in.vcf.gz", "expected.a.vcf", false, plain(), atomize());
+    same("atomize", "in.bcf", "expected.a.vcf", false, plain(), atomize());
+}
+
+#[test]
+fn atomize_with_overlaps_missing_and_the_old_record_tag() {
+    let ops = NormOps { atom_overlaps_missing: true, old_rec_tag: Some("OR".into()), ..atomize() };
+    same("atomize", "in.vcf.gz", "expected.a.dot.tag.vcf", false, plain(), ops.clone());
+    same("atomize", "in.bcf", "expected.a.dot.tag.vcf", false, plain(), ops);
+}
+
+#[test]
+fn atomize_split_and_realign() {
+    let ops = NormOps { multiallelics: split(Collapse::Any), force: true, old_rec_tag: Some("OR".into()), ..atomize() };
+    same("atomize", "in.vcf.gz", "expected.a.split-any.f.tag.vcf", true, lenient(), ops.clone());
+    same("atomize", "in.bcf", "expected.a.split-any.f.tag.vcf", true, lenient(), ops);
+}
+
+#[test]
+fn atomize_and_realign_bcf() {
+    same("atomize", "in.bcf", "expected.a.f.bcf", true, lenient(), atomize());
+}
+
+#[test]
+fn set_ref_from_the_reference() {
+    let ops = NormOps { fix_ref: true, old_rec_tag: Some("OR".into()), ..NormOps::default() };
+    same("atomize", "in.vcf.gz", "expected.s.tag.vcf", true, fix_only(), ops.clone());
+    same("atomize", "in.bcf", "expected.s.tag.vcf", true, fix_only(), ops);
+    let ops = NormOps { fix_ref: true, ..NormOps::default() };
+    same("atomize", "in.bcf", "expected.s.bcf", true, fix_only(), ops);
+}
+
+#[test]
+fn set_ref_atomize_split_and_sort_by_alleles() {
+    let ops = NormOps { fix_ref: true, multiallelics: split(Collapse::Any), force: true, sort_lex: true, ..atomize() };
+    same("atomize", "in.vcf.gz", "expected.ws.a.split-any.lex.vcf", true, lenient(), ops.clone());
+    same("atomize", "in.bcf", "expected.ws.a.split-any.lex.vcf", true, lenient(), ops);
+}
+
+#[test]
+fn realign_only_records_shorter_than_n() {
+    let ops = NormOps { realign_below: Some(2), ..NormOps::default() };
+    same("atomize", "in.vcf.gz", "expected.w.N2.vcf", true, lenient(), ops.clone());
+    same("atomize", "in.bcf", "expected.w.N2.vcf", true, lenient(), ops);
+}
+
+#[test]
+fn atomize_in_regions_but_not_in_targets() {
+    let ops = NormOps {
+        regions: Some(Regions::parse("chr1:20-60,chr2").unwrap()),
+        targets: Some(Targets::parse("^chr1:50-52").unwrap()),
+        ..atomize()
+    };
+    same("atomize", "in.vcf.gz", "expected.a.regions.vcf", false, plain(), ops);
+}
+
+#[test]
+fn set_ref_needs_the_reference() {
+    let ops = NormOps { fix_ref: true, ..NormOps::default() };
+    let e = run("atomize", "in.vcf.gz", "x.vcf", false, &fix_only(), &ops).unwrap_err();
+    assert!(format!("{e:#}").contains("-c s needs a reference"), "{e:#}");
+}
+
 // --- regressions, and where mmvt does not copy bcftools ---------------------
 
 /// Writes a VCF (and a reference, if given) to a fresh directory.
@@ -307,4 +393,72 @@ fn a_realigned_bcf_record_whose_end_keeps_its_value_takes_its_length_from_end() 
         let got = run("normops", "end.bcf", "expected.end.bcf", true, &o, &NormOps::default()).unwrap();
         assert!(got == want, "normalise_ops at {threads} threads");
     }
+}
+
+const HDR_ATOM: &str = "##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n\
+##INFO=<ID=AD,Number=R,Type=Integer,Description=\"Depth per allele\">\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n\
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description=\"Depth per allele\">\n\
+##FORMAT=<ID=XR,Number=R,Type=String,Description=\"Per allele\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n";
+
+#[test]
+fn bcf_65_a_string_value_too_long_for_its_bytes_is_cut_as_bcftools_cuts_it() {
+    // -a writes `.,.` for a Number=R String value of `.`, in the two bytes
+    // htslib gave the value: bcftools runs one byte into the next sample's
+    // bytes, which that sample writes over, so each value is cut to `.,`
+    let d = case("bcf65cut", &format!("{HDR_ATOM}1\t1\t.\tACG\tTCA\t.\t.\t.\tGT:XR\t0/1:.\t0/1:.\n"), None);
+    let got = run_case(&d, false, &atomize()).unwrap();
+    assert!(got.ends_with("1\t1\t.\tA\tT\t.\t.\t.\tGT:XR\t0/1:.,\t0/1:.,\n1\t3\t.\tG\tA\t.\t.\t.\tGT:XR\t0/1:.,\t0/1:.,"), "{got}");
+}
+
+#[test]
+fn bcf_65_a_string_value_bcftools_would_realloc_is_an_error() {
+    // `abc,.` needs more than the four bytes of the second sample: htslib
+    // reallocs a pointer into bcftools' buffer and aborts
+    // ("realloc(): invalid pointer")
+    let d = case("bcf65abort", &format!("{HDR_ATOM}1\t1\t.\tACG\tTCA\t.\t.\t.\tGT:XR\t0/1:abc\t0/1:abc\n"), None);
+    let e = run_case(&d, false, &atomize()).unwrap_err();
+    assert!(format!("{e:#}").contains("BCF-65") && format!("{e:#}").contains("sample 2"), "{e:#}");
+    // in the first sample bcftools gets away with it, and cuts the value
+    let d = case("bcf65first", &format!("{HDR_ATOM}1\t1\t.\tACG\tTCA\t.\t.\t.\tGT:XR\t0/1:abc\t0/1:a,b\n"), None);
+    let got = run_case(&d, false, &atomize()).unwrap();
+    assert!(got.ends_with("GT:XR\t0/1:abc,\t0/1:a,b"), "{got}");
+}
+
+#[test]
+fn bcf_66_ad_is_summed_as_bcftools_sums_it() {
+    // T at 1 is in both ALTs, so -a adds the second ALT's AD to the
+    // first's: bcftools adds missing (INT32_MIN) and vector-end values as
+    // numbers, and wraps
+    let d = case("bcf66", &format!("{HDR_ATOM}1\t1\t.\tACG\tTCA,TCG\t.\t.\tAD=1,.,3\tGT:AD\t0/1:5,.,7\t1/2:1,2,.\n"), None);
+    let got = run_case(&d, false, &atomize()).unwrap();
+    assert!(
+        got.ends_with(
+            "1\t1\t.\tA\tT,*\t.\t.\tAD=1,-2147483645,.\tGT:AD\t0/1:5,-2147483641,.\t1/1:1,-2147483646,.\n\
+             1\t3\t.\tG\tA\t.\t.\tAD=1,.\tGT:AD\t0/1:5,.\t1/0:1,2"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn bcf_67_haploid_g_fields_of_a_starred_record_are_written_in_full() {
+    // A>CGTC gives A>C and A>AGTC, which overlap, so each gets '*': six PL
+    // values a sample, in bcftools' buffer of five a sample (all samples
+    // haploid in a biallelic record), so bcftools writes past it and aborts
+    // with two samples. mmvt writes what bcftools writes for one sample.
+    let hdr = "##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n\
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description=\"Likelihoods\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n";
+    let d = case("bcf67", &format!("{hdr}1\t10\t.\tA\tCGTC\t.\t.\t.\tGT:PL\t1:10,0\t1:20,0\n"), None);
+    let got = run_case(&d, false, &atomize()).unwrap();
+    assert!(
+        got.ends_with(
+            "1\t10\t.\tA\tAGTC,*\t.\t.\t.\tGT:PL\t1:10,0,.\t1:20,0,.\n\
+             1\t10\t.\tA\tC,*\t.\t.\t.\tGT:PL\t1:10,0,.\t1:20,0,."
+        ),
+        "{got}"
+    );
 }

@@ -10,7 +10,8 @@ BCF-11 while porting `bcftools view`'s subsetting and filtering (docs/view.md), 
 while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 while porting
 `bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), BCF-40 to BCF-42 on 2026-12-29
 and 2026-12-30, while porting `bcftools concat` (docs/concat.md), BCF-60 on 2026-12-30, while making
-every mmvt command read names missing from the header (docs/undeclared.md), and BCF-70 to BCF-75
+every mmvt command read names missing from the header (docs/undeclared.md), BCF-65 to BCF-67 on
+2026-12-30, while porting `norm -a` (atomizing; docs/norm_ops.md), and BCF-70 to BCF-75
 on 2026-12-30, while porting `query -r/-R/-t/-T`, `query` on several files and `-v`, and `concat
 -a` (docs/query.md, docs/concat.md). None of them has been posted upstream; this file is the
 record.
@@ -103,6 +104,16 @@ reported. Related: #2639 (open: `norm -m+` loses AD/PL values, a different cause
 (bcftools 552ac1d5, 2026-12-27; `vcfnorm.c` read, not run) `out_hdr` is still a `bcf_hdr_dup()` made
 before the first record is read (line 2528), and split and join still update through it.
 
+**Upstream check, BCF-65 to BCF-67** (issues of samtools/bcftools, open and closed, searched
+2026-12-30 with `gh search issues` for "norm atomize crash", "atomize realloc", "atomize AD",
+"atomize haploid", "abuf", "atom-overlaps", "norm --atomize", "atomize String", "atomize
+Number=G", "realloc invalid pointer norm", "atomize missing values", "norm -a abort"; and the
+history of `abuf.c` on develop, at 552ac1d5, 2026-12-27). None of the three is reported. BCF-66's
+missing values are skipped on develop since 9184c42c (2026-12-11; the overflow is left); BCF-65's
+and BCF-67's code is unchanged there (read, not run). Related: #1503 (closed 2021: `-a` dropped
+String FORMAT fields of Number=A, the code BCF-65 is in), #1626 (closed 2021: `-a` wrote garbage
+after INFO flags).
+
 **Upstream check, BCF-70 to BCF-75** (issues of samtools/bcftools and samtools/htslib, open and
 closed, searched 2026-12-30 with `gh search issues` for "query vcf-list regions-overlap", "query -v
 regions-overlap", "concat regions-overlap default", "regions-overlap default concat",
@@ -144,6 +155,9 @@ never sets `regions_overlap` before the options, `_bcf_sr_regions_overlap()` and
 | BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
 | BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
 | BCF-60 | `norm -m -`/`-m +` drops INFO and FORMAT fields (GT too) missing from the header from the records it splits or joins | yes | yes | related: #2639 |
+| BCF-65 | `norm -a` writes a Number=A/R String FORMAT value past its bytes: cut short, or "realloc(): invalid pointer" | yes | yes | related: #1503 |
+| BCF-66 | `norm -a` adds missing values (and vector ends) into AD and QS sums, and wraps | yes | no (fixed on develop, but for the overflow) | fixed by 9184c42c (develop) |
+| BCF-67 | `norm -a` writes past its buffer for haploid Number=G FORMAT fields of a record given `*` | yes | yes | none |
 | BCF-70 | `query -v` ignores `--regions-overlap` and `--targets-overlap` | yes | yes (low) | none |
 | BCF-71 | `concat -a -r` defaults to `--regions-overlap 0`; the usage says 1 | yes | yes (low) | none |
 | BCF-72 | `query --disable-automatic-newline` takes an argument (swallows the next option) | yes | no (fixed on develop) | fixed by 63b86261 (develop) |
@@ -1274,6 +1288,176 @@ Expected: the first two as the last two (`XI=4`, `GT:XF ... :7`), or an error na
 
 Reproduced: **yes** (1.25). Upstream: none (related: #2639). mmvt copies this to stay
 byte-identical, and warns with a count of the fields left out (`docs/undeclared.md`).
+
+---
+
+## BCF-65: `norm -a` writes a Number=A or R String FORMAT value past its bytes
+
+**Suggested title:** norm -a aborts ("realloc(): invalid pointer") or cuts values on a Number=R
+String FORMAT field with fewer values than alleles
+
+For FORMAT String fields of Number A and R, `_split_table_set_format()` (`abuf.c:541` at 1.25)
+builds each sample's new value in place (`:627-649`), in a `kstring_t` pointed into one buffer for all samples:
+`dst.m = nval1_dst + 1; dst.s = src`, where `src` is the sample's `nval1_dst` bytes (`:635-637`).
+It writes `.`, `,.` (and `,.` again for Number=R) with `kputc_`/`kputsn_`, then copies fields in
+with `copy_string_field()` (`vcfmerge.c:1222`), and asserts that the pointer did not move
+(`:647`). Nothing checks that the value fits. A sample whose value is shorter than the field's
+width, such as `.` or one value where Number=R wants two, can need more: up to one byte more and the
+value runs into the next sample's bytes (which that sample then writes over), so each value comes
+out cut short, `.,` for `.,.`, and in the last sample that byte is past the end of the buffer
+(valgrind: "Invalid write of size 1" in `copy_string_field`, from `abuf.c:645`), which can crash a
+later step (`-a -m -` aborts with "free(): invalid pointer" on such records); more than that and `ks_resize()` (htslib `kstring.h:164`) calls
+`realloc()` on the pointer into the buffer. For the first sample that pointer is the buffer's
+start, so glibc shrinks the buffer in place and the run goes on with the heap's bookkeeping wrong;
+for any other sample glibc aborts. A Number=R String FORMAT field with a missing or short value in
+a multi-sample VCF is enough, and `-m -` before `-a` makes such values (a split record's field is
+as wide as its longest value).
+Suggested fix: build each value in its own `kstring_t` and copy it into a buffer as wide as the
+longest new value.
+
+```bash
+d=$(mktemp -d); cd "$d"
+hdr() {
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=XR,Number=R,Type=String,Description="Per allele">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n'
+}
+{ hdr; printf '1\t1\t.\tACG\tTCA\t.\t.\t.\tGT:XR\t0/1:.\t0/1:.\n'; } > cut.vcf
+{ hdr; printf '1\t1\t.\tACG\tTCA\t.\t.\t.\tGT:XR\t0/1:a,b\t0/1:abc\n'; } > abort.vcf
+bcftools --version | head -1
+bcftools norm --no-version -a cut.vcf 2>&1 | grep -v '^##'
+sh -c 'bcftools norm --no-version -a abort.vcf > out.vcf 2> err.txt; echo "exit $?"'
+grep -v '^##' out.vcf; cat err.txt
+```
+
+Observed (bcftools 1.25; `Aborted` is from `sh`):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1	S2
+1	1	.	A	T	.	.	.	GT:XR	0/1:.,	0/1:.,
+1	3	.	G	A	.	.	.	GT:XR	0/1:.,	0/1:.,
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	1/0/0/0/0/0/0
+Records with case changed:	0
+exit 134
+realloc(): invalid pointer
+Aborted
+```
+
+Expected: `0/1:.,.` (REF's value and the ALT's, both missing) in the first run, and in the second
+`0/1:a,b` and `0/1:abc,.` with no crash. mmvt copies the cut values, and stops with an error naming
+the record and sample where bcftools would realloc (docs/norm_ops.md).
+
+Reproduced: **yes** (1.25). Upstream: none (related: #1503, closed 2021, which added String
+fields of Number A and R to `-a`). Unchanged on develop (552ac1d5, `abuf.c:698-714`; read, not run).
+
+---
+
+## BCF-66: `norm -a` adds missing values into AD and QS
+
+**Suggested title:** none; fixed on develop by 9184c42c (not in a release), but for the overflow.
+
+When atoms of several ALTs are the same record, `-a` sums their INFO and FORMAT AD and QS values
+(Number=R Integer; `abuf.c:428-434` and `:661-666` at 1.25:
+`((int32_t*)dst)[1] += ((int32_t*)src)[j+1]`). A missing value (`INT32_MIN`) or a vector end
+(`INT32_MIN+1`, a sample with fewer values) is added as a number, and the sum wraps, so a missing
+depth plus 3 is written `-2147483645` and two vector ends make `2`. A sum past `INT32_MAX` wraps
+too (signed overflow, undefined in C). The source says so ("the code will fail on missing values
+(todo)", `:760`). Any multiallelic record with a shared atom and a missing AD does it.
+Suggested fix: skip missing and vector-end values, as develop does, and saturate the sum.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
+printf '##INFO=<ID=AD,Number=R,Type=Integer,Description="Depth per allele">\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Depth per allele">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\tS2\n'
+printf '1\t1\t.\tACG\tTCA,TCG\t.\t.\tAD=1,.,3\tGT:AD\t0/1:5,2147483647,7\t1/2:1,2\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools norm --no-version -a in.vcf 2>&1 | grep -v '^##'
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1	S2
+1	1	.	A	T,*	.	.	AD=1,-2147483645,.	GT:AD	0/1:5,-2147483642,.	1/1:1,-2147483645,.
+1	3	.	G	A	.	.	AD=1,.	GT:AD	0/1:5,2147483647	1/0:1,2
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	1/0/0/0/0/0/0
+Records with case changed:	0
+```
+
+Expected: `AD=1,3` at position 1 (the missing value skipped), S1's AD there `5,2147483647` or
+missing rather than a wrapped sum, and S2's `1,2`. mmvt copies 1.25 (docs/norm_ops.md).
+
+Reproduced: **yes** (1.25). Upstream: fixed on develop by 9184c42c (2026-12-11, "Do not do
+arithmetic on missing values"), which skips missing values; the overflow remains there. Not
+reported.
+
+---
+
+## BCF-67: `norm -a` writes past its buffer for haploid Number=G FORMAT fields
+
+**Suggested title:** norm -a corrupts the heap atomizing a biallelic record of haploid samples with
+a Number=G FORMAT field when '*' is added
+
+For a numeric Number=G FORMAT field `_split_table_set_format()` sizes its output buffer as
+`num_size*nsmpl*(nval1+3)` bytes (`abuf.c:587` at 1.25), `nval1` being the values per sample, and
+then writes `3*(1+star_allele)` values per sample (`:682`, `:719`): six when the new record gets a
+`*` allele. When every sample is haploid and the record is biallelic, `nval1` is 2, so the buffer
+holds five values per sample and the loop writes four bytes per sample past its end. A record whose
+ALT is an SNV next to an insertion (`A>CGTC` gives `A>C` and `A>AGTC`, which overlap, so each gets
+`*`) is enough; with one sample the four bytes usually land in malloc's slack, with two the heap
+is corrupted and glibc aborts before anything is written.
+INFO fields have the same gap: `_split_table_set_info()` makes its output buffer as large as the
+values fetched (`:370-375`), and with `*` writes one value more, at `:403` for Number=A and `:437`
+for Number=R. Buffers are reused and only grow, so this shows only while they are small, at the
+first records of a run: valgrind reports "Invalid write of size 4" at `abuf.c:403` for the record
+below with `AF=0.5` (Number=A Float) as its only INFO field, and the two bcftools crashes of the
+odd set at seeds 587 and 637 of `dev/golden/norm_a.sh` show both kinds of write.
+Suggested fix: size both buffers for the values with `*` (`3*(1+star_allele)` per sample for
+Number=G, one more value for INFO).
+
+```bash
+d=$(mktemp -d); cd "$d"
+hdr() {
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Likelihoods">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1'
+}
+{ hdr; printf '\n1\t10\t.\tA\tCGTC\t.\t.\t.\tGT:PL\t1:10,0\n'; } > one.vcf
+{ hdr; printf '\tS2\n1\t10\t.\tA\tCGTC\t.\t.\t.\tGT:PL\t1:10,0\t1:20,0\n'; } > two.vcf
+bcftools --version | head -1
+bcftools norm --no-version -a one.vcf 2>&1 | grep -v '^##'
+sh -c 'bcftools norm --no-version -a two.vcf > out.vcf 2> err.txt; echo "exit $?"'
+grep -v '^##' out.vcf; cat err.txt
+```
+
+Observed (bcftools 1.25; `Aborted` is from `sh`):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+1	10	.	A	AGTC,*	.	.	.	GT:PL	1:10,0,.
+1	10	.	A	C,*	.	.	.	GT:PL	1:10,0,.
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	1/0/0/0/0/0/0
+Records with case changed:	0
+exit 134
+malloc(): corrupted top size
+Aborted
+```
+
+Expected: the two records of the first run with S2's `1:20,0,.` added. mmvt writes that
+(docs/norm_ops.md).
+
+Reproduced: **yes** (1.25; the INFO case under valgrind only). Upstream: none. Unchanged on
+develop (552ac1d5, `abuf.c:654` and `:755`; read, not run).
 
 ---
 

@@ -28,11 +28,14 @@ for each name, with the record that first used it.
   line, unless `-f`, `-t` or `-r` left that record out ("Undefined tags in the header, cannot proceed
   in the sample subset mode"), and also at a later record, written as VCF, that uses such a name
   ("Invalid BCF"). mmvt stops at the same records, with exit status 1.
-- **`norm`, every option.** `-f`, `-m -`, `-m +`, `-d`, `-D`, `--old-rec-tag` and `-c` read the
-  records. A record that `-m -` splits or `-m +` joins loses the INFO and FORMAT fields (GT too)
-  whose lines htslib added, as in bcftools, which builds the new records through its first header
-  (BCF-60 in notes/bcftools_repros.md). mmvt says how many fields it left out. Other records keep
-  them. To VCF, bcftools fails at the first record it writes that uses such a name; mmvt writes every
+- **`norm`, every option.** `-f`, `-m -`, `-m +`, `-d`, `-D`, `--old-rec-tag`, `-a`, `-N`, `-t`,
+  `-T`, `-r`, `-R` and `-c` (`s` included) read the records. A record that `-m -` splits or `-m +`
+  joins loses the INFO and FORMAT fields (GT too) whose lines htslib added, as in bcftools, which
+  builds the new records through its first header (BCF-60 in notes/bcftools_repros.md). mmvt says
+  how many fields it left out. Other records keep them, atoms from `-a` included (bcftools atomizes
+  through the header htslib adds the lines to). A line that `-t`/`-T` leaves out gives its names
+  their numbers all the same; a record that `-r`/`-R` finds in the index but leaves out under
+  `--regions-overlap pos` or `variant` does not (docs/norm_ops.md). To VCF, bcftools fails at the first record it writes that uses such a name; mmvt writes every
   record with its names and the header as it was (a divergence: there is nothing of bcftools'
   to match).
 - **`query`** reads the records; `%INFO/XI` for a name missing from the header is an error at the

@@ -302,6 +302,82 @@ fn view_stops_where_bcftools_stops_subsetting_samples() {
 }
 
 #[test]
+fn norm_a_c_s_and_targets_read_names_missing_from_the_header() {
+    // a worker's copy of the header lacks the names, so these lines are done
+    // again in the sink, against the header htslib adds the lines to;
+    // bcftools 1.25 atomizes through that header (abuf's out_hdr is the
+    // reading header), so the atoms keep XI and XF, unlike split records
+    let d = dir("undecl-atomize");
+    let fa = d.join("ref.fa");
+    std::fs::write(&fa, ">chr1\nCAGATTTTCATATTATGCAGAAAATCTACTTCGCCTGATACGAGTCGGTTATCT\n").unwrap();
+    let head = HEAD.replace("length=1000", "length=54");
+    let body = "chr1\t2\t.\tA\tG\t.\tPASS\tDP=3\tGT\t0/1\t0/0\n\
+                chr1\t5\t.\tTT\tGA\t.\tPASS\tDP=3;XI=4\tGT:XF\t0/1:7\t1/1:8\n\
+                chr1\t9\t.\tG\tC\t.\tq10\tXI=1\tGT\t0/1\t0/0\n\
+                chr1\t12\t.\tATA\tGTA,A\t.\tPASS\tXI=2\tGT:XF\t1/2:3\t0/0:.\n";
+    let f = d.join("in.vcf");
+    std::fs::write(&f, format!("{head}{body}chr2\t3\t.\tAC\tGT\t.\tPASS\tXJ=2\tGT\t1/1\t0/1\n")).unwrap();
+    let f1 = d.join("in1.vcf");
+    std::fs::write(&f1, format!("{head}{body}")).unwrap();
+    let atoms = "chr1\t2\t.\tA\tG\t.\tPASS\tDP=3\tGT\t0/1\t0/0\n\
+                 chr1\t5\t.\tT\tG\t.\tPASS\tDP=3;XI=4\tGT:XF\t0/1:7\t1/1:8\n\
+                 chr1\t6\t.\tT\tA\t.\tPASS\tDP=3;XI=4\tGT:XF\t0/1:7\t1/1:8\n";
+    let fa_s = fa.to_str().unwrap();
+    let cases: [(&[&str], &Path, String); 3] = [
+        (
+            &["-a"],
+            &f,
+            format!(
+                "{atoms}chr1\t9\t.\tG\tC\t.\tq10\tXI=1\tGT\t0/1\t0/0\n\
+                 chr1\t12\t.\tA\tG,*\t.\tPASS\tXI=2\tGT:XF\t1/2:3\t0/0:.\n\
+                 chr1\t12\t.\tATA\tA,*\t.\tPASS\tXI=2\tGT:XF\t2/1:3\t0/0:.\n\
+                 chr2\t3\t.\tA\tG\t.\tPASS\tXJ=2\tGT\t1/1\t0/1\nchr2\t4\t.\tC\tT\t.\tPASS\tXJ=2\tGT\t1/1\t0/1\n"
+            ),
+        ),
+        // -c s swaps REF G for the reference's C at 9, GT following, then -a
+        (
+            &["-a", "-f", fa_s, "-c", "s"],
+            &f1,
+            format!(
+                "{atoms}chr1\t9\t.\tC\tG\t.\tq10\tXI=1\tGT\t1/0\t1/1\n\
+                 chr1\t12\t.\tA\tG,*\t.\tPASS\tXI=2\tGT:XF\t1/2:3\t0/0:.\n\
+                 chr1\t12\t.\tATT\tA,*\t.\tPASS\tXI=2\tGT:XF\t2/1:3\t0/0:.\n"
+            ),
+        ),
+        (
+            &["-a", "-t", "chr2"],
+            &f,
+            "chr2\t3\t.\tA\tG\t.\tPASS\tXJ=2\tGT\t1/1\t0/1\nchr2\t4\t.\tC\tT\t.\tPASS\tXJ=2\tGT\t1/1\t0/1\n".to_string(),
+        ),
+    ];
+    for (args, input, want) in &cases {
+        for j in ["1", "3"] {
+            let mut a = args.to_vec();
+            a.extend(["-j", j, "--chunk-bytes", "64"]);
+            let o = run("norm", &a, input);
+            assert!(o.status.success(), "{args:?} -j {j}: {}", text(&o.stderr));
+            assert_eq!(records(&o), *want, "{args:?} -j {j}");
+            // BCF out holds the same records
+            let out = d.join("out.bcf");
+            let o = mmvt().args(["norm", "--no-provenance"]).args(&a).arg("-o").arg(&out).arg(input).output().unwrap();
+            assert!(o.status.success(), "{args:?} -j {j}: {}", text(&o.stderr));
+            let o = mmvt().args(["view", "--no-provenance"]).arg(&out).output().unwrap();
+            assert!(o.status.success(), "{args:?} -j {j}: {}", text(&o.stderr));
+            assert_eq!(records(&o), *want, "{args:?} -j {j} BCF");
+        }
+    }
+    // names in the lines -t leaves out are numbered all the same (XI, XF
+    // and q10 take 3 to 5), as htslib reads every line
+    let out = d.join("t.bcf");
+    let o = mmvt().args(["norm", "--no-provenance", "-a", "-t", "chr2", "-Ou", "-o"]).arg(&out).arg(&f).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let h = bcf_header(&out);
+    assert!(h.contains("##INFO=<ID=XJ,Number=1,Type=String,Description=\"Dummy\",IDX=6>"), "{h}");
+    assert!(h.contains("##contig=<ID=chr2,IDX=1>") && !h.contains("ID=XI"), "{h}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_nul_in_the_sample_columns_stops_norm_where_htslib_stops() {
     let d = dir("undecl-nul");
     let fa = d.join("ref.fa");

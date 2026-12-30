@@ -40,6 +40,29 @@
   `..Default::default()`, needs the new fields).
 - dev/region/synced_diff.sh compares `query` with regions, targets and several files, and
   `concat -a`, with bcftools on random overlapping files.
+- `mmvt norm -a` (`--atomize`) splits MNPs and complex alleles into SNVs and indels as `bcftools
+  norm` 1.25 does, byte for byte, with `--atom-overlaps '*'|.`: INFO and FORMAT fields of Number A,
+  R and G cut to each atom, AD and QS summed where atoms of several ALTs are one record, GT carried
+  with its phase, and the records sorted back into place. It combines with `-m`, `-d`, `-f` (records
+  are realigned, then atomized), `--old-rec-tag`, `-w` and every `-c` mode, in bcftools' order.
+  `-a`, `-c s`, `-N` and `-t`/`-T` read records that use names missing from the header too; atoms
+  keep those fields, as bcftools atomizes through the header htslib adds the lines to (unlike `-m
+  -`, BCF-60).
+- `-c s` sets REF from the reference (an ALT equal to the reference's base swaps with REF, GT and
+  AC follow), alone or with `w`, `x`, `c` and `C`, with bcftools' `REF/ALT total/modified/added`
+  counts; ALTs equal to REF are dropped.
+- `mmvt norm` takes regions (`-r`, `-R`, through the index; `--regions-overlap`) and targets (`-t`,
+  `-T`, streamed; `--targets-overlap`) as `bcftools norm` does, and also `-N`/`--no-realign[=N]`
+  (realign only records shorter than N), `-S lex` (sort by alleles at a position) and bcftools'
+  hidden `--do-not-normalize`, `--verbosity` and `--progress`. bcftools norm options mmvt lacks
+  (`-i`, `-e`, `-g`, `-W`, `--right-align`) are refused with an error rather than ignored.
+- Three bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-65 (`-a` writes a
+  Number=A or R String FORMAT value past its bytes: cut short, which mmvt copies, or an abort, where
+  mmvt stops with an error), BCF-66 (`-a` adds missing values into AD and QS sums; copied) and
+  BCF-67 (`-a` writes past its buffer for haploid Number=G fields; mmvt writes the values). See
+  docs/norm_ops.md.
+- A record error found by a worker thread is now reported after the records before it have gone
+  through `-m +` and `-d`, so mmvt stops at the record bcftools stops at.
 
 ## 0.2.0 (Microchloa)
 

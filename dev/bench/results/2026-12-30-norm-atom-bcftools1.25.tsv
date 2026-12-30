@@ -1,0 +1,12 @@
+# job 907618, node-13-21 (8 cores), 2026-12-30; bcftools 1.25 (htslib 1.25, built from the release tarball), mmvt 0.2.0 at b50c37c (branch worktree-agent-ad973f50d738ac321: norm -a, -c s, regions); dev/bench/norm_atom.sh, THREADS=8
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 145 sequences, 548,639,645 bp, plain FASTA
+# input: examples/bench_vcf --records 10000000 --seed 1: 10,014,197 records, 225 MB BGZF; -a and -a -f each write 10,214,013 records
+# medians of 3 runs; other jobs of this session ran on the farm at the time (mmvt -j 1 -a -f took 35.6, 35.7 and 54.6 s); atom.times.tsv has each run
+# every output identical to bcftools' (md5 of the plain VCF), at -j 1 and -j 8
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+bcftools -a	32.43	31.49	9
+mmvt -j 1 -a	32.26	32.88	15
+mmvt -j 8 -a	7.96	57.83	182
+bcftools -a -f	36.10	33.93	9
+mmvt -j 1 -a -f	35.74	36.05	531
+mmvt -j 8 -a -f	9.87	58.29	639

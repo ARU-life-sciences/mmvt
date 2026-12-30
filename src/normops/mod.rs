@@ -10,7 +10,9 @@
 //!
 //! docs/norm_ops.md says what each option does and where mmvt differs.
 
+mod atomize;
 mod buffer;
+mod fixref;
 mod merge;
 pub(crate) mod rec;
 mod rmdup;
@@ -20,16 +22,21 @@ use crate::bcf::{
     BcfHeader, BcfReader, BcfRecord, Encoder, Snapshot, Undeclared, bcf_sink, format_record, format_sites, nul_in_samples,
     records, rewrite_header,
 };
-use crate::norm::{AlleleCase, Facts, Normaliser, Outcome, Stats, parse_i64, set_alt_case, set_sequence_case, variant_type};
+use crate::norm::{
+    AlleleCase, Facts, Normaliser, Outcome, Stats, line_rlen, parse_i64, set_alt_case, set_sequence_case, variant_type,
+};
+use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::run::{NormOpts, bcf_facts, patch};
+use crate::view::Targets;
 use crate::text::{VcfText, lines, open_sniffed};
 use crate::writer::{Sink, Summary, open_output};
 use anyhow::{Context, Result, bail};
 use buffer::{Incoming, OpsBuffer};
 use mmft::Indexed;
+use atomize::AtomOpts;
 use rec::Built;
 use split::SplitOpts;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -99,12 +106,38 @@ pub struct NormOps {
     pub no_update_ac: bool,
     /// `--no-update AN`
     pub no_update_an: bool,
+    /// `-a`: decompose complex records (MNPs into SNVs, an SNV next to an
+    /// indel into the two)
+    pub atomize: bool,
+    /// `--atom-overlaps .`: with `-a`, an ALT that holds another atom over a
+    /// new record's bases becomes missing there, not `*`
+    pub atom_overlaps_missing: bool,
+    /// `-c s`: set REF from the reference (swapping it with an ALT that
+    /// is the reference), and drop ALTs equal to REF
+    pub fix_ref: bool,
+    /// `-N`: realign only records shorter than this on the reference
+    /// (None: all; 0: none)
+    pub realign_below: Option<u32>,
+    /// `-S lex`: records at one position in the order of their alleles
+    pub sort_lex: bool,
+    /// `-r`/`-R`: only the records in these regions, read through the index
+    pub regions: Option<Regions>,
+    /// `-t`/`-T`: only the records in these targets, streamed
+    pub targets: Option<Targets>,
 }
 
 impl NormOps {
     /// True if no option is set: plain `norm -f`.
     pub fn is_empty(&self) -> bool {
-        self.multiallelics.is_none() && self.rm_dup.is_none() && self.old_rec_tag.is_none()
+        self.multiallelics.is_none()
+            && self.rm_dup.is_none()
+            && self.old_rec_tag.is_none()
+            && !self.atomize
+            && !self.fix_ref
+            && self.realign_below.is_none()
+            && !self.sort_lex
+            && self.regions.is_none()
+            && self.targets.is_none()
     }
 }
 
@@ -134,6 +167,45 @@ struct Ctx<'a> {
     sopts: SplitOpts,
     case: AlleleCase,
     tag: Option<(i32, Vec<u8>)>,
+    /// `-a`
+    atom: Option<AtomOpts>,
+    /// `-c s` (with a reference)
+    fix: bool,
+    /// INFO/AC follows a REF and ALT swapped by `-c s` (not `--no-update AC`)
+    update_ac: bool,
+    gt_id: Option<usize>,
+    ac_id: Option<usize>,
+    /// `-N`: realign only records shorter than this
+    realign_below: Option<i64>,
+    /// `-S lex`
+    lex: bool,
+    /// `-t`/`-T`, and the header's facts to work a line's length out
+    targets: Option<&'a Targets>,
+    facts: Facts,
+}
+
+/// How a record comes to [`Worker::finish`]: which steps are still to
+/// come, and what the record is.
+#[derive(Clone, Copy, Debug)]
+struct Kind {
+    /// `-c s` (`fix_ref`)
+    fix: bool,
+    /// realigned (and tagged, and its ALTs dropped by `-c s` if equal to REF)
+    realign: bool,
+    /// `-a`
+    atomize: bool,
+    /// ALTs checked for letters other than ACGTN when realigned (not in a
+    /// record a split made: bcftools has no BCF data for it yet)
+    check_alt: bool,
+    /// made in memory (by a split, `-c s` or `-a`): its sample bytes are
+    /// kept as they are, without htslib's GT fix on reading BCF
+    mem: bool,
+}
+
+impl Kind {
+    const INPUT: Kind = Kind { fix: true, realign: true, atomize: true, check_alt: true, mem: false };
+    const SPLIT: Kind = Kind { fix: true, realign: true, atomize: true, check_alt: false, mem: true };
+    const ATOM: Kind = Kind { fix: false, realign: false, atomize: false, check_alt: false, mem: true };
 }
 
 /// What the sink still has to do with a record a worker could not finish,
@@ -165,6 +237,8 @@ struct Item {
     text: bool,
     /// its `-d exact` key, in `aux`
     key: (usize, usize),
+    /// its alleles for `-S lex`, in `aux`
+    als: (usize, usize),
     pos0: i64,
     vtype: u8,
     case_changed: bool,
@@ -180,11 +254,15 @@ struct Done {
     aux: Vec<u8>,
     items: Vec<Item>,
     records: u64,
+    /// the error at a record of the chunk, raised once the records before it
+    /// are through the buffer: bcftools works one record at a time, so a
+    /// record joined or written before it can fail first
+    err: Option<anyhow::Error>,
 }
 
 impl Done {
     fn new(chunk: Vec<u8>) -> Done {
-        Done { chunk, out: Vec::new(), aux: Vec::new(), items: Vec::new(), records: 0 }
+        Done { chunk, out: Vec::new(), aux: Vec::new(), items: Vec::new(), records: 0, err: None }
     }
 }
 
@@ -200,7 +278,38 @@ struct Worker {
     cased: Vec<u8>,
     bcf: Vec<u8>,
     tmp: Vec<u8>,
+    ax: atomize::Scratch,
+    abuilt: Vec<Built>,
+    fasta: Vec<u8>,
     stats: Stats,
+}
+
+/// A worker's counts and warnings before a line, to put back when the line
+/// goes to the sink to be done again.
+#[derive(Clone, Copy)]
+struct Mark {
+    stats: Stats,
+    norm: Option<(Stats, usize)>,
+    split_warnings: usize,
+}
+
+impl Worker {
+    fn mark(&self) -> Mark {
+        Mark {
+            stats: self.stats,
+            norm: self.norm.as_ref().map(|n| (n.stats, n.warnings.len())),
+            split_warnings: self.cx.warnings.len(),
+        }
+    }
+
+    fn rewind(&mut self, m: Mark) {
+        self.stats = m.stats;
+        if let (Some(n), Some((stats, warnings))) = (self.norm.as_mut(), m.norm) {
+            n.stats = stats;
+            n.warnings.truncate(warnings);
+        }
+        self.cx.warnings.truncate(m.split_warnings);
+    }
 }
 
 /// Where a record comes from, for [`Worker::finish`].
@@ -295,20 +404,36 @@ fn upper_line(buf: &mut [u8]) -> Result<bool> {
 }
 
 impl Worker {
-    /// A record split from a multiallelic one, or read, or a line: realigned
-    /// (`-f`), tagged (`--old-rec-tag`), its case set (`-c c`, `-c C`) and
-    /// added to `d`. `text` is the record as a VCF line (sites only when
+    /// A record split from a multiallelic one, or read, or a line: REF set
+    /// from the reference (`-c s`), realigned (`-f`), tagged
+    /// (`--old-rec-tag`), decomposed (`-a`), its case set (`-c c`, `-c C`)
+    /// and added to `d`. `text` is the record as a VCF line (sites only when
     /// BCF is written from BCF). False if `-c x` left it out.
-    fn finish(&mut self, cx: &Ctx, text: &[u8], from: From, split: bool, d: &mut Done) -> Result<bool> {
+    fn finish(&mut self, cx: &Ctx, text: &[u8], from: From, kind: Kind, d: &mut Done) -> Result<bool> {
         let hdr = cx.hdr;
+        // -c s first (bcftools' fix_ref)
+        if kind.fix
+            && cx.fix
+            && let Some(r) = self.fix_ref(cx, text, &from, kind, d)?
+        {
+            return Ok(r);
+        }
+        // -N: realign only records shorter than this on the reference
+        let mut realign = kind.realign && self.norm.is_some();
+        if realign && let Some(below) = cx.realign_below {
+            let rlen = match from {
+                From::Bcf(_, r) => r,
+                From::Line(..) => line_rlen(&cx.facts, text)?,
+            };
+            realign = rlen < below;
+        }
         // realign
         // realigned: what the record became; counted: realigned as bcftools
         // counts it (and tags it), which a REF-only record trimmed is not
+        let mut dup = false;
         let (changed, pos0, realigned, counted) = match &mut self.norm {
-            Some(n) => {
-                // a record made by a split has no BCF data yet when bcftools
-                // realigns it, so its ALTs are not checked for odd letters
-                n.check_alt = !split;
+            Some(n) if realign => {
+                n.check_alt = kind.check_alt;
                 let c0 = n.stats.changed;
                 let step = match from {
                     From::Bcf(_, rlen) => n.line_with_rlen(text, rlen, &mut self.scratch),
@@ -317,6 +442,7 @@ impl Worker {
                 n.check_alt = true;
                 let step = step?;
                 let counted = n.stats.changed > c0;
+                dup = n.dup_found;
                 match step.outcome {
                     Outcome::Excluded => {
                         // the names it uses get their numbers all the same,
@@ -333,7 +459,7 @@ impl Worker {
                     Outcome::Changed => (true, step.pos0, n.realigned, counted),
                 }
             }
-            None => {
+            _ => {
                 let pos0 = match from {
                     From::Bcf(r, _) => r.pos(),
                     From::Line(..) => {
@@ -344,6 +470,10 @@ impl Worker {
                 (false, pos0, false, false)
             }
         };
+        // -c s: ALTs equal to REF dropped (bcftools' fix_dup_alt)
+        if dup {
+            return self.fix_dup(cx, text, &from, kind, d);
+        }
         // --old-rec-tag on a realigned record that has no such tag yet
         let mut tag_block: Option<Vec<u8>> = None;
         if counted && let Some((id, name)) = &cx.tag {
@@ -361,6 +491,35 @@ impl Worker {
             }
         }
         let changed = changed || tag_block.is_some();
+        // -a: a record of two or more alleles, all ACGTN, is decomposed
+        if kind.atomize
+            && let Some(ao) = &cx.atom
+        {
+            let cur: &[u8] = if changed { &self.scratch } else { text };
+            let (c, _) = cols(cur)?;
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            let alleles = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty()));
+            if atomize::atomizable(alleles) {
+                let mut bytes = Vec::new();
+                match from {
+                    From::Bcf(rec, _) => {
+                        if changed {
+                            patch(rec, hdr, text, cur, pos0, realigned, &mut bytes).with_context(|| at(cur))?;
+                            if kind.mem {
+                                keep_indiv(rec, &mut bytes);
+                            }
+                            if let Some(b) = &tag_block {
+                                append_info(&mut bytes, hdr, b)?;
+                            }
+                        } else {
+                            bytes.extend_from_slice(rec.raw());
+                        }
+                    }
+                    From::Line(..) => self.enc.encode(hdr, cur, &mut bytes).with_context(|| at(cur))?,
+                }
+                return self.atomize(cx, ao, &bytes, d);
+            }
+        }
         // the record before its case is set, as BCF (written, or joined);
         // a VCF line to write as VCF is kept as text for `-m +`, and
         // encoded only if it is joined (most are not)
@@ -376,7 +535,7 @@ impl Worker {
                 From::Bcf(rec, _) => {
                     if changed {
                         patch(rec, hdr, text, u, pos0, realigned, &mut self.bcf).with_context(|| at(u))?;
-                        if split {
+                        if kind.mem {
                             keep_indiv(rec, &mut self.bcf);
                         }
                         if let Some(b) = &tag_block {
@@ -421,7 +580,7 @@ impl Worker {
                 match from {
                     From::Bcf(rec, _) => {
                         patch(rec, hdr, text, final_text, pos0, realigned, &mut d.out).with_context(|| at(text))?;
-                        if split {
+                        if kind.mem {
                             keep_indiv(rec, &mut d.out);
                         }
                         if let Some(b) = &tag_block {
@@ -464,8 +623,174 @@ impl Worker {
             rmdup::key(uncased, hdr, &mut d.aux)?;
             item.key = (s, d.aux.len());
         }
+        if cx.lex {
+            let s = d.aux.len();
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            for a in std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())) {
+                d.aux.extend(a.iter().map(u8::to_ascii_lowercase));
+                d.aux.push(0);
+            }
+            item.als = (s, d.aux.len());
+        }
         d.items.push(item);
         Ok(true)
+    }
+
+    /// The record `from` (its VCF line `text`) as BCF: read, or encoded.
+    fn as_bcf<'b>(&mut self, cx: &Ctx, text: &[u8], from: &From<'b>, buf: &'b mut Vec<u8>) -> Result<BcfRecord<'b>> {
+        match from {
+            From::Bcf(r, _) => Ok(**r),
+            From::Line(..) => {
+                buf.clear();
+                self.enc.encode(cx.hdr, text, buf).with_context(|| at(text))?;
+                BcfRecord::parse(buf, cx.hdr)
+            }
+        }
+    }
+
+    /// Carries on with a record that `-c s` made (`out`, as BCF).
+    fn carry_on(&mut self, cx: &Ctx, out: &[u8], kind: Kind, d: &mut Done) -> Result<bool> {
+        let rec = BcfRecord::parse(out, cx.hdr)?;
+        let mut text = Vec::new();
+        if cx.to_bcf {
+            format_sites(&rec, cx.hdr, &mut text)?;
+        } else {
+            format_record(&rec, cx.hdr, &mut text)?;
+        }
+        self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), kind, d)
+    }
+
+    /// `-c s` (bcftools' `fix_ref`): None if REF needed nothing; else the
+    /// record set right, carried on through [`Worker::finish`].
+    fn fix_ref(&mut self, cx: &Ctx, text: &[u8], from: &From, kind: Kind, d: &mut Done) -> Result<Option<bool>> {
+        let hdr = cx.hdr;
+        let Some(n) = self.norm.as_mut() else { return Ok(None) };
+        let (c, _) = cols(text)?;
+        let pos0 = match from {
+            From::Bcf(r, _) => r.pos(),
+            From::Line(..) => parse_i64(c[1]).map(|p| p - 1).unwrap_or(0),
+        };
+        let mut fasta = std::mem::take(&mut self.fasta);
+        let got = n.fetch_exact(c[0], pos0, c[3].len(), &mut fasta);
+        let fix = got.map(|_| {
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            let alleles: Vec<&[u8]> =
+                std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())).collect();
+            fixref::fix_ref(&alleles, &fasta)
+        });
+        self.fasta = fasta;
+        let fix = fix?;
+        self.stats.ref_checked += 1;
+        let (als, ialt) = match fix {
+            fixref::Fix::Unchanged => return Ok(None),
+            fixref::Fix::Set(a) => (a, None),
+            fixref::Fix::Swap(a, i) => (a, Some(i)),
+        };
+        let mut buf = Vec::new();
+        let rec = self.as_bcf(cx, text, from, &mut buf)?;
+        let nsmpl = hdr.samples().len();
+        let (mut gt, mut ac) = (Vec::new(), Vec::new());
+        let (mut gtv, mut acv) = (None, None);
+        match ialt {
+            Some(ialt) => {
+                self.stats.ref_swapped += 1;
+                let mut ni = 0;
+                if let Some(g) = cx.gt_id
+                    && let Ok(np) = rec::fmt_nums::<i32>(&rec, hdr, g, &mut gt)
+                    && np * nsmpl > 0
+                {
+                    gt.truncate(np * nsmpl);
+                    ni = fixref::swap_gt(&mut gt, ialt);
+                    gtv = Some((g, &gt[..]));
+                }
+                if cx.update_ac
+                    && let Some(a) = cx.ac_id
+                    && let Ok(nac) = rec::info_nums::<i32>(&rec, hdr, a, &mut ac)
+                    && nac > 0
+                    && ialt <= nac
+                {
+                    ac[ialt - 1] = ni;
+                    acv = Some((a, &ac[..nac]));
+                }
+            }
+            None => self.stats.ref_set += 1,
+        }
+        let refs: Vec<&[u8]> = als.iter().map(Vec::as_slice).collect();
+        let mut out = Vec::new();
+        // looking AC up unpacks INFO, and so FILTER
+        fixref::rewrite(&rec, hdr, &refs, gtv, acv, ialt.is_some() && cx.update_ac, &mut out);
+        // --old-rec-tag: the record as it came, unless it has the tag
+        if let Some((id, name)) = &cx.tag
+            && info_get(c[7], name).is_none()
+        {
+            let mut v = Vec::new();
+            old_rec_text(text, &mut v)?;
+            let mut b = Vec::new();
+            crate::bcf::enc_int1(&mut b, *id);
+            crate::bcf::enc_vchar(&mut b, &v);
+            append_info(&mut out, hdr, &b)?;
+        }
+        self.carry_on(cx, &out, Kind { fix: false, mem: true, ..kind }, d).map(Some)
+    }
+
+    /// `-c s` on a record with an ALT equal to REF (bcftools'
+    /// `fix_dup_alt`): those ALTs dropped and GT renumbered; the record is
+    /// not realigned.
+    fn fix_dup(&mut self, cx: &Ctx, text: &[u8], from: &From, kind: Kind, d: &mut Done) -> Result<bool> {
+        let hdr = cx.hdr;
+        let (c, _) = cols(text)?;
+        let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+        let alleles: Vec<&[u8]> = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())).collect();
+        let (als, map) = fixref::dup_alt(&alleles);
+        let mut buf = Vec::new();
+        let rec = self.as_bcf(cx, text, from, &mut buf)?;
+        let nsmpl = hdr.samples().len();
+        let mut gt = Vec::new();
+        let mut gtv = None;
+        if let Some(g) = cx.gt_id
+            && let Ok(np) = rec::fmt_nums::<i32>(&rec, hdr, g, &mut gt)
+        {
+            gt.truncate(np * nsmpl);
+            if fixref::dup_alt_gt(&mut gt, &map) {
+                gtv = Some((g, &gt[..]));
+            }
+        }
+        let refs: Vec<&[u8]> = als.iter().map(Vec::as_slice).collect();
+        let mut out = Vec::new();
+        fixref::rewrite(&rec, hdr, &refs, gtv, None, false, &mut out);
+        self.stats.dup_fixed += 1;
+        self.carry_on(cx, &out, Kind { fix: false, realign: false, mem: true, ..kind }, d)
+    }
+
+    /// `-a` on a record (`bytes`, as BCF): its parts finished one by one,
+    /// in bcftools' order.
+    fn atomize(&mut self, cx: &Ctx, ao: &AtomOpts, bytes: &[u8], d: &mut Done) -> Result<bool> {
+        let hdr = cx.hdr;
+        let rec = BcfRecord::parse(bytes, hdr)?;
+        let mut built = std::mem::take(&mut self.abuilt);
+        let r = (|| {
+            let n = atomize::atomize(&rec, hdr, ao, &mut self.ax, &mut built)?;
+            self.stats.atomized += 1;
+            self.stats.atoms += n as u64;
+            for b in built.iter_mut().take(n) {
+                let mut eb = std::mem::take(&mut self.eb);
+                eb.clear();
+                b.encode(hdr, &mut eb);
+                let r = BcfRecord::parse(&eb, hdr).and_then(|part| {
+                    let mut text = std::mem::take(&mut self.text);
+                    text.clear();
+                    let r = if cx.to_bcf { format_sites(&part, hdr, &mut text) } else { format_record(&part, hdr, &mut text) }
+                        .and_then(|_| self.finish(cx, &text, From::Bcf(&part, part.rlen()), Kind::ATOM, d));
+                    self.text = text;
+                    r
+                });
+                self.eb = eb;
+                r?;
+            }
+            Ok(true)
+        })();
+        self.abuilt = built;
+        r
     }
 
     /// Splits a multiallelic record and finishes each part; bcftools stops
@@ -489,7 +814,7 @@ impl Worker {
                 } else {
                     format_record(&rec, hdr, &mut text)?;
                 }
-                let kept = self.finish(cx, &text, From::Bcf(&rec, rlen), true, d);
+                let kept = self.finish(cx, &text, From::Bcf(&rec, rlen), Kind::SPLIT, d);
                 self.text = text;
                 self.eb = eb;
                 if !kept? {
@@ -533,13 +858,32 @@ impl Worker {
         let check_nul = nsamples > 0 && memchr::memchr(0, &chunk).is_some();
         for line in lines(&chunk) {
             d.records += 1;
-            self.stats.total += 1;
-            if check_nul && nul_in_samples(line, nsamples) {
-                bail!("{}: a NUL in the sample columns (htslib stops there)", at(line));
-            }
             let n0 = d.items.len();
+            let (out0, aux0) = (d.out.len(), d.aux.len());
             let s = line.as_ptr() as usize - base;
+            // what a line handed to the sink must leave as it was
+            let mut before: Option<Mark> = None;
             let kept = (|| {
+                // htslib reads the line before the synced reader looks at
+                // the targets
+                if check_nul && nul_in_samples(line, nsamples) {
+                    bail!("{}: a NUL in the sample columns (htslib stops there)", at(line));
+                }
+                if let Some(t) = cx.targets
+                    && !in_targets(t, cx, line)?
+                {
+                    // the names it uses get their numbers all the same, as
+                    // htslib reads it before the synced reader leaves it out
+                    if cx.to_bcf {
+                        self.tmp.clear();
+                        if self.enc.encode(cx.hdr, line, &mut self.tmp).is_err_and(|e| e.is::<Undeclared>()) {
+                            d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Skip, ..Item::default() });
+                        }
+                    }
+                    return Ok(false);
+                }
+                self.stats.total += 1;
+                before = Some(self.mark());
                 if Self::split_candidate(cx, line)? {
                     let mut src = std::mem::take(&mut self.src);
                     src.clear();
@@ -558,8 +902,28 @@ impl Worker {
                     self.src = src;
                     return r;
                 }
-                self.finish(cx, line, From::Line(s, s + line.len()), false, &mut d)
-            })()?;
+                self.finish(cx, line, From::Line(s, s + line.len()), Kind::INPUT, &mut d)
+            })();
+            let kept = match kept {
+                Ok(k) => k,
+                // a name this copy of the header lacks, met on the way (-c s,
+                // -a): the sink does the line again, against its header
+                Err(e) => match before.filter(|_| e.is::<Undeclared>()) {
+                    Some(m) => {
+                        d.items.truncate(n0);
+                        d.out.truncate(out0);
+                        d.aux.truncate(aux0);
+                        self.rewind(m);
+                        d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Line, ..Item::default() });
+                        false
+                    }
+                    None => {
+                        d.items.truncate(n0);
+                        d.err = Some(e);
+                        break;
+                    }
+                },
+            };
             if kept && d.items.len() > n0 {
                 d.items.last_mut().expect("just pushed").check = true;
             }
@@ -576,23 +940,38 @@ impl Worker {
         let mut at_rec = 0;
         for len in lens {
             d.records += 1;
-            self.stats.total += 1;
             let raw = &mut chunk[at_rec..at_rec + len];
             at_rec += len;
-            let rec = BcfRecord::parse_mut(raw, hdr)?;
-            if rec.n_sample() != nsamples {
-                bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
-            }
             let n0 = d.items.len();
-            let kept = if Self::splits(cx, rec.alleles(), rec.n_allele()) {
-                self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))?
-            } else {
-                let mut text = std::mem::take(&mut self.text);
-                text.clear();
-                let r = if cx.to_bcf { format_sites(&rec, hdr, &mut text) } else { format_record(&rec, hdr, &mut text) }
-                    .and_then(|_| self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), false, &mut d));
-                self.text = text;
-                r.with_context(|| at_bcf(&rec, hdr))?
+            let kept = (|| {
+                let rec = BcfRecord::parse_mut(raw, hdr)?;
+                if rec.n_sample() != nsamples {
+                    bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
+                }
+                if let Some(t) = cx.targets
+                    && !t.keeps(&rec, hdr)
+                {
+                    return Ok(false);
+                }
+                self.stats.total += 1;
+                if Self::splits(cx, rec.alleles(), rec.n_allele()) {
+                    self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))
+                } else {
+                    let mut text = std::mem::take(&mut self.text);
+                    text.clear();
+                    let r = if cx.to_bcf { format_sites(&rec, hdr, &mut text) } else { format_record(&rec, hdr, &mut text) }
+                        .and_then(|_| self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), Kind::INPUT, &mut d));
+                    self.text = text;
+                    r.with_context(|| at_bcf(&rec, hdr))
+                }
+            })();
+            let kept = match kept {
+                Ok(k) => k,
+                Err(e) => {
+                    d.items.truncate(n0);
+                    d.err = Some(e);
+                    break;
+                }
             };
             if kept && d.items.len() > n0 {
                 d.items.last_mut().expect("just pushed").check = true;
@@ -601,6 +980,16 @@ impl Worker {
         d.chunk = chunk;
         Ok(d)
     }
+}
+
+/// Whether the synced reader passes a VCF line through the targets.
+fn in_targets(t: &Targets, cx: &Ctx, line: &[u8]) -> Result<bool> {
+    let (c, _) = cols(line)?;
+    let pos0 = parse_i64(c[1]).map(|p| p - 1).unwrap_or(0);
+    let rlen = if t.needs_rlen() { line_rlen(&cx.facts, line)? } else { 1 };
+    let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+    let alleles = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty()));
+    Ok(t.keeps_site(c[0], pos0, rlen, alleles))
 }
 
 /// Puts back the sample section of `rec` at the end of `out`, the record
@@ -680,7 +1069,22 @@ pub fn normalise_ops(
     if reference.is_none() && opts.allele_case == AlleleCase::Fasta {
         bail!("-c c needs a reference (-f)");
     }
-    let (src, is_bcf) = open_sniffed(input, threads)?;
+    if reference.is_none() && ops.fix_ref {
+        bail!("-c s needs a reference (-f)");
+    }
+    // -r/-R: the records in the regions, through the index (as view reads them)
+    let mut region_warnings: Vec<String> = Vec::new();
+    let mut region_failed = None;
+    let (src, is_bcf): (Box<dyn Read + Send>, bool) = match &ops.regions {
+        Some(regions) => {
+            let file = IndexedFile::open(input)?;
+            let stream = file.stream(regions, threads, opts.chunk)?;
+            region_failed = Some(stream.failure());
+            region_warnings = file.warnings().to_vec();
+            (Box::new(StreamRead::new(file.header_bytes().to_vec(), stream)), file.is_bcf())
+        }
+        None => open_sniffed(input, threads)?,
+    };
     let mut inp = if is_bcf {
         Input::Bcf(Box::new(BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?))
     } else {
@@ -784,6 +1188,10 @@ pub fn normalise_ops(
     };
 
     let rmdup_keys = ops.rm_dup == Some(RmDup::Exact) && join.is_none();
+    let facts = match &inp {
+        Input::Bcf(_) => bcf_facts(&hdr),
+        Input::Vcf(v) => Facts::from_header(&v.meta),
+    };
     // the header bcftools writes through, made before any line is added for
     // a name the input's header lacks: a split record keeps only the INFO
     // and FORMAT fields it defines (BCF-60). BCF input has no such names.
@@ -802,7 +1210,19 @@ pub fn normalise_ops(
             gate: (!is_bcf).then(|| Arc::clone(&init)),
         },
         case: opts.allele_case,
+        atom: ops.atomize.then(|| AtomOpts {
+            star: !ops.atom_overlaps_missing,
+            old_rec_tag: tag.as_ref().map(|t| t.0 as usize),
+        }),
         tag,
+        fix: ops.fix_ref && reference.is_some(),
+        update_ac: !ops.no_update_ac,
+        gt_id: hdr.tag_id(b"GT"),
+        ac_id: hdr.tag_id(b"AC"),
+        realign_below: ops.realign_below.map(i64::from),
+        lex: ops.sort_lex,
+        targets: ops.targets.as_ref(),
+        facts,
     };
     let new_worker = |norm| Worker {
         norm,
@@ -816,6 +1236,9 @@ pub fn normalise_ops(
         cased: Vec::new(),
         bcf: Vec::new(),
         tmp: Vec::new(),
+        ax: atomize::Scratch::default(),
+        abuilt: Vec::new(),
+        fasta: Vec::new(),
         stats: Stats::default(),
     };
     let mut workers = Vec::with_capacity(threads);
@@ -826,13 +1249,10 @@ pub fn normalise_ops(
     let mut sink_worker = new_worker(None);
     match &reference {
         Some(reference) => {
-            let facts = match &inp {
-                Input::Bcf(_) => bcf_facts(&hdr),
-                Input::Vcf(v) => Facts::from_header(&v.meta),
-            };
             // the letter case is set after the rest (bcftools sets it as it
             // writes), not by the normaliser
-            let first = Normaliser::new(Arc::clone(reference), facts, opts.check_ref)?;
+            let mut first = Normaliser::new(Arc::clone(reference), facts, opts.check_ref)?;
+            first.fix_dup = ops.fix_ref;
             for _ in 1..threads {
                 workers.push(new_worker(Some(first.fork()?)));
             }
@@ -850,6 +1270,7 @@ pub fn normalise_ops(
     }
 
     let mut buf = OpsBuffer::new(opts.site_window, &hdr, to_bcf);
+    buf.lex = ops.sort_lex;
     buf.rmdup = if join.is_some() { None } else { ops.rm_dup };
     if let Some(c) = join {
         buf.merge = Some(merge::Merger::new(
@@ -941,8 +1362,18 @@ pub fn normalise_ops(
                             let h = buf.live.header();
                             let mut cx = cxr.clone();
                             cx.hdr = h;
-                            let rec = BcfRecord::parse(&src, h)?;
-                            let kept = sink_worker.split(&cx, &rec, &mut sd).with_context(|| at(line))?;
+                            // split, or (a line that met the name in -c s or
+                            // -a) finished from the start, as a worker would
+                            let kept = if Worker::split_candidate(&cx, line)? {
+                                let rec = BcfRecord::parse(&src, h)?;
+                                sink_worker.split(&cx, &rec, &mut sd).with_context(|| at(line))?
+                            } else {
+                                sd.chunk.clear();
+                                sd.chunk.extend_from_slice(line);
+                                sink_worker
+                                    .finish(&cx, line, From::Line(0, line.len()), Kind::INPUT, &mut sd)
+                                    .with_context(|| at(line))?
+                            };
                             if kept && let Some(last) = sd.items.last_mut() {
                                 last.check = true;
                             }
@@ -965,7 +1396,11 @@ pub fn normalise_ops(
                 buf.note_queued()?;
                 release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), threads, bcf_level)?;
             }
-            Ok(())
+            // a worker's error, once the records before it are through
+            match d.err {
+                Some(e) => Err(e),
+                None => Ok(()),
+            }
         },
     )
     .with_context(|| what.clone())?;
@@ -993,10 +1428,11 @@ pub fn normalise_ops(
         let mut s = w.stats;
         dropped += w.built.iter().map(|b| b.dropped).sum::<u64>();
         if let Some(n) = w.norm {
-            let t = s.total;
-            let sp = s.split;
+            let own = s;
             s = n.stats;
-            (s.total, s.split) = (t, sp);
+            (s.total, s.split) = (own.total, own.split);
+            (s.ref_checked, s.ref_swapped, s.ref_set, s.dup_fixed) = (own.ref_checked, own.ref_swapped, own.ref_set, own.dup_fixed);
+            (s.atomized, s.atoms) = (own.atomized, own.atoms);
             warnings.extend(n.warnings);
         }
         warnings.extend(w.cx.warnings);
@@ -1011,6 +1447,12 @@ pub fn normalise_ops(
     norm.case_changed = buf.case_changed;
     norm.joined = buf.joined;
     norm.dup_removed = buf.dup_removed;
+    warnings.splice(0..0, region_warnings);
+    if let Some(f) = region_failed
+        && let Some(msg) = f.lock().unwrap().take()
+    {
+        bail!("{what}: {msg}");
+    }
     undeclared.append(&mut buf.firsts);
     Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path, undeclared })
 }
@@ -1094,6 +1536,7 @@ fn insert(buf: &mut OpsBuffer, d: &Done, it: &Item, to_bcf: bool, chrom: &mut Ve
         key: &d.aux[it.key.0..it.key.1],
         vtype: it.vtype,
         case_changed: it.case_changed,
+        als: &d.aux[it.als.0..it.als.1],
     });
     if it.check {
         buf.settle(out)?;

@@ -4,8 +4,11 @@
 # examples/gen_multi --undeclared (INFO, FORMAT and FILTER names and a
 # contig missing from the header, each first used part way through the
 # file; multiallelic records and groups at one position to split, join and
-# drop) and runs norm (-m, -d, --old-rec-tag, -f with -c w and wx), view
-# with its filtering and subsetting options, query, sort and concat on it.
+# drop) and runs norm (-m, -d, --old-rec-tag, -f with -c w, wx and s, -a,
+# -t), view with its filtering and subsetting options, query, sort and
+# concat on it. ATOM=1 makes the sets with --atom as well (more MNPs and
+# complex alleles, ALTs equal to REF, REF bases unlike the reference, AD and
+# QS), for norm -a and -c s.
 # Checks, for each command:
 #   - VCF out: where bcftools succeeds, mmvt writes the same bytes; where it
 #     fails, mmvt fails too, except norm, which writes every record (bcftools
@@ -18,11 +21,14 @@
 #     a record that uses such a name), mmvt writes BCF that bcftools reads
 #     back to mmvt's VCF; a file and stdout are the same bytes;
 #   - -j 1 and -j 3 with 4 KiB chunks give the same output.
+# A bcftools crash (killed by a signal: BCF-65, BCF-67 under -a) where mmvt
+# succeeds is a CRASH line, counted apart.
 #
 # usage: dev/golden/undeclared_ops.sh FIRST_SEED LAST_SEED [WORKDIR]
 #   BCFTOOLS: bcftools 1.25 [bcftools on PATH]
 #   MMVT, GEN: the binaries [target/release/mmvt, target/release/examples/gen_multi]
 #   KEEP=1 keeps the directory of a seed that differs
+#   ATOM=1 adds --atom to the generator
 # Prints a line per check that differs, then "N checks, M differ; ..."; exit 1 if any.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -43,6 +49,9 @@ bad=0
 both_fail=0
 norm_writes=0
 assumed=0
+ncrash=0
+atom=
+[ "${ATOM:-0}" = 1 ] && atom=--atom
 check() { # NAME COMMAND...: the check passes when COMMAND succeeds
     local name=$1
     shift
@@ -69,7 +78,7 @@ for seed in $(seq "$first" "$last"); do
     w=$(mktemp -d "$base/mmvt-undops-$seed.XXXX")
     keep=0
     cd "$w" || exit 2
-    if ! "$GEN" --seed "$seed" --out "$w" --undeclared --records $((150 + seed % 5 * 60)) 2>gen.err; then
+    if ! "$GEN" --seed "$seed" --out "$w" --undeclared $atom --records $((150 + seed % 5 * 60)) 2>gen.err; then
         check "generator" false
         continue
     fi
@@ -81,6 +90,9 @@ for seed in $(seq "$first" "$last"); do
         "norm -d exact" "norm -d all" "norm -d snps" "norm -m- --old-rec-tag OR" "norm -m+ --old-rec-tag OR"
         "norm -f ref.fa -c w" "norm -f ref.fa -c wx" "norm -f ref.fa -c w -m-" "norm -f ref.fa -c wx -m+"
         "norm -f ref.fa -c w -d exact"
+        "norm -a" "norm -a -m-" "norm -a --atom-overlaps ." "norm -a -m+" "norm -a -d exact"
+        "norm -a --old-rec-tag OR" "norm -f ref.fa -c s" "norm -f ref.fa -c ws -a" "norm -f ref.fa -c s -m-"
+        "norm -f ref.fa -a -m- --old-rec-tag OR" "norm -a -t chr1,chrU" "norm -f ref.fa -c w -m+ -t ^chr2"
         "view" "view -v snps" "view -V indels" "view -m3" "view -M2" "view -f PASS" "view -f q10,."
         "view -k" "view -n"
         "sort" "concat"
@@ -100,6 +112,10 @@ for seed in $(seq "$first" "$last"); do
         bs=$?
         command "$MMVT" $cmd --quiet --no-provenance -j 1 $args raw.vcf >m1.vcf 2>m1.err
         ms=$?
+        if [ $bs -gt 128 ] && [ $bs -lt 255 ] && [ $ms -eq 0 ]; then
+            ncrash=$((ncrash + 1))
+            echo "CRASH seed=$seed $c (bcftools $bs)"
+        fi
         command "$MMVT" $cmd --quiet --no-provenance -j 3 --chunk-bytes 4096 $args raw.vcf >m3.vcf 2>/dev/null
         m3s=$?
         check "$c: -j 1 and -j 3 exit status ($ms, $m3s)" [ $((ms == 0)) -eq $((m3s == 0)) ]
@@ -110,7 +126,7 @@ for seed in $(seq "$first" "$last"); do
         elif [ $ms -ne 0 ]; then
             both_fail=$((both_fail + 1))
         elif [ "$cmd" = norm ]; then
-            norm_writes=$((norm_writes + 1))
+            { [ $bs -le 128 ] || [ $bs -eq 255 ]; } && norm_writes=$((norm_writes + 1))
         else
             check "$c: VCF out (bcftools $bs, mmvt 0)" false
         fi
@@ -119,6 +135,11 @@ for seed in $(seq "$first" "$last"); do
         bus=$?
         command "$MMVT" $cmd --quiet --no-provenance -j 3 --chunk-bytes 4096 $args -Ou -o m.bcf raw.vcf 2>/dev/null
         mus=$?
+        if [ $bus -gt 128 ] && [ $bus -lt 255 ] && [ $mus -eq 0 ]; then
+            ncrash=$((ncrash + 1))
+            echo "CRASH seed=$seed $c: BCF out (bcftools $bus)"
+            continue
+        fi
         command "$MMVT" $cmd --quiet --no-provenance -j 1 $args -Ou raw.vcf >ms.bcf 2>/dev/null
         mss=$?
         check "$c: BCF file and stdout exit status ($mus, $mss)" [ $((mus == 0)) -eq $((mss == 0)) ]
@@ -154,5 +175,5 @@ for seed in $(seq "$first" "$last"); do
         rm -rf "$w"
     fi
 done
-echo "$n checks, $bad differ; $assumed header lines assumed in BCF written; $both_fail outputs both refuse; $norm_writes VCF outputs norm writes where bcftools fails"
+echo "$n checks, $bad differ; $assumed header lines assumed in BCF written; $both_fail outputs both refuse; $norm_writes VCF outputs norm writes where bcftools fails; $ncrash bcftools crashes"
 [ $bad -eq 0 ]
