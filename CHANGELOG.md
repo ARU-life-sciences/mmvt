@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (Microchloa)
 
 - Region queries, as `bcftools view -r/-R` (bcftools 1.25) makes them, byte for byte: `mmvt view -r
   REG[,...]`, `-R FILE` (TSV, BED, VCF, or bgzipped with a tabix index), regions after the file and
