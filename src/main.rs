@@ -7,6 +7,9 @@ use mmvt::{AlleleCase, CheckRef, NormOpts};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod cli_sort;
+use cli_sort::{ConcatArgs, SortArgs};
+
 /// What `mmvt --help` adds below the commands.
 const AFTER_HELP: &str = "\
 Input is VCF text (plain, gzip, BGZF or zstd) or BCF (compressed or not); `-` or nothing reads
@@ -60,6 +63,14 @@ enum Cmd {
     /// Convert between VCF and BCF, as bcftools view does (no filtering)
     #[command(after_help = VIEW_HELP)]
     View(ViewArgs),
+    /// Sort by contig and position, as bcftools sort does (same order,
+    /// ties included)
+    #[command(after_help = cli_sort::SORT_HELP)]
+    Sort(SortArgs),
+    /// Join files of the same samples one after another, as bcftools
+    /// concat does
+    #[command(after_help = cli_sort::CONCAT_HELP)]
+    Concat(ConcatArgs),
 }
 
 const VIEW_HELP: &str = "\
@@ -414,6 +425,21 @@ fn main() {
             a.provenance_full,
         ),
         Cmd::View(a) => ("view", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
+        Cmd::Sort(a) => ("sort", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
+        Cmd::Concat(a) => {
+            let inputs = match a.inputs() {
+                Ok(v) if !v.is_empty() => v,
+                Ok(_) => {
+                    eprintln!("mmvt: error: concat needs files to join (or -f FILE)");
+                    std::process::exit(2);
+                }
+                Err(e) => {
+                    eprintln!("mmvt: error: {e:#}");
+                    std::process::exit(1);
+                }
+            };
+            ("concat", a.threads(), inputs, a.output.clone(), a.no_provenance, a.provenance_full)
+        }
     };
     if let Some(log) = cli.log.file() {
         let clash = inputs.iter().chain(output.iter()).any(|f| same_file(log, f));
@@ -448,6 +474,8 @@ fn main() {
     let r = match &cli.cmd {
         Cmd::Norm(a) => norm(a, &prov),
         Cmd::View(a) => view(a, &prov),
+        Cmd::Sort(a) => cli_sort::sort(a, &prov),
+        Cmd::Concat(a) => cli_sort::concat(a, &inputs, &prov),
     };
     match r {
         Ok(()) => drop(run_log),

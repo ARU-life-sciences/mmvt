@@ -283,6 +283,7 @@ dependencies = [
  "anyhow",
  "clap",
  "itoa",
+ "libdeflater",
  "memchr",
  "mm-io",
  "mmft",

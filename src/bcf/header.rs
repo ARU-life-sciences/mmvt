@@ -868,6 +868,130 @@ fn is_escaped(s: &[u8], min: usize, q: usize) -> bool {
     k % 2 == 1
 }
 
+/// For `bcftools concat`: headers merged as htslib's `bcf_hdr_merge`
+/// merges them, and the dictionary lines `--naive` compares.
+impl BcfHeader {
+    /// `bcf_hdr_merge(NULL, first)`: the header written as VCF text (no
+    /// `IDX`) and parsed again, so its numbers are in the order of its lines.
+    pub(crate) fn merge_first(first: &BcfHeader) -> Result<BcfHeader> {
+        BcfHeader::parse(&first.to_text(false))
+    }
+
+    /// `bcf_hdr_merge(self, src)`: adds `src`'s lines that `self` lacks,
+    /// numbered after its own (`bcf_hrec_dup` drops `IDX`): a generic line
+    /// whose key none of `self`'s lines (as they were) has, `##fileformat`
+    /// raised to `src`'s version if that is higher, other structured lines
+    /// by key and ID, and FILTER, INFO, FORMAT and contig lines by ID. Returns
+    /// htslib's warnings, for INFO and FORMAT lines in both whose Number or
+    /// Type differ (`self`'s stay).
+    pub(crate) fn merge(&mut self, src: &BcfHeader) -> Result<Vec<String>> {
+        let n_ori = self.hrecs.len();
+        let mut warnings = Vec::new();
+        for r in &src.hrecs {
+            match r.kind {
+                HL_GEN => {
+                    let Some(value) = &r.value else { continue };
+                    let j = self.hrecs[..n_ori].iter().position(|d| d.kind == HL_GEN && d.key == r.key);
+                    match j {
+                        None => self.add_hrec(dup_hrec(r))?,
+                        Some(j) if r.key == b"fileformat" => {
+                            let old = self.hrecs[j].value.clone().unwrap_or_default();
+                            if version_of(value) > version_of(&old) {
+                                // bcf_hdr_set_version: the value changes, the
+                                // generic-line set keeps the old one
+                                self.hrecs[j].value = Some(value.clone());
+                                self.version = version_of(value);
+                            }
+                        }
+                        Some(_) => {}
+                    }
+                }
+                HL_STR => {
+                    let Some(i) = r.find_key(b"ID") else { continue };
+                    let id = &r.vals[i];
+                    let have = self
+                        .hrecs
+                        .iter()
+                        .any(|d| d.kind == HL_STR && d.key == r.key && d.find_key(b"ID").is_some_and(|k| &d.vals[k] == id));
+                    if !have {
+                        self.add_hrec(dup_hrec(r))?;
+                    }
+                }
+                HL_CTG => {
+                    let Some(i) = r.find_key(b"ID") else { continue };
+                    if !self.ctg_map.contains_key(&r.vals[i]) {
+                        self.add_hrec(dup_hrec(r))?;
+                    }
+                }
+                _ => {
+                    let Some(i) = r.find_key(b"ID") else { continue };
+                    let name = &r.vals[i];
+                    let hl = r.kind as usize;
+                    let dst = self.id_map.get(name).and_then(|&k| self.ids[k].as_ref()).map(|e| e.info[hl]).filter(|&w| w != 15);
+                    let Some(dw) = dst else {
+                        self.add_hrec(dup_hrec(r))?;
+                        continue;
+                    };
+                    if r.kind == HL_INFO || r.kind == HL_FMT {
+                        let sw = src.id_map.get(name).and_then(|&k| src.ids[k].as_ref()).map_or(15, |e| e.info[hl]);
+                        let what = String::from_utf8_lossy(name);
+                        if sw >> 8 & 0xf != dw >> 8 & 0xf {
+                            warnings.push(format!("Trying to combine \"{what}\" tag definitions of different lengths"));
+                        }
+                        if sw >> 4 & 0xf != dw >> 4 & 0xf {
+                            warnings.push(format!("Trying to combine \"{what}\" tag definitions of different types"));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(warnings)
+    }
+
+    /// The FILTER, INFO, FORMAT and contig lines: the kind's name, the ID
+    /// and the `IDX`, in header order.
+    pub(crate) fn dict_lines(&self) -> Vec<(&'static str, &[u8], &[u8])> {
+        self.hrecs
+            .iter()
+            .filter_map(|r| {
+                let what = match r.kind {
+                    HL_FLT => "FILTER",
+                    HL_INFO => "INFO",
+                    HL_FMT => "FORMAT",
+                    HL_CTG => "contig",
+                    _ => return None,
+                };
+                let id = &r.vals[r.find_key(b"ID")?];
+                let idx = r.find_key(b"IDX").map_or(&b""[..], |i| &r.vals[i]);
+                Some((what, id.as_slice(), idx))
+            })
+            .collect()
+    }
+
+    /// The `IDX` of the line of this kind (FILTER, INFO, FORMAT, contig)
+    /// with this ID, as `bcf_hdr_get_hrec` finds it.
+    pub(crate) fn dict_idx(&self, what: &str, id: &[u8]) -> Option<&[u8]> {
+        let kind = match what {
+            "FILTER" => HL_FLT,
+            "INFO" => HL_INFO,
+            "FORMAT" => HL_FMT,
+            _ => HL_CTG,
+        };
+        let r = self.hrecs.iter().find(|r| r.kind == kind && r.find_key(b"ID").is_some_and(|i| r.vals[i] == id))?;
+        Some(r.find_key(b"IDX").map_or(&b""[..], |i| &r.vals[i]))
+    }
+}
+
+/// `bcf_hrec_dup`: a copy without `IDX`.
+fn dup_hrec(r: &Hrec) -> Hrec {
+    let mut d = r.clone();
+    if let Some(i) = d.keys.iter().position(|k| k == b"IDX") {
+        d.keys.remove(i);
+        d.vals.remove(i);
+    }
+    d
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

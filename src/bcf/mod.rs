@@ -70,7 +70,7 @@ mod undeclared;
 mod write;
 
 pub use encode::Encoder;
-pub(crate) use encode::{Patch, patch_record};
+pub(crate) use encode::{Patch, enc_int1, enc_size, enc_vint, patch_record};
 pub use format::{format_record, format_sites};
 pub(crate) use format::fmt_gt;
 pub use header::{BcfHeader, TagDef, TagNumber, TagType};
