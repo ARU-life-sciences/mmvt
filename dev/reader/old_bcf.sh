@@ -113,15 +113,15 @@ one() { # LABEL BCF VCF REF(or empty) SEED
             fi
         done
         # mmvt view and norm
-        "$BIN/mmvt" view -q --no-provenance -j 2 "$bcf" > "$W/mv.vcf" 2> /dev/null
+        "$BIN/mmvt" view --quiet --no-provenance -j 2 "$bcf" > "$W/mv.vcf" 2> /dev/null
         [ $? -eq 0 ] && cmp -s "$W/mv.vcf" "$W/v.vcf" || why="$why; mmvt view differs"
         "$O" view --no-version -Ou "$bcf" > "$W/bu.bcf" 2> /dev/null
-        "$BIN/mmvt" view -q --no-provenance -j 2 -O u "$bcf" > "$W/mu.bcf" 2> /dev/null
+        "$BIN/mmvt" view --quiet --no-provenance -j 2 -O u "$bcf" > "$W/mu.bcf" 2> /dev/null
         [ $? -eq 0 ] && cmp -s "$W/mu.bcf" "$W/bu.bcf" || why="$why; mmvt view -O u differs"
         if [ -n "$ref" ]; then
             "$O" norm --no-version -f "$ref" "$bcf" > "$W/bn.vcf" 2> "$W/bn.err"
             local brc=$?
-            "$BIN/mmvt" norm -q --no-provenance -j 2 -f "$ref" "$bcf" > "$W/mn.vcf" 2> "$W/mn.err"
+            "$BIN/mmvt" norm --quiet --no-provenance -j 2 -f "$ref" "$bcf" > "$W/mn.vcf" 2> "$W/mn.err"
             local nrc=$?
             if [ $brc -eq 0 ] && [ $nrc -eq 0 ]; then
                 cmp -s "$W/mn.vcf" "$W/bn.vcf" || why="$why; mmvt norm differs"

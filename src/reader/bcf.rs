@@ -27,8 +27,8 @@ use super::value::{Field, Info};
 use super::{Loc, Meta, RecordView};
 use crate::bcf::{
     BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_NULL, BcfHeader, BcfRecord, FIXED, Float, INT8_END,
-    INT16_END, INT32_END, Int, RawField, Values, dec_size, dec_typed_int1, fmt_gt, format_record, shift,
-    update_phasing,
+    INT16_END, INT32_END, Int, RawField, Values, dec_size, dec_typed_int1, fmt_gt, format_record, format_sites,
+    shift, update_phasing,
 };
 use crate::header::{FormatKey, InfoKey, Number, Type};
 use anyhow::{Result, bail};
@@ -189,6 +189,11 @@ pub(crate) struct BcfCtx {
     text: OnceLock<Text>,
     /// the buffers `text` had for the record before
     spare: Mutex<Text>,
+    /// CHROM to INFO alone, made on first use if `text` is not: what an
+    /// INFO entry's text needs (the samples can be most of a line)
+    sites: OnceLock<Text>,
+    /// the buffers `sites` had for the record before
+    spare_sites: Mutex<Text>,
 }
 
 /// A record's VCF text, and where its columns and INFO entries end, so a
@@ -535,9 +540,7 @@ impl BcfCtx {
             let e = self.fmts[g];
             update_phasing(&mut raw[indiv..], e.off - indiv, ns, e.n, e.bt);
         }
-        if let Some(v) = self.text.take() {
-            *self.spare.get_mut().unwrap_or_else(|e| e.into_inner()) = v;
-        }
+        self.drop_text();
         self.ns = ns;
         self.rec = Some(BcfRecord {
             raw: &[],
@@ -566,9 +569,7 @@ impl BcfCtx {
     /// Takes `rec` (just [`BcfCtx::parse`]d) as the thread's record: finds
     /// its INFO and FORMAT values. True if it must be read through its text.
     pub(crate) fn fill(&mut self, rec: &BcfRecord<'_>, bm: &BcfMeta) -> bool {
-        if let Some(v) = self.text.take() {
-            *self.spare.get_mut().unwrap_or_else(|e| e.into_inner()) = v;
-        }
+        self.drop_text();
         self.infos.clear();
         self.fmts.clear();
         self.gt = None;
@@ -660,6 +661,36 @@ impl BcfCtx {
         &self.indexed(rec).line
     }
 
+    /// Keeps the buffers of the record before's text for the next.
+    fn drop_text(&mut self) {
+        if let Some(v) = self.text.take() {
+            *self.spare.get_mut().unwrap_or_else(|e| e.into_inner()) = v;
+        }
+        if let Some(v) = self.sites.take() {
+            *self.spare_sites.get_mut().unwrap_or_else(|e| e.into_inner()) = v;
+        }
+    }
+
+    /// The record's first eight columns (CHROM to INFO) as text, with its
+    /// columns and INFO entries found: [`BcfCtx::indexed`] if made already,
+    /// else those columns alone, which read as the line's do (the samples
+    /// follow them after a tab).
+    fn sites<'a>(&'a self, rec: &'a [u8]) -> &'a Text {
+        if let Some(t) = self.text.get() {
+            return t;
+        }
+        self.sites.get_or_init(|| {
+            let mut v = std::mem::take(&mut *self.spare_sites.lock().unwrap_or_else(|e| e.into_inner()));
+            v.line.clear();
+            if let (Some(r), Some(h)) = (&self.rec, self.hdr.as_deref()) {
+                // a record read from its values formats without an error
+                let _ = format_sites(&r.attach(rec), h, &mut v.line);
+            }
+            v.index();
+            v
+        })
+    }
+
     /// [`BcfCtx::text`] with its columns found.
     fn indexed<'a>(&'a self, rec: &'a [u8]) -> &'a Text {
         self.text.get_or_init(|| {
@@ -677,7 +708,7 @@ impl BcfCtx {
     /// Column `i` (from 0) of the record as text (`rec`: its bytes).
     #[inline]
     pub(crate) fn column<'a>(&'a self, rec: &'a [u8], i: usize) -> &'a [u8] {
-        self.indexed(rec).column(i)
+        if i < 8 { self.sites(rec).column(i) } else { self.indexed(rec).column(i) }
     }
 
     #[inline]
@@ -720,7 +751,7 @@ impl<'a> BcfRef<'a> {
         if self.ctx.infos[self.k].n == 0 {
             return None;
         }
-        let entry = self.ctx.indexed(self.rec).info(self.k)?;
+        let entry = self.ctx.sites(self.rec).info(self.k)?;
         Some(entry.splitn(2, |&c| c == b'=').nth(1).unwrap_or(b""))
     }
 
@@ -1098,5 +1129,48 @@ mod tests {
         }
         // both ways are tested (the fixtures' records are all taken)
         assert!(taken >= 200 && left >= 1000 && taken_odd >= 1000, "{taken} taken, {left} left, {taken_odd} corrupted taken");
+    }
+    /// An INFO entry's text and the first eight columns come from CHROM to
+    /// INFO formatted alone, without the samples (which made reading a
+    /// String INFO of 300 records of 3,202 samples format every GT), and
+    /// read as the whole line's do. Over the BCF fixtures' records.
+    #[test]
+    fn sites_text_reads_as_the_line() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bcf");
+        let (mut records, mut entries, mut with_samples) = (0usize, 0usize, 0usize);
+        for name in ["in.bcf", "v44.bcf", "expected.w.bcf", "expected.v44.w.bcf"] {
+            let mut r = crate::bcf::BcfReader::open(&dir.join(name), 1, 1 << 16).unwrap();
+            let hdr = r.header().dup().unwrap();
+            let parsed = super::super::header::parse(&hdr.meta_text(false), &hdr.columns_text()).unwrap();
+            let meta = Meta::new(parsed);
+            let bm = BcfMeta::new(hdr, &meta);
+            let mut c = BcfCtx::default();
+            while let Some(chunk) = r.next_chunk().unwrap() {
+                for raw in crate::bcf::records(&chunk) {
+                    let mut b = raw.to_vec();
+                    let Ok(rec) = c.parse(&mut b, &bm) else { continue };
+                    if c.fill(&rec, &bm) {
+                        continue;
+                    }
+                    c.set(&rec, &bm);
+                    let read = |c: &BcfCtx| -> (Vec<Vec<u8>>, Vec<Option<Vec<u8>>>) {
+                        let cols = (0..8).map(|i| c.column(&b, i).to_vec()).collect();
+                        let infos = (0..c.infos.len()).map(|k| BcfRef { rec: &b, ctx: c, k }.info_raw().map(<[u8]>::to_vec)).collect();
+                        (cols, infos)
+                    };
+                    let alone = read(&c);
+                    assert!(c.text.get().is_none() && c.sites.get().is_some(), "{name}: the samples are not formatted");
+                    let sites = c.sites.get().unwrap().line.clone();
+                    let line = c.text(&b).to_vec();
+                    assert!(line.starts_with(&sites) && matches!(line.get(sites.len()), None | Some(b'\t')), "{name}");
+                    with_samples += usize::from(line.len() > sites.len());
+                    assert_eq!(alone, read(&c), "{name}: {}", String::from_utf8_lossy(&line));
+                    records += 1;
+                    entries += alone.1.iter().filter(|e| e.is_some()).count();
+                    c.drop_text();
+                }
+            }
+        }
+        assert!(records >= 200 && entries >= 200 && with_samples >= 100, "{records} records, {entries} entries, {with_samples} with samples");
     }
 }
