@@ -134,7 +134,8 @@ every `-m` (docs/sort.md). It differs in:
 ## mmvt concat and bcftools concat
 
 `mmvt concat --no-provenance` writes what `bcftools concat` 1.25 writes for files joined in order
-(docs/concat.md), with two bcftools bugs not copied and one copied:
+and for overlapping files with `-a` (docs/concat.md), with two bcftools bugs not copied and two
+copied:
 
 - **BCF-40, not copied.** VCF files written to a `.bcf` name without `-O b` or `-O u` give BCF;
   bcftools writes VCF lines after a BCF header (exit 0), which nothing can read. Test:
@@ -145,9 +146,14 @@ every `-m` (docs/sort.md). It differs in:
 - **BCF-42, copied.** bcftools never refuses records out of order within a contig (its check
   compares with the contig's start, -1). mmvt writes them too, so that the output matches, and
   warns with their number. Test: `bcf_42_records_out_of_order_pass_as_in_bcftools`.
-- **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
-  the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
-  differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
+- **BCF-71, copied.** `-a -r/-R` without `--regions-overlap` takes records by POS (0), though
+  bcftools' usage gives 1 (record) as the default. Test (tests/synced.rs):
+  `bcf_71_concat_regions_overlap_defaults_to_pos`.
+- **Messages** differ, and errors exit 1 (bcftools 255); a bad `-d` mode, or `-d`, `-D`, `-r`, `-R`
+  without `-a`, is a command-line error (exit 2) before anything is written, where bcftools
+  writes the header first for a bad `-d`. `-n` output matches after decompression; the blocks it
+  compresses again can differ in their compressed bytes, as the libdeflate versions differ.
+  `--ligate` and its options are not supported.
 
 ## mmvt query
 
@@ -165,6 +171,17 @@ in these cases, each with a test in `tests/query.rs` and a reproduction in
   record with an undefined tag.
 - **`%_GT_TO_PROB3`, `%_PL_TO_PROB3`, `%_GP_TO_PROB3` from VCF (BCF-22)** print as from BCF;
   bcftools fails unless the format has another FORMAT field.
+- **`--disable-automatic-newline` (BCF-72)** takes no value, as `-N`; bcftools' long option
+  takes one (and so swallows the next option). Test (tests/synced.rs):
+  `bcf_72_disable_automatic_newline_takes_no_value`.
+- **`%TBCSQ` past the INFO/BCSQ list (BCF-74)** prints an empty consequence; bcftools reads past
+  its array (undefined behaviour). The in-range part of BCF-74, missing values read as bits, is
+  copied. Test: `bcf_74_tbcsq_counts_a_missing_value_as_bits`.
+- **Several files with targets dropping one record of a pair (BCF-75)**: mmvt stops with an
+  error; bcftools fails an assertion (abort). Test: `bcf_75_a_paired_record_dropped_by_targets_is_an_error`.
+
+Copied: `-v` ignoring `--regions-overlap` and `--targets-overlap` (BCF-70) and a record at POS 0
+being in every target on its sequence (BCF-73, `view -t` too), with tests in tests/synced.rs.
 
 bcftools' undefined behaviour (`%_GT_TO_HAP2` at a haploid site with GT last in FORMAT, `%RSX` of
 a one-character ID, `%_GT_TO_HAP` with no sample at the start of a line), BCF records mmvt reads

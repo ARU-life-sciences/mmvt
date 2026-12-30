@@ -1542,7 +1542,8 @@ pub(super) fn reads_sample(op: &Op) -> bool {
 
 /// convert.c's hack for `%TBCSQ`: a field in `[...]` that prints nothing
 /// takes back what the sample printed so far, and ends its turn. Any field
-/// does this in convert.c; only `%TBCSQ` and empty strings print nothing.
+/// does this in convert.c (an empty FORMAT String too, which mmvt prints
+/// as `.`: BCF-06); in mmvt only `%TBCSQ` prints nothing.
 fn trims(op: &Op, l: usize, out: &mut Vec<u8>, l0: usize) -> bool {
     if out.len() != l || matches!(op, Op::Text(_) | Op::Mask) {
         return false;

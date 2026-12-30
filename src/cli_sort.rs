@@ -246,10 +246,8 @@ impl ConcatArgs {
     /// a wrong command line.
     pub(crate) fn check(&self) -> Option<&'static str> {
         let naive = self.naive || self.naive_force;
-        if self.rm_dups.is_some() || self.remove_duplicates {
-            if !self.allow_overlaps {
-                return Some("-d and -D need -a (as in bcftools)");
-            }
+        if (self.rm_dups.is_some() || self.remove_duplicates) && !self.allow_overlaps {
+            return Some("-d and -D need -a (as in bcftools)");
         }
         if self.regions.list.is_some() && !self.allow_overlaps {
             return Some("-r and -R need -a (as in bcftools)");

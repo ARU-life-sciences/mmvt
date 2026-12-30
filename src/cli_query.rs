@@ -143,7 +143,7 @@ impl clap::FromArgMatches for QuerySel {
     fn from_arg_matches(m: &ArgMatches) -> Result<Self, clap::Error> {
         // -a: "%CHROM\t%POS\t%MASK\t%REF\t%ALT\t%" then the tags, each
         // comma a "\t%", then a newline; it wins over an earlier -f
-        let a = m.indices_of("annots").and_then(|i| i.max()).zip(m.get_many::<String>("annots").and_then(|v| v.last()));
+        let a = m.indices_of("annots").and_then(|i| i.max()).zip(m.get_many::<String>("annots").and_then(|mut v| v.next_back()));
         let f = m.indices_of("format").and_then(|i| i.max());
         let annots = match (a, f) {
             (Some((ai, tags)), f) if f.is_none_or(|f| ai > f) => {

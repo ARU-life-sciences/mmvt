@@ -1,9 +1,10 @@
 # mmvt concat
 
-`mmvt concat [-f LIST] [-n | --naive-force] [-o OUT] [-O v|z|b|u] [-j N] FILE...` joins VCF or BCF
-files one after another, as `bcftools concat` 1.25 (vcfconcat.c) does without `-a`: files that
-each hold their own stretch of the genome (one per chromosome or region), given in order, with the
-same samples. With `--no-provenance` the output is what bcftools writes, byte for byte: VCF as it
+`mmvt concat [-f LIST] [-n | --naive-force | -a [-d MODE | -D] [-r/-R ...]] [-G] [-o OUT]
+[-O v|z|b|u] [-j N] FILE...` joins VCF or BCF files one after another, as `bcftools concat` 1.25
+(vcfconcat.c) does: without `-a`, files that each hold their own stretch of the genome (one per
+chromosome or region), given in order, with the same samples; with `-a`, files that overlap
+(below). With `--no-provenance` the output is what bcftools writes, byte for byte: VCF as it
 is, BCF after decompression. `-f LIST` reads the file names from LIST, one a line (empty lines
 passed over, as htslib's `hts_readlines`). The files are read twice (headers first), so stdin
 can't be one.
@@ -39,6 +40,32 @@ order; anything else is an error (`bcftools merge` joins files of other samples)
   or FORMAT key is rewritten in place, or encoded again when its width changes. A contig, FILTER,
   INFO or FORMAT name missing from the file's header is an error, as in bcftools ("Unchecked
   error"). Empty lines are passed over, as everywhere in mmvt (docs/reader.md).
+
+## Overlapping files: -a
+
+With `-a` (`--allow-overlaps`) the files are read together, as htslib's synced reader reads them,
+and their records written position by position. Each file needs an index (`.tbi` or `.csi`
+beside BGZF VCF, `.csi` beside BCF). The sequences come in the order the files' indexes list them
+(the first file's, then any others'); at one position the files' records are paired up as
+bcf_sr_sort.c pairs them, and each row is written in file order, so records shared by two files
+come together. The records are read and written again with the merged header's numbers (VCF
+lines are formatted as htslib formats them, not copied).
+
+- **`-d MODE` / `--rm-dups`** writes only the first file's record of each row: with `snps`, SNPs
+  (and MNPs) at a position pair up whatever their alleles; `indels`, indels; `both`, either;
+  `all` (or `any`), any records; `exact` (and `-D`, `--remove-duplicates`), records with the same
+  REF and ALT. `none` is not "keep all": as in bcftools it pairs as `exact` does. A record two
+  files share in different forms (other ALTs, say) can still pair: the rules are htslib's.
+- **`-r LIST` / `-R FILE`** read only those regions, through the indexes, with
+  `--regions-overlap` (`0`/`pos`, `1`/`record`, `2`/`variant`). bcftools 1.25's default is `0`,
+  though its usage says `1` (BCF-71); mmvt's is `0` too.
+- `-d`, `-D`, `-r` and `-R` need `-a`, and `-n` refuses `-a`, as in bcftools (exit 2).
+
+## Sites only: -G
+
+`-G` (`--drop-genotypes`) leaves out the samples: the header loses its FORMAT lines and sample
+columns, and records lose FORMAT and the samples, with or without `-a`. VCF to VCF the lines are
+cut after INFO and copied.
 
 ## Output
 
@@ -76,8 +103,10 @@ libdeflate, mmvt the one built in).
   files are common.
 - **Messages and exit status.** mmvt's errors name the file and record, and exit 1 (bcftools
   255). bcftools' progress lines ("Concatenating F 0.01 seconds") are not written.
-- **Not supported**: `-a`, `-c`, `-d`, `-D`, `-G`, `-l`, `--ligate-force`, `--ligate-warn`, `-r`,
-  `-R`, `--regions-overlap`, `-W`, `--threads` (`-j` instead).
+- **Messages with -a.** bcftools' "Checking the headers and starting positions of N files" is not
+  written. A file without an index is an error in both, with other words.
+- **Not supported**: `--ligate` (`-l`, `-c/--compact-PS`, `-q/--min-PQ`, `--ligate-force`,
+  `--ligate-warn`), `-W`, `--threads` (`-j` instead).
 
 ## Threads
 
@@ -117,4 +146,8 @@ MB on eight.
   `-n` (job 866249: 25,600 inputs, 153,600 runs, no panics or hangs). Its first run found `-n`
   allocating the size a damaged block's footer claimed; blocks are now checked as htslib checks
   them (at most 64 KiB, CRC32).
+- `tests/synced.rs`: `-a` with `-d`/`-D`, `-r` and `-G` on two overlapping files (BGZF VCF and
+  BCF), outputs from bcftools 1.25; BCF-71.
+- `dev/region/synced_diff.sh`: `-a` with random `-d`/`-D`, `-r`, `--regions-overlap` and `-G` on 2
+  to 4 overlapping parts of a random VCF, against bcftools (with `query` on several files).
 - `dev/bench/concat.sh`: the timings above.

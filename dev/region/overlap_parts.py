@@ -46,7 +46,8 @@ def main():
             if len(c) > 7:
                 c[7] = set_dp(c[7], rng)
             parts[j].append(c)
-            if rng.random() < 0.04:
+            # (not at POS 0: htslib can't index two records there)
+            if rng.random() < 0.04 and c[1] != "0":
                 d = list(c)
                 if rng.random() < 0.5:
                     d = mutate(d, rng)

@@ -97,11 +97,10 @@ fn pack(s: &[u8]) -> u32 {
 
 fn hash32(s: &[u8]) -> u32 {
     let mut h = 0;
-    let mut chunks = s.chunks_exact(6);
-    for c in &mut chunks {
+    let (chunks, rest) = s.as_chunks::<6>();
+    for c in chunks {
         h = muxhash(pack(c), h);
     }
-    let rest = chunks.remainder();
     if !rest.is_empty() {
         h = muxhash(pack(rest), h);
     }

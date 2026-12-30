@@ -20,7 +20,8 @@
 #     compressed output compared decompressed).
 # mmvt runs on one thread and on four with small chunks. Exit status (0 or not) and output must be
 # the same as bcftools' where it succeeds; where bcftools fails, mmvt must fail too. Prints
-# `N checks, M differ`; KEEP=1 keeps the data of seeds that differ.
+# `N checks, M differ`; KEEP=1 keeps the data of seeds that differ. A seed whose BCF bcftools
+# can't index (two records at POS 0 on a sequence) is skipped and counted.
 #
 # BCFTOOLS (bgzip and tabix beside it), MMVT, GEN: the binaries.
 set -u
@@ -41,6 +42,7 @@ T=${TIMEOUT:-120}
 checks=0
 bad=0
 bfail=0
+skipped=0
 
 FMTS=('%CHROM\t%POS\t%REF\t%ALT\n' '%CHROM\t%POS\t%FILTER\t%INFO/DP\n' '%CHROM\t%POS\t%END\t%ALT\n'
     '%CHROM\t%POS\t%ALT[\t%GT:%DP]\n' '%LINE' '%CHROM:%POS %REF %ALT %QUAL %INFO/SVLEN\n')
@@ -59,11 +61,14 @@ q() {
     local be=$?
     timeout "$T" "$M" query --quiet -j 1 "$@" > m.out 2> m.err
     local me=$?
-    timeout "$T" "$M" query --quiet -j 4 --chunk-bytes 2000 "$@" > m4.out 2> /dev/null
+    timeout "$T" "$M" query --quiet -j 4 --chunk-bytes 2000 "$@" > m4.out 2> m4.err
     local m4=$?
+    cat m4.err >> m.err
     checks=$((checks + 1))
     local why=
-    if [ $me -ne $m4 ] || ! cmp -s m.out m4.out; then
+    if grep -q panicked m.err; then
+        why="mmvt panicked"
+    elif [ $me -ne $m4 ] || ! cmp -s m.out m4.out; then
         why="mmvt -j 4 differs from -j 1 (exit $m4, $me)"
     elif [ $be -ne 0 ]; then
         bfail=$((bfail + 1))
@@ -94,7 +99,9 @@ c() {
         "$BGZIP" -dc m.out > m.dec 2>/dev/null; mv m.dec m.out
     fi
     local why=
-    if [ $be -ne 0 ]; then
+    if grep -q panicked m.err; then
+        why="mmvt panicked"
+    elif [ $be -ne 0 ]; then
         bfail=$((bfail + 1))
         [ $me -eq 0 ] && why="bcftools fails (exit $be), mmvt does not"
     elif [ $me -ne 0 ]; then
@@ -139,9 +146,15 @@ for seed in $(seq "$first" $((first + n - 1))); do
         for ((i = 0; i < $(cat k.txt); i++)); do
             "$BGZIP" -c "p$i.vcf" > "p$i.vcf.gz" || exit 1
             if [ -e big ]; then "$B" index "p$i.vcf.gz" || exit 1; else "$TABIX" -p vcf "p$i.vcf.gz" || exit 1; fi
-            "$B" view --no-version -Ob --write-index -o "p$i.bcf" "p$i.vcf" || exit 1
+            # htslib can't index two records at POS 0 on one sequence: skip the seed
+            "$B" view --no-version -Ob --write-index -o "p$i.bcf" "p$i.vcf" || exit 3
         done
-    ) > "$w/prep.log" 2>&1 || { echo "seed $seed: preparing failed"; tail -3 "$w/prep.log"; bad=$((bad + 1)); rm -rf "$w"; continue; }
+    ) > "$w/prep.log" 2>&1
+    case $? in
+        0) ;;
+        3) skipped=$((skipped + 1)); rm -rf "$w"; continue ;;
+        *) echo "seed $seed: preparing failed"; tail -3 "$w/prep.log"; bad=$((bad + 1)); rm -rf "$w"; continue ;;
+    esac
     cd "$w" || exit 1
     K=$(cat k.txt)
     mapfile -t lists < <(head -n "$NL" regions.txt)
@@ -197,5 +210,5 @@ for seed in $(seq "$first" $((first + n - 1))); do
     cd - > /dev/null || exit 1
     if [ $keep = 1 ] && [ "${KEEP:-0}" = 1 ]; then echo "kept $w"; else rm -rf "$w"; fi
 done
-echo "seeds $first..$((first + n - 1)): $checks checks ($bfail where bcftools fails), $bad differ"
+echo "seeds $first..$((first + n - 1)): $checks checks ($bfail where bcftools fails), $bad differ; $skipped seeds skipped (two records at POS 0 that htslib can't index)"
 [ $bad = 0 ]
