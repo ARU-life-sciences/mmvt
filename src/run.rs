@@ -321,7 +321,7 @@ fn run_on(
                                 Ok(()) => {
                                     // view: VCF as htslib writes it again,
                                     // with its newline
-                                    let rec = BcfRecord::parse(&w.text, h)?;
+                                    let rec = BcfRecord::parse_made(&w.text, h)?;
                                     format_record(&rec, h, &mut out)?;
                                     out.push(b'\n');
                                 }

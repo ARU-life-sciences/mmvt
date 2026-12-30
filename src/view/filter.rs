@@ -130,6 +130,45 @@ pub(crate) fn int_at(ty: u8, d: &[u8], i: usize) -> i32 {
     }
 }
 
+/// `bcf_calc_ac`'s count over GT values of `w` bytes (`n` a sample, read by
+/// `get`) into `ac`; the first allele number past `na`, and its sample, if
+/// there is one (counted up to it).
+#[inline(always)]
+fn count_alleles(
+    d: &[u8],
+    w: usize,
+    n: usize,
+    n_sample: usize,
+    na: usize,
+    ac: &mut [i32],
+    get: impl Fn(&[u8]) -> i32,
+) -> Option<(i32, usize)> {
+    let end = match w {
+        1 => -127,
+        2 => -32767,
+        _ => i32::MIN + 1,
+    };
+    if n == 0 {
+        return None;
+    }
+    for (s, smp) in d.chunks_exact(n * w).take(n_sample).enumerate() {
+        for b in smp.chunks_exact(w) {
+            let v = get(b);
+            if v == end {
+                break;
+            }
+            if v >> 1 == 0 {
+                continue;
+            }
+            if (v as u32 >> 1) as usize > na {
+                return Some((v, s));
+            }
+            ac[((v >> 1) - 1) as usize] += 1;
+        }
+    }
+    None
+}
+
 /// The vector-end value of an integer type, sign-extended.
 #[inline]
 fn int_end(ty: u8) -> i32 {
@@ -244,6 +283,12 @@ pub(crate) struct Plan {
     // dictionary numbers
     ac_id: Option<i32>,
     an_id: Option<i32>,
+    /// AC and AN as INFO tags of the input header, GT and GT as a FORMAT
+    /// tag of the header in use ([`Plan::cur_hdr`])
+    ac_info: Option<usize>,
+    an_info: Option<usize>,
+    cur_gt_any: Option<i32>,
+    cur_gt_fmt: Option<i32>,
     /// GT by name (bcf_calc_ac's lookup)
     gt_any: Option<i32>,
     /// GT defined as FORMAT (bcf_get_fmt's lookup)
@@ -262,6 +307,11 @@ impl Plan {
         self.an_id = h.tag_id(b"AN").map(|x| x as i32);
         self.gt_any = h.tag_id(b"GT").map(|x| x as i32);
         self.gt_fmt = h.tag_id(b"GT").filter(|&g| h.format(g).is_some()).map(|x| x as i32);
+        self.ac_info = h.tag_id(b"AC").filter(|&i| h.info(i).is_some());
+        self.an_info = h.tag_id(b"AN").filter(|&i| h.info(i).is_some());
+        let c = self.cur_hdr();
+        let (any, fmt) = (c.tag_id(b"GT"), c.tag_id(b"GT").filter(|&g| c.format(g).is_some()));
+        (self.cur_gt_any, self.cur_gt_fmt) = (any.map(|x| x as i32), fmt.map(|x| x as i32));
         self.deep = self.calc_ac
             || !self.imap.is_empty()
             || self.sites_only
@@ -314,6 +364,10 @@ impl Plan {
             targets: None,
             ac_id: None,
             an_id: None,
+            ac_info: None,
+            an_info: None,
+            cur_gt_any: None,
+            cur_gt_fmt: None,
             gt_any: None,
             gt_fmt: None,
             deep: false,
@@ -569,12 +623,17 @@ impl Plan {
             _ => {}
         }
         if update_ac && self.update_info {
-            er.update_info_int(&self.hdr, b"AC", &s.ac[1..na.max(1)])?;
-            er.update_info_int(&self.hdr, b"AN", &[an])?;
+            match self.ac_info {
+                Some(id) => er.update_info_int_id(&self.hdr, id, b"AC", &s.ac[1..na.max(1)]),
+                None => er.update_info_int(&self.hdr, b"AC", &s.ac[1..na.max(1)])?,
+            }
+            match self.an_info {
+                Some(id) => er.update_info_int_id(&self.hdr, id, b"AN", &[an]),
+                None => er.update_info_int(&self.hdr, b"AN", &[an])?,
+            }
         }
         if self.trim_alts {
-            let h = self.cur_hdr();
-            self.trim_alleles(er, h)?;
+            self.trim_alleles(er)?;
         }
         if self.trim_unseen > 0
             && (er.n_allele() > 2 || self.trim_unseen > 1)
@@ -653,8 +712,8 @@ impl Plan {
 
     /// `bcf_calc_ac(.., BCF_UN_FMT)`: allele counts from GT.
     fn count_gt(&self, er: &EditRec, ac: &mut [i32]) -> Result<()> {
-        let Some(gt) = self.cur_hdr().tag_id(b"GT") else { return Ok(()) };
-        self.count_gt_key(er, gt as i32, ac)
+        let Some(gt) = self.cur_gt_any else { return Ok(()) };
+        self.count_gt_key(er, gt, ac)
     }
 
     fn count_gt_key(&self, er: &EditRec, gt: i32, ac: &mut [i32]) -> Result<()> {
@@ -664,30 +723,24 @@ impl Plan {
             bail!("unexpected type {} of FORMAT/GT at {}", e.ty, self.at(er));
         }
         let d = er.fmt_bytes(&e);
-        let end = int_end(e.ty);
         let na = er.n_allele();
-        for s in 0..er.n_sample {
-            for j in 0..e.n {
-                let v = int_at(e.ty, d, s * e.n + j);
-                if v == end {
-                    break;
-                }
-                if v >> 1 == 0 {
-                    continue;
-                }
-                if (v as u32 >> 1) as usize > na {
-                    bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(er));
-                }
-                ac[((v >> 1) - 1) as usize] += 1;
-            }
+        // the loop made for each width
+        let bad = match e.ty {
+            BT_INT8 => count_alleles(d, 1, e.n, er.n_sample, na, ac, |b| b[0] as i8 as i32),
+            BT_INT16 => count_alleles(d, 2, e.n, er.n_sample, na, ac, |b| i16::from_le_bytes([b[0], b[1]]) as i32),
+            _ => count_alleles(d, 4, e.n, er.n_sample, na, ac, |b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+        };
+        if let Some((v, s)) = bad {
+            bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(er));
         }
         Ok(())
     }
 
     /// `bcf_trim_alleles`: removes the ALTs no genotype has.
-    fn trim_alleles(&self, er: &mut EditRec, h: &BcfHeader) -> Result<()> {
-        let Some(gt) = h.tag_id(b"GT").filter(|&g| h.format(g).is_some()) else { return Ok(()) };
-        let Some(i) = er.fmt_index(gt as i32) else { return Ok(()) };
+    fn trim_alleles(&self, er: &mut EditRec) -> Result<()> {
+        let h = self.cur_hdr();
+        let Some(gt) = self.cur_gt_fmt else { return Ok(()) };
+        let Some(i) = er.fmt_index(gt) else { return Ok(()) };
         let e = er.fmt[i];
         if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
             bail!("unexpected GT type {} at {}", e.ty, self.at(er));

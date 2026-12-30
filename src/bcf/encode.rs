@@ -155,6 +155,9 @@ pub struct Encoder {
     flt_ids: Vec<u32>,
     info_ids: Vec<u32>,
     fmt_ids: Vec<u32>,
+    /// whether this line's INFO has END or SVLEN (else [`get_rlen`] need
+    /// not look there)
+    len_keys: bool,
     /// tests: every line through the exact path, none through [`fill_fast`]
     #[cfg(test)]
     exact: bool,
@@ -180,6 +183,7 @@ impl Encoder {
     pub fn encode(&mut self, hdr: &BcfHeader, line: &[u8], out: &mut Vec<u8>) -> Result<()> {
         self.shared.clear();
         self.indiv.clear();
+        self.len_keys = false;
         let mut cols = [(0usize, 0usize); 8];
         let mut start = 0;
         for (k, c) in cols.iter_mut().enumerate() {
@@ -216,6 +220,7 @@ impl Encoder {
         enc_vchar(&mut self.shared, col(3));
         let mut n_allele = 1usize;
         let alt = col(4);
+        let symbolic = alt != b"." && memchr::memchr(b'<', alt).is_some();
         if alt != b"." {
             for a in alt.split(|&c| c == b',') {
                 if n_allele == u16::MAX as usize {
@@ -254,7 +259,17 @@ impl Encoder {
         if n_sample != hdr.samples().len() {
             bail!("the line has {n_sample} samples, the header {}", hdr.samples().len());
         }
-        let rlen = get_rlen(hdr, pos, n_allele, n_info, n_sample, n_fmt, &self.shared, &self.indiv);
+        let rlen = if !self.len_keys && !symbolic {
+            // what get_rlen gives with no INFO/END or SVLEN and no symbolic
+            // allele (so no FORMAT/LEN either): REF's length, at least 1
+            let r = (col(3).len() as i64).max(1);
+            debug_assert_eq!(r, get_rlen(hdr, pos, n_allele, n_info, n_sample, n_fmt, &self.shared, &self.indiv));
+            r
+        } else {
+            // without END and SVLEN, get_rlen's walk of the INFO finds nothing
+            let info_rlen = if self.len_keys { n_info } else { 0 };
+            get_rlen(hdr, pos, n_allele, info_rlen, n_sample, n_fmt, &self.shared, &self.indiv)
+        };
         put_fixed(out, &self.shared, &self.indiv, rid as i32, pos, rlen, qual_bits, n_info, n_allele, n_sample, n_fmt);
         out.extend_from_slice(&self.shared);
         out.extend_from_slice(&self.indiv);
@@ -295,6 +310,9 @@ impl Encoder {
                 return Err(Undeclared::new(Missing::Info, k).into());
             };
             n_info += 1;
+            if Some(id) == hdr.end_id() || Some(id) == hdr.svlen_id() {
+                self.len_keys = true;
+            }
             enc_int1(&mut self.shared, id as i32);
             match val {
                 None => enc_size(&mut self.shared, 0, BT_NULL),

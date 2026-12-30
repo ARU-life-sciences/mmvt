@@ -754,7 +754,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
             Kept::Edited => {
                 w.edited.clear();
                 w.s.er.write(&mut w.edited);
-                let r = BcfRecord::parse(&w.edited, out_hdr)?;
+                let r = BcfRecord::parse_made(&w.edited, out_hdr)?;
                 format_record(&r, out_hdr, out)?;
             }
         }
@@ -806,7 +806,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     n += 1;
                     rec_buf.clear();
                     w.enc.encode(hdr, line, &mut rec_buf).with_context(|| at(line))?;
-                    let rec = BcfRecord::parse(&rec_buf, hdr).with_context(|| at(line))?;
+                    let rec = BcfRecord::parse_made(&rec_buf, hdr).with_context(|| at(line))?;
                     let kept = plan.keep(&rec, &mut w.s).with_context(|| at(line))?;
                     if emit(w, &rec, None, kept, &mut out, &mut segs)? {
                         kept_n += 1;
