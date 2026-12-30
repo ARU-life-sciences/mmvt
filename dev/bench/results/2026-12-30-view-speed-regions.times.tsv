@@ -1,0 +1,182 @@
+# raw runs behind 2026-12-30-view-speed-regions.tsv (columns as dev/region/bench.sh writes them: run, rep, wall s, max RSS kB, user s, sys s); pass: 0.2.0 or 5852d3b
+pass	run	rep	wall_s	rss_kb	user_s	sys_s
+0.2.0	bcftools, in.vcf.gz, r1000	1	1.02	9388	0.90	0.10
+0.2.0	bcftools, in.vcf.gz, r1000	2	1.05	9384	0.95	0.07
+0.2.0	bcftools, in.vcf.gz, r1000	3	1.03	9420	0.89	0.12
+0.2.0	bcftools, in.vcf.gz, r1000	4	1.04	9248	0.90	0.12
+0.2.0	bcftools, in.vcf.gz, r1000	5	1.03	9248	0.91	0.11
+0.2.0	mmvt -j 1, in.vcf.gz, r1000	1	0.99	14908	0.86	0.11
+0.2.0	mmvt -j 1, in.vcf.gz, r1000	2	1.00	14996	0.86	0.13
+0.2.0	mmvt -j 1, in.vcf.gz, r1000	3	1.01	14896	0.86	0.14
+0.2.0	mmvt -j 1, in.vcf.gz, r1000	4	1.00	14984	0.90	0.10
+0.2.0	mmvt -j 1, in.vcf.gz, r1000	5	1.00	15004	0.85	0.14
+0.2.0	mmvt -j 8, in.vcf.gz, r1000	1	0.35	54324	1.35	0.26
+0.2.0	mmvt -j 8, in.vcf.gz, r1000	2	0.38	52740	1.47	0.25
+0.2.0	mmvt -j 8, in.vcf.gz, r1000	3	0.34	52688	1.40	0.20
+0.2.0	mmvt -j 8, in.vcf.gz, r1000	4	0.37	55100	1.39	0.20
+0.2.0	mmvt -j 8, in.vcf.gz, r1000	5	0.36	53972	1.38	0.25
+0.2.0	bcftools, in.vcf.gz, R1000	1	1.01	9424	0.91	0.08
+0.2.0	bcftools, in.vcf.gz, R1000	2	1.03	9232	0.89	0.13
+0.2.0	bcftools, in.vcf.gz, R1000	3	1.03	9404	0.91	0.11
+0.2.0	bcftools, in.vcf.gz, R1000	4	1.03	9372	0.93	0.08
+0.2.0	bcftools, in.vcf.gz, R1000	5	1.03	9264	0.88	0.13
+0.2.0	mmvt -j 1, in.vcf.gz, R1000	1	0.96	14960	0.87	0.08
+0.2.0	mmvt -j 1, in.vcf.gz, R1000	2	0.99	14880	0.87	0.12
+0.2.0	mmvt -j 1, in.vcf.gz, R1000	3	1.00	14960	0.89	0.10
+0.2.0	mmvt -j 1, in.vcf.gz, R1000	4	0.99	15040	0.88	0.10
+0.2.0	mmvt -j 1, in.vcf.gz, R1000	5	1.00	14980	0.87	0.12
+0.2.0	mmvt -j 8, in.vcf.gz, R1000	1	0.33	53692	1.43	0.17
+0.2.0	mmvt -j 8, in.vcf.gz, R1000	2	0.36	51840	1.43	0.15
+0.2.0	mmvt -j 8, in.vcf.gz, R1000	3	0.38	51748	1.45	0.20
+0.2.0	mmvt -j 8, in.vcf.gz, R1000	4	0.36	51420	1.30	0.23
+0.2.0	mmvt -j 8, in.vcf.gz, R1000	5	0.35	56064	1.29	0.20
+0.2.0	bcftools, in.vcf.gz, large	1	4.73	9328	4.27	0.44
+0.2.0	bcftools, in.vcf.gz, large	2	2.45	9200	2.11	0.30
+0.2.0	bcftools, in.vcf.gz, large	3	2.46	9400	2.10	0.32
+0.2.0	bcftools, in.vcf.gz, large	4	2.44	9380	2.05	0.35
+0.2.0	bcftools, in.vcf.gz, large	5	2.40	9320	2.07	0.29
+0.2.0	mmvt -j 1, in.vcf.gz, large	1	3.75	20772	3.47	0.27
+0.2.0	mmvt -j 1, in.vcf.gz, large	2	4.69	20788	4.19	0.47
+0.2.0	mmvt -j 1, in.vcf.gz, large	3	2.25	20800	1.98	0.24
+0.2.0	mmvt -j 1, in.vcf.gz, large	4	2.25	20780	1.96	0.26
+0.2.0	mmvt -j 1, in.vcf.gz, large	5	2.23	20796	1.96	0.24
+0.2.0	mmvt -j 8, in.vcf.gz, large	1	0.63	138984	3.33	0.40
+0.2.0	mmvt -j 8, in.vcf.gz, large	2	0.69	140596	3.41	0.54
+0.2.0	mmvt -j 8, in.vcf.gz, large	3	0.61	153828	3.33	0.52
+0.2.0	mmvt -j 8, in.vcf.gz, large	4	0.65	157336	3.26	0.50
+0.2.0	mmvt -j 8, in.vcf.gz, large	5	0.61	148844	3.24	0.48
+0.2.0	bcftools, in.bcf, r1000	1	0.58	6368	0.49	0.07
+0.2.0	bcftools, in.bcf, r1000	2	0.58	6280	0.40	0.17
+0.2.0	bcftools, in.bcf, r1000	3	0.59	6368	0.48	0.08
+0.2.0	bcftools, in.bcf, r1000	4	0.58	6164	0.47	0.09
+0.2.0	bcftools, in.bcf, r1000	5	0.58	6204	0.47	0.09
+0.2.0	mmvt -j 1, in.bcf, r1000	1	0.51	15476	0.42	0.09
+0.2.0	mmvt -j 1, in.bcf, r1000	2	0.53	15412	0.43	0.09
+0.2.0	mmvt -j 1, in.bcf, r1000	3	0.54	15396	0.39	0.14
+0.2.0	mmvt -j 1, in.bcf, r1000	4	0.54	15412	0.40	0.13
+0.2.0	mmvt -j 1, in.bcf, r1000	5	0.53	15480	0.41	0.11
+0.2.0	mmvt -j 8, in.bcf, r1000	1	0.19	46924	0.65	0.11
+0.2.0	mmvt -j 8, in.bcf, r1000	2	0.21	42132	0.58	0.22
+0.2.0	mmvt -j 8, in.bcf, r1000	3	0.23	48328	0.65	0.18
+0.2.0	mmvt -j 8, in.bcf, r1000	4	0.22	45720	0.66	0.17
+0.2.0	mmvt -j 8, in.bcf, r1000	5	0.22	48756	0.65	0.17
+0.2.0	bcftools, in.bcf, R1000	1	0.64	6164	0.55	0.06
+0.2.0	bcftools, in.bcf, R1000	2	0.58	6352	0.46	0.10
+0.2.0	bcftools, in.bcf, R1000	3	0.57	6344	0.45	0.10
+0.2.0	bcftools, in.bcf, R1000	4	0.58	6352	0.50	0.06
+0.2.0	bcftools, in.bcf, R1000	5	0.58	6448	0.42	0.14
+0.2.0	mmvt -j 1, in.bcf, R1000	1	0.50	15348	0.43	0.07
+0.2.0	mmvt -j 1, in.bcf, R1000	2	0.53	15248	0.40	0.12
+0.2.0	mmvt -j 1, in.bcf, R1000	3	0.53	15328	0.43	0.09
+0.2.0	mmvt -j 1, in.bcf, R1000	4	0.53	15368	0.40	0.12
+0.2.0	mmvt -j 1, in.bcf, R1000	5	0.53	15328	0.42	0.11
+0.2.0	mmvt -j 8, in.bcf, R1000	1	0.19	52332	0.67	0.19
+0.2.0	mmvt -j 8, in.bcf, R1000	2	0.21	46940	0.62	0.17
+0.2.0	mmvt -j 8, in.bcf, R1000	3	0.21	54476	0.59	0.20
+0.2.0	mmvt -j 8, in.bcf, R1000	4	0.20	55060	0.66	0.19
+0.2.0	mmvt -j 8, in.bcf, R1000	5	0.21	46228	0.62	0.18
+0.2.0	bcftools, in.bcf, large	1	1.12	6028	0.83	0.25
+0.2.0	bcftools, in.bcf, large	2	1.17	6184	0.83	0.30
+0.2.0	bcftools, in.bcf, large	3	1.15	6164	0.85	0.27
+0.2.0	bcftools, in.bcf, large	4	2.35	5992	1.86	0.47
+0.2.0	bcftools, in.bcf, large	5	1.15	6168	0.85	0.26
+0.2.0	mmvt -j 1, in.bcf, large	1	0.98	20272	0.81	0.16
+0.2.0	mmvt -j 1, in.bcf, large	2	1.06	20228	0.80	0.24
+0.2.0	mmvt -j 1, in.bcf, large	3	1.06	20100	0.78	0.26
+0.2.0	mmvt -j 1, in.bcf, large	4	1.07	20096	0.80	0.25
+0.2.0	mmvt -j 1, in.bcf, large	5	1.05	20252	0.80	0.24
+0.2.0	mmvt -j 8, in.bcf, large	1	0.40	153456	1.36	0.40
+0.2.0	mmvt -j 8, in.bcf, large	2	0.44	133540	1.29	0.41
+0.2.0	mmvt -j 8, in.bcf, large	3	0.37	140992	1.38	0.39
+0.2.0	mmvt -j 8, in.bcf, large	4	0.38	140916	1.28	0.45
+0.2.0	mmvt -j 8, in.bcf, large	5	0.42	130556	1.27	0.46
+5852d3b	bcftools, in.vcf.gz, r1000	1	1.04	9264	0.90	0.11
+5852d3b	bcftools, in.vcf.gz, r1000	2	1.02	9268	0.90	0.10
+5852d3b	bcftools, in.vcf.gz, r1000	3	1.02	9172	0.94	0.06
+5852d3b	bcftools, in.vcf.gz, r1000	4	1.05	9392	0.93	0.09
+5852d3b	bcftools, in.vcf.gz, r1000	5	1.14	9384	0.93	0.08
+5852d3b	mmvt -j 1, in.vcf.gz, r1000	1	0.76	15048	0.66	0.10
+5852d3b	mmvt -j 1, in.vcf.gz, r1000	2	0.77	14900	0.67	0.09
+5852d3b	mmvt -j 1, in.vcf.gz, r1000	3	0.77	15068	0.67	0.09
+5852d3b	mmvt -j 1, in.vcf.gz, r1000	4	1.42	15044	1.20	0.21
+5852d3b	mmvt -j 1, in.vcf.gz, r1000	5	1.37	15052	1.17	0.19
+5852d3b	mmvt -j 8, in.vcf.gz, r1000	1	0.33	42096	1.05	0.22
+5852d3b	mmvt -j 8, in.vcf.gz, r1000	2	0.31	39196	1.02	0.15
+5852d3b	mmvt -j 8, in.vcf.gz, r1000	3	0.27	45312	1.03	0.21
+5852d3b	mmvt -j 8, in.vcf.gz, r1000	4	0.30	41236	1.00	0.17
+5852d3b	mmvt -j 8, in.vcf.gz, r1000	5	0.34	42632	1.06	0.25
+5852d3b	bcftools, in.vcf.gz, R1000	1	1.02	9364	0.88	0.12
+5852d3b	bcftools, in.vcf.gz, R1000	2	1.02	9360	0.91	0.09
+5852d3b	bcftools, in.vcf.gz, R1000	3	1.02	9392	0.89	0.11
+5852d3b	bcftools, in.vcf.gz, R1000	4	1.82	9440	1.62	0.18
+5852d3b	bcftools, in.vcf.gz, R1000	5	2.11	9344	1.90	0.20
+5852d3b	mmvt -j 1, in.vcf.gz, R1000	1	0.77	15020	0.66	0.11
+5852d3b	mmvt -j 1, in.vcf.gz, R1000	2	1.49	15068	1.31	0.18
+5852d3b	mmvt -j 1, in.vcf.gz, R1000	3	0.79	14868	0.69	0.09
+5852d3b	mmvt -j 1, in.vcf.gz, R1000	4	0.78	15016	0.71	0.07
+5852d3b	mmvt -j 1, in.vcf.gz, R1000	5	0.77	15024	0.67	0.10
+5852d3b	mmvt -j 8, in.vcf.gz, R1000	1	0.29	47288	1.03	0.17
+5852d3b	mmvt -j 8, in.vcf.gz, R1000	2	0.32	42544	1.12	0.18
+5852d3b	mmvt -j 8, in.vcf.gz, R1000	3	0.29	49972	1.05	0.18
+5852d3b	mmvt -j 8, in.vcf.gz, R1000	4	0.32	40956	1.07	0.18
+5852d3b	mmvt -j 8, in.vcf.gz, R1000	5	0.29	44400	1.06	0.19
+5852d3b	bcftools, in.vcf.gz, large	1	2.40	9236	2.12	0.25
+5852d3b	bcftools, in.vcf.gz, large	2	4.48	9356	3.99	0.46
+5852d3b	bcftools, in.vcf.gz, large	3	2.42	9396	2.12	0.27
+5852d3b	bcftools, in.vcf.gz, large	4	2.41	9344	2.12	0.26
+5852d3b	bcftools, in.vcf.gz, large	5	2.40	9332	2.13	0.24
+5852d3b	mmvt -j 1, in.vcf.gz, large	1	1.66	17704	1.42	0.22
+5852d3b	mmvt -j 1, in.vcf.gz, large	2	1.64	17720	1.41	0.22
+5852d3b	mmvt -j 1, in.vcf.gz, large	3	1.67	17764	1.40	0.22
+5852d3b	mmvt -j 1, in.vcf.gz, large	4	1.63	17620	1.41	0.21
+5852d3b	mmvt -j 1, in.vcf.gz, large	5	1.63	17768	1.41	0.22
+5852d3b	mmvt -j 8, in.vcf.gz, large	1	0.56	140568	2.20	0.39
+5852d3b	mmvt -j 8, in.vcf.gz, large	2	0.56	146412	2.23	0.37
+5852d3b	mmvt -j 8, in.vcf.gz, large	3	0.52	146176	2.30	0.38
+5852d3b	mmvt -j 8, in.vcf.gz, large	4	0.54	141476	2.37	0.56
+5852d3b	mmvt -j 8, in.vcf.gz, large	5	0.54	141108	2.49	0.42
+5852d3b	bcftools, in.bcf, r1000	1	0.58	6280	0.46	0.11
+5852d3b	bcftools, in.bcf, r1000	2	0.58	6344	0.44	0.13
+5852d3b	bcftools, in.bcf, r1000	3	0.57	6372	0.45	0.10
+5852d3b	bcftools, in.bcf, r1000	4	0.57	6344	0.41	0.14
+5852d3b	bcftools, in.bcf, r1000	5	0.57	6356	0.45	0.11
+5852d3b	mmvt -j 1, in.bcf, r1000	1	0.45	14668	0.35	0.09
+5852d3b	mmvt -j 1, in.bcf, r1000	2	0.45	14752	0.37	0.07
+5852d3b	mmvt -j 1, in.bcf, r1000	3	0.45	14760	0.36	0.08
+5852d3b	mmvt -j 1, in.bcf, r1000	4	0.45	14788	0.37	0.08
+5852d3b	mmvt -j 1, in.bcf, r1000	5	0.45	14708	0.33	0.11
+5852d3b	mmvt -j 8, in.bcf, r1000	1	0.17	44704	0.55	0.14
+5852d3b	mmvt -j 8, in.bcf, r1000	2	0.18	39608	0.51	0.14
+5852d3b	mmvt -j 8, in.bcf, r1000	3	0.19	40128	0.46	0.16
+5852d3b	mmvt -j 8, in.bcf, r1000	4	0.19	49580	0.47	0.18
+5852d3b	mmvt -j 8, in.bcf, r1000	5	0.18	36528	0.48	0.15
+5852d3b	bcftools, in.bcf, R1000	1	0.58	6312	0.48	0.09
+5852d3b	bcftools, in.bcf, R1000	2	0.58	6176	0.47	0.09
+5852d3b	bcftools, in.bcf, R1000	3	0.58	6360	0.46	0.10
+5852d3b	bcftools, in.bcf, R1000	4	0.59	6276	0.43	0.14
+5852d3b	bcftools, in.bcf, R1000	5	0.57	6344	0.45	0.11
+5852d3b	mmvt -j 1, in.bcf, R1000	1	0.46	14712	0.35	0.10
+5852d3b	mmvt -j 1, in.bcf, R1000	2	0.45	14592	0.36	0.09
+5852d3b	mmvt -j 1, in.bcf, R1000	3	0.45	14672	0.34	0.11
+5852d3b	mmvt -j 1, in.bcf, R1000	4	0.46	14672	0.34	0.11
+5852d3b	mmvt -j 1, in.bcf, R1000	5	0.45	14596	0.37	0.08
+5852d3b	mmvt -j 8, in.bcf, R1000	1	0.18	44204	0.56	0.15
+5852d3b	mmvt -j 8, in.bcf, R1000	2	0.19	42556	0.49	0.17
+5852d3b	mmvt -j 8, in.bcf, R1000	3	0.19	44924	0.51	0.20
+5852d3b	mmvt -j 8, in.bcf, R1000	4	0.21	40536	0.57	0.16
+5852d3b	mmvt -j 8, in.bcf, R1000	5	0.20	42932	0.59	0.16
+5852d3b	bcftools, in.bcf, large	1	1.16	6280	0.85	0.27
+5852d3b	bcftools, in.bcf, large	2	2.20	6288	1.77	0.40
+5852d3b	bcftools, in.bcf, large	3	1.18	6200	0.83	0.30
+5852d3b	bcftools, in.bcf, large	4	1.14	6276	0.91	0.19
+5852d3b	bcftools, in.bcf, large	5	1.15	6140	0.79	0.32
+5852d3b	mmvt -j 1, in.bcf, large	1	0.88	17224	0.66	0.20
+5852d3b	mmvt -j 1, in.bcf, large	2	1.66	17212	1.21	0.44
+5852d3b	mmvt -j 1, in.bcf, large	3	1.64	17288	1.27	0.37
+5852d3b	mmvt -j 1, in.bcf, large	4	0.89	17132	0.64	0.23
+5852d3b	mmvt -j 1, in.bcf, large	5	0.89	17292	0.65	0.22
+5852d3b	mmvt -j 8, in.bcf, large	1	0.40	134696	1.05	0.44
+5852d3b	mmvt -j 8, in.bcf, large	2	0.37	138616	1.10	0.45
+5852d3b	mmvt -j 8, in.bcf, large	3	0.38	127836	0.99	0.40
+5852d3b	mmvt -j 8, in.bcf, large	4	0.38	126704	1.09	0.46
+5852d3b	mmvt -j 8, in.bcf, large	5	0.44	140820	1.10	0.53

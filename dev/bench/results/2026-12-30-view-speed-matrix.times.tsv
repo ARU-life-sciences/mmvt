@@ -1,0 +1,2882 @@
+# raw runs behind 2026-12-30-view-speed-matrix.tsv (tool: bcftools, old = mmvt 0.2.0, new = this branch, 9b0f275 for VCF inputs and 5852d3b for BCF; j 8 = --threads 8 / -j 8); wall and cpu in seconds, rss in kB
+file	in	out	opt	tool	j	rep	wall	cpu	rss_kb
+p100	vcf	v	none	old	1	1	1.97	1.45	6708
+p100	vcf	v	none	new	1	1	1.17	.57	5608
+p100	vcf	v	none	bcftools	8	1	1.05	1.04	3788
+p100	vcf	v	none	old	8	1	0.46	2.84	57628
+p100	vcf	v	none	new	8	1	0.26	1.09	62032
+p100	vcf	v	none	bcftools	1	1	1.05	1.04	3624
+p100	vcf	v	none	new	1	2	0.56	.55	5620
+p100	vcf	v	none	bcftools	8	2	1.05	1.04	3876
+p100	vcf	v	none	old	8	2	0.50	2.88	60784
+p100	vcf	v	none	new	8	2	0.23	1.13	64100
+p100	vcf	v	none	bcftools	1	2	1.05	1.04	3812
+p100	vcf	v	none	old	1	2	3.05	3.03	6704
+p100	vcf	v	none	bcftools	8	3	1.05	1.04	3608
+p100	vcf	v	none	old	8	3	0.47	2.83	55496
+p100	vcf	v	none	new	8	3	0.22	1.07	53572
+p100	vcf	v	none	bcftools	1	3	1.05	1.04	3796
+p100	vcf	v	none	old	1	3	1.36	1.36	6704
+p100	vcf	v	none	new	1	3	1.10	1.08	5568
+p100	vcf	v	-s (10)	old	1	1	0.97	.97	4836
+p100	vcf	v	-s (10)	new	1	1	0.54	.54	4748
+p100	vcf	v	-s (10)	bcftools	8	1	0.79	.78	4536
+p100	vcf	v	-s (10)	old	8	1	0.36	2.00	33400
+p100	vcf	v	-s (10)	new	8	1	0.23	1.10	39856
+p100	vcf	v	-s (10)	bcftools	1	1	0.79	.78	4704
+p100	vcf	v	-s (10)	new	1	2	0.55	.54	4844
+p100	vcf	v	-s (10)	bcftools	8	2	0.79	.79	4740
+p100	vcf	v	-s (10)	old	8	2	0.35	2.06	32248
+p100	vcf	v	-s (10)	new	8	2	0.22	1.10	39944
+p100	vcf	v	-s (10)	bcftools	1	2	0.78	.78	4696
+p100	vcf	v	-s (10)	old	1	2	0.99	.97	4864
+p100	vcf	v	-s (10)	bcftools	8	3	0.79	.78	4752
+p100	vcf	v	-s (10)	old	8	3	0.35	2.04	33844
+p100	vcf	v	-s (10)	new	8	3	0.19	1.12	40396
+p100	vcf	v	-s (10)	bcftools	1	3	0.78	.78	4724
+p100	vcf	v	-s (10)	old	1	3	0.97	.96	4820
+p100	vcf	v	-s (10)	new	1	3	0.55	.54	4788
+p100	vcf	v	-G	old	1	1	0.83	.82	4952
+p100	vcf	v	-G	new	1	1	0.43	.42	4480
+p100	vcf	v	-G	bcftools	8	1	1.33	1.31	4596
+p100	vcf	v	-G	old	8	1	0.33	1.73	31320
+p100	vcf	v	-G	new	8	1	0.14	.89	37320
+p100	vcf	v	-G	bcftools	1	1	0.64	.63	4324
+p100	vcf	v	-G	new	1	2	0.43	.42	4480
+p100	vcf	v	-G	bcftools	8	2	0.64	.63	4628
+p100	vcf	v	-G	old	8	2	0.30	1.75	30784
+p100	vcf	v	-G	new	8	2	0.17	.90	36844
+p100	vcf	v	-G	bcftools	1	2	0.64	.63	4584
+p100	vcf	v	-G	old	1	2	0.84	.83	4784
+p100	vcf	v	-G	bcftools	8	3	0.64	.63	4584
+p100	vcf	v	-G	old	8	3	0.29	1.83	30688
+p100	vcf	v	-G	new	8	3	0.21	.93	37592
+p100	vcf	v	-G	bcftools	1	3	1.39	1.38	4364
+p100	vcf	v	-G	old	1	3	0.84	.83	4812
+p100	vcf	v	-G	new	1	3	0.43	.43	4492
+p100	vcf	v	-a	old	1	1	1.58	1.57	5416
+p100	vcf	v	-a	new	1	1	1.46	1.41	5404
+p100	vcf	v	-a	bcftools	8	1	2.44	2.44	3872
+p100	vcf	v	-a	old	8	1	0.49	3.01	48440
+p100	vcf	v	-a	new	8	1	0.28	1.34	62976
+p100	vcf	v	-a	bcftools	1	1	2.43	2.42	3808
+p100	vcf	v	-a	new	1	2	0.67	.67	5448
+p100	vcf	v	-a	bcftools	8	2	1.15	1.14	3920
+p100	vcf	v	-a	old	8	2	0.46	3.02	44700
+p100	vcf	v	-a	new	8	2	0.39	1.48	66016
+p100	vcf	v	-a	bcftools	1	2	1.14	1.14	3644
+p100	vcf	v	-a	old	1	2	1.57	1.57	5364
+p100	vcf	v	-a	bcftools	8	3	1.15	1.15	3892
+p100	vcf	v	-a	old	8	3	0.45	3.03	44288
+p100	vcf	v	-a	new	8	3	0.22	1.35	51480
+p100	vcf	v	-a	bcftools	1	3	1.14	1.14	3840
+p100	vcf	v	-a	old	1	3	1.57	1.57	5388
+p100	vcf	v	-a	new	1	3	0.67	.66	5480
+p100	vcf	v	-v snps	old	1	1	1.31	1.31	5128
+p100	vcf	v	-v snps	new	1	1	1.15	1.14	5196
+p100	vcf	v	-v snps	bcftools	8	1	0.95	.94	3836
+p100	vcf	v	-v snps	old	8	1	0.49	2.52	43488
+p100	vcf	v	-v snps	new	8	1	0.22	1.06	56712
+p100	vcf	v	-v snps	bcftools	1	1	0.94	.94	3860
+p100	vcf	v	-v snps	new	1	2	0.53	.53	5136
+p100	vcf	v	-v snps	bcftools	8	2	1.92	1.91	3904
+p100	vcf	v	-v snps	old	8	2	0.41	2.54	42000
+p100	vcf	v	-v snps	new	8	2	0.20	1.07	52796
+p100	vcf	v	-v snps	bcftools	1	2	2.03	2.03	3752
+p100	vcf	v	-v snps	old	1	2	2.67	2.66	5192
+p100	vcf	v	-v snps	bcftools	8	3	1.94	1.94	3724
+p100	vcf	v	-v snps	old	8	3	0.49	2.48	42720
+p100	vcf	v	-v snps	new	8	3	0.21	1.06	53584
+p100	vcf	v	-v snps	bcftools	1	3	0.94	.93	3840
+p100	vcf	v	-v snps	old	1	3	1.33	1.32	5092
+p100	vcf	v	-v snps	new	1	3	0.53	.52	5200
+p100	vcf	v	-c 1	old	1	1	1.54	1.53	5444
+p100	vcf	v	-c 1	new	1	1	0.63	.63	5440
+p100	vcf	v	-c 1	bcftools	8	1	2.38	2.36	3744
+p100	vcf	v	-c 1	old	8	1	0.44	2.94	45196
+p100	vcf	v	-c 1	new	8	1	0.24	1.28	54536
+p100	vcf	v	-c 1	bcftools	1	1	1.10	1.09	3760
+p100	vcf	v	-c 1	new	1	2	0.64	.64	5464
+p100	vcf	v	-c 1	bcftools	8	2	1.11	1.11	3840
+p100	vcf	v	-c 1	old	8	2	0.43	2.97	44016
+p100	vcf	v	-c 1	new	8	2	0.22	1.34	54476
+p100	vcf	v	-c 1	bcftools	1	2	2.22	2.22	3840
+p100	vcf	v	-c 1	old	1	2	3.29	3.28	5440
+p100	vcf	v	-c 1	bcftools	8	3	2.20	2.19	3840
+p100	vcf	v	-c 1	old	8	3	0.55	2.89	48052
+p100	vcf	v	-c 1	new	8	3	0.24	1.31	59792
+p100	vcf	v	-c 1	bcftools	1	3	1.10	1.10	3852
+p100	vcf	v	-c 1	old	1	3	1.53	1.53	5372
+p100	vcf	v	-c 1	new	1	3	0.63	.62	5500
+p100	vcf	z	none	old	1	1	3.15	4.52	18776
+p100	vcf	z	none	new	1	1	1.99	2.96	18120
+p100	vcf	z	none	bcftools	8	1	1.84	5.88	6564
+p100	vcf	z	none	old	8	1	1.05	5.83	102944
+p100	vcf	z	none	new	8	1	0.73	4.27	142896
+p100	vcf	z	none	bcftools	1	1	7.00	6.98	4296
+p100	vcf	z	none	new	1	2	3.02	4.18	18196
+p100	vcf	z	none	bcftools	8	2	1.88	5.84	6804
+p100	vcf	z	none	old	8	2	1.03	5.62	100376
+p100	vcf	z	none	new	8	2	0.82	4.05	145248
+p100	vcf	z	none	bcftools	1	2	4.21	4.20	4180
+p100	vcf	z	none	old	1	2	3.01	4.63	11824
+p100	vcf	z	none	bcftools	8	3	1.90	5.83	5708
+p100	vcf	z	none	old	8	3	0.88	5.82	100296
+p100	vcf	z	none	new	8	3	0.72	4.18	141068
+p100	vcf	z	none	bcftools	1	3	4.20	4.19	3972
+p100	vcf	z	none	old	1	3	2.50	4.81	11876
+p100	vcf	z	none	new	1	3	2.23	3.12	18028
+p100	vcf	z	-s (10)	old	1	1	1.15	1.48	10164
+p100	vcf	z	-s (10)	new	1	1	1.16	1.39	9996
+p100	vcf	z	-s (10)	bcftools	8	1	1.15	1.63	5416
+p100	vcf	z	-s (10)	old	8	1	0.43	2.48	45720
+p100	vcf	z	-s (10)	new	8	1	0.36	1.50	63472
+p100	vcf	z	-s (10)	bcftools	1	1	2.35	2.34	5168
+p100	vcf	z	-s (10)	new	1	2	0.71	1.04	10056
+p100	vcf	z	-s (10)	bcftools	8	2	0.83	1.35	5024
+p100	vcf	z	-s (10)	old	8	2	0.45	2.45	45420
+p100	vcf	z	-s (10)	new	8	2	0.31	1.55	59432
+p100	vcf	z	-s (10)	bcftools	1	2	1.21	1.21	5144
+p100	vcf	z	-s (10)	old	1	2	1.03	1.36	10116
+p100	vcf	z	-s (10)	bcftools	8	3	0.83	1.36	5436
+p100	vcf	z	-s (10)	old	8	3	0.46	2.45	48836
+p100	vcf	z	-s (10)	new	8	3	0.33	1.58	64492
+p100	vcf	z	-s (10)	bcftools	1	3	1.21	1.20	4932
+p100	vcf	z	-s (10)	old	1	3	1.15	1.48	10120
+p100	vcf	z	-s (10)	new	1	3	0.71	1.05	9992
+p100	vcf	z	-G	old	1	1	0.89	.96	9636
+p100	vcf	z	-G	new	1	1	0.97	1.05	9472
+p100	vcf	z	-G	bcftools	8	1	0.67	.81	5188
+p100	vcf	z	-G	old	8	1	0.35	1.88	37220
+p100	vcf	z	-G	new	8	1	0.18	1.00	45120
+p100	vcf	z	-G	bcftools	1	1	0.77	.76	4892
+p100	vcf	z	-G	new	1	2	0.48	.55	9500
+p100	vcf	z	-G	bcftools	8	2	0.73	.86	5184
+p100	vcf	z	-G	old	8	2	0.35	1.85	34152
+p100	vcf	z	-G	new	8	2	0.21	.98	46144
+p100	vcf	z	-G	bcftools	1	2	0.77	.76	4804
+p100	vcf	z	-G	old	1	2	2.01	2.04	9880
+p100	vcf	z	-G	bcftools	8	3	0.73	.87	5232
+p100	vcf	z	-G	old	8	3	0.31	1.90	36400
+p100	vcf	z	-G	new	8	3	0.26	.93	44608
+p100	vcf	z	-G	bcftools	1	3	0.77	.77	4972
+p100	vcf	z	-G	old	1	3	0.89	.95	9696
+p100	vcf	z	-G	new	1	3	0.48	.55	9464
+p100	vcf	z	-a	old	1	1	7.17	6.22	13684
+p100	vcf	z	-a	new	1	1	3.02	4.29	18004
+p100	vcf	z	-a	bcftools	8	1	2.53	7.35	6784
+p100	vcf	z	-a	old	8	1	1.02	5.96	104416
+p100	vcf	z	-a	new	8	1	0.76	4.34	142336
+p100	vcf	z	-a	bcftools	1	1	4.36	4.35	4232
+p100	vcf	z	-a	new	1	2	2.95	4.26	17920
+p100	vcf	z	-a	bcftools	8	2	1.99	5.94	6016
+p100	vcf	z	-a	old	8	2	0.93	5.88	85756
+p100	vcf	z	-a	new	8	2	0.70	4.26	137848
+p100	vcf	z	-a	bcftools	1	2	7.19	7.18	4236
+p100	vcf	z	-a	old	1	2	2.72	5.12	13500
+p100	vcf	z	-a	bcftools	8	3	2.61	6.10	5320
+p100	vcf	z	-a	old	8	3	1.07	6.10	105396
+p100	vcf	z	-a	new	8	3	0.83	4.28	144060
+p100	vcf	z	-a	bcftools	1	3	4.30	4.29	4232
+p100	vcf	z	-a	old	1	3	2.74	5.17	13532
+p100	vcf	z	-a	new	1	3	2.05	3.20	17856
+p100	vcf	z	-v snps	old	1	1	2.38	3.67	17512
+p100	vcf	z	-v snps	new	1	1	1.33	2.45	17628
+p100	vcf	z	-v snps	bcftools	8	1	1.63	4.75	6096
+p100	vcf	z	-v snps	old	8	1	0.84	4.81	85816
+p100	vcf	z	-v snps	new	8	1	0.56	3.31	129012
+p100	vcf	z	-v snps	bcftools	1	1	5.65	5.61	4228
+p100	vcf	z	-v snps	new	1	2	1.57	2.48	17692
+p100	vcf	z	-v snps	bcftools	8	2	1.61	4.65	5376
+p100	vcf	z	-v snps	old	8	2	0.77	4.82	87704
+p100	vcf	z	-v snps	new	8	2	0.62	3.39	126968
+p100	vcf	z	-v snps	bcftools	1	2	3.43	3.42	4160
+p100	vcf	z	-v snps	old	1	2	2.21	3.73	17460
+p100	vcf	z	-v snps	bcftools	8	3	1.62	4.69	6292
+p100	vcf	z	-v snps	old	8	3	0.79	4.78	87416
+p100	vcf	z	-v snps	new	8	3	0.54	3.33	128508
+p100	vcf	z	-v snps	bcftools	1	3	3.37	3.37	4104
+p100	vcf	z	-v snps	old	1	3	2.18	3.96	11004
+p100	vcf	z	-v snps	new	1	3	2.43	3.48	17644
+p100	vcf	z	-c 1	old	1	1	2.67	5.08	13524
+p100	vcf	z	-c 1	new	1	1	2.90	4.21	17880
+p100	vcf	z	-c 1	bcftools	8	1	1.96	6.13	6544
+p100	vcf	z	-c 1	old	8	1	1.03	6.04	85740
+p100	vcf	z	-c 1	new	8	1	0.79	4.27	142424
+p100	vcf	z	-c 1	bcftools	1	1	4.26	4.25	4152
+p100	vcf	z	-c 1	new	1	2	2.07	3.17	17844
+p100	vcf	z	-c 1	bcftools	8	2	2.15	6.08	6176
+p100	vcf	z	-c 1	old	8	2	1.14	5.92	100456
+p100	vcf	z	-c 1	new	8	2	0.79	4.23	140548
+p100	vcf	z	-c 1	bcftools	1	2	7.15	7.08	4032
+p100	vcf	z	-c 1	old	1	2	3.45	5.20	13604
+p100	vcf	z	-c 1	bcftools	8	3	2.02	6.12	6188
+p100	vcf	z	-c 1	old	8	3	0.90	6.06	90764
+p100	vcf	z	-c 1	new	8	3	0.69	4.29	140744
+p100	vcf	z	-c 1	bcftools	1	3	4.27	4.27	4152
+p100	vcf	z	-c 1	old	1	3	2.67	4.81	17444
+p100	vcf	z	-c 1	new	1	3	1.88	2.96	17852
+p100	vcf	b	none	old	1	1	1.54	2.58	53112
+p100	vcf	b	none	new	1	1	1.73	2.01	65860
+p100	vcf	b	none	bcftools	8	1	1.28	3.00	5496
+p100	vcf	b	none	old	8	1	0.70	3.37	95480
+p100	vcf	b	none	new	8	1	0.53	2.54	135432
+p100	vcf	b	none	bcftools	1	1	1.97	1.96	4168
+p100	vcf	b	none	new	1	2	1.29	1.91	65640
+p100	vcf	b	none	bcftools	8	2	1.03	2.78	5204
+p100	vcf	b	none	old	8	2	0.72	3.41	93340
+p100	vcf	b	none	new	8	2	0.54	2.48	132368
+p100	vcf	b	none	bcftools	1	2	1.97	1.96	4136
+p100	vcf	b	none	old	1	2	1.54	2.57	53104
+p100	vcf	b	none	bcftools	8	3	1.05	2.79	5204
+p100	vcf	b	none	old	8	3	0.68	3.35	89800
+p100	vcf	b	none	new	8	3	0.56	2.52	139692
+p100	vcf	b	none	bcftools	1	3	3.44	3.44	4004
+p100	vcf	b	none	old	1	3	2.22	3.35	53132
+p100	vcf	b	none	new	1	3	1.23	1.74	65228
+p100	vcf	b	-s (10)	old	1	1	2.02	2.21	10740
+p100	vcf	b	-s (10)	new	1	1	1.08	1.38	10732
+p100	vcf	b	-s (10)	bcftools	8	1	0.78	1.15	5064
+p100	vcf	b	-s (10)	old	8	1	0.46	2.23	45760
+p100	vcf	b	-s (10)	new	8	1	0.30	1.37	54700
+p100	vcf	b	-s (10)	bcftools	1	1	1.06	1.05	4804
+p100	vcf	b	-s (10)	new	1	2	1.05	1.28	10756
+p100	vcf	b	-s (10)	bcftools	8	2	0.94	1.30	5360
+p100	vcf	b	-s (10)	old	8	2	0.44	2.21	45524
+p100	vcf	b	-s (10)	new	8	2	0.31	1.34	54644
+p100	vcf	b	-s (10)	bcftools	1	2	2.05	2.01	4848
+p100	vcf	b	-s (10)	old	1	2	2.01	2.31	10856
+p100	vcf	b	-s (10)	bcftools	8	3	0.94	1.30	5368
+p100	vcf	b	-s (10)	old	8	3	0.37	2.25	43580
+p100	vcf	b	-s (10)	new	8	3	0.24	1.34	54924
+p100	vcf	b	-s (10)	bcftools	1	3	1.05	1.04	5064
+p100	vcf	b	-s (10)	old	1	3	0.92	1.18	10744
+p100	vcf	b	-s (10)	new	1	3	1.08	1.31	10428
+p100	vcf	b	-G	old	1	1	1.76	1.82	10372
+p100	vcf	b	-G	new	1	1	0.94	1.06	9980
+p100	vcf	b	-G	bcftools	8	1	1.37	1.52	5092
+p100	vcf	b	-G	old	8	1	0.29	1.88	38868
+p100	vcf	b	-G	new	8	1	0.18	.95	45084
+p100	vcf	b	-G	bcftools	1	1	0.75	.74	4808
+p100	vcf	b	-G	new	1	2	0.44	.56	10148
+p100	vcf	b	-G	bcftools	8	2	0.72	.85	5324
+p100	vcf	b	-G	old	8	2	0.32	1.83	38380
+p100	vcf	b	-G	new	8	2	0.20	.97	45884
+p100	vcf	b	-G	bcftools	1	2	1.47	1.46	4956
+p100	vcf	b	-G	old	1	2	0.89	.99	10096
+p100	vcf	b	-G	bcftools	8	3	0.65	.80	5320
+p100	vcf	b	-G	old	8	3	0.28	1.79	38788
+p100	vcf	b	-G	new	8	3	0.20	.94	42436
+p100	vcf	b	-G	bcftools	1	3	0.77	.76	4960
+p100	vcf	b	-G	old	1	3	1.71	1.82	10024
+p100	vcf	b	-G	new	1	3	0.94	1.06	9984
+p100	vcf	b	-a	old	1	1	1.71	2.59	19504
+p100	vcf	b	-a	new	1	1	1.60	2.58	18632
+p100	vcf	b	-a	bcftools	8	1	1.43	2.97	5864
+p100	vcf	b	-a	old	8	1	0.60	3.54	88756
+p100	vcf	b	-a	new	8	1	0.56	2.77	100932
+p100	vcf	b	-a	bcftools	1	1	2.15	2.15	4428
+p100	vcf	b	-a	new	1	2	1.25	2.12	18636
+p100	vcf	b	-a	bcftools	8	2	1.47	3.45	5920
+p100	vcf	b	-a	old	8	2	0.66	3.47	90912
+p100	vcf	b	-a	new	8	2	0.56	2.65	114420
+p100	vcf	b	-a	bcftools	1	2	3.71	3.70	4388
+p100	vcf	b	-a	old	1	2	1.56	2.86	12632
+p100	vcf	b	-a	bcftools	8	3	1.22	2.94	5652
+p100	vcf	b	-a	old	8	3	0.61	3.52	91316
+p100	vcf	b	-a	new	8	3	0.47	2.69	117780
+p100	vcf	b	-a	bcftools	1	3	2.10	2.09	4552
+p100	vcf	b	-a	old	1	3	1.57	2.88	12752
+p100	vcf	b	-a	new	1	3	1.49	2.58	18768
+p100	vcf	b	-v snps	old	1	1	1.86	3.13	15424
+p100	vcf	b	-v snps	new	1	1	1.27	2.16	18384
+p100	vcf	b	-v snps	bcftools	8	1	1.37	2.87	5404
+p100	vcf	b	-v snps	old	8	1	0.51	2.98	79340
+p100	vcf	b	-v snps	new	8	1	0.42	2.13	93976
+p100	vcf	b	-v snps	bcftools	1	1	1.65	1.65	4224
+p100	vcf	b	-v snps	new	1	2	0.96	1.65	18276
+p100	vcf	b	-v snps	bcftools	8	2	1.05	2.34	5448
+p100	vcf	b	-v snps	old	8	2	0.51	3.06	81356
+p100	vcf	b	-v snps	new	8	2	0.38	2.16	99608
+p100	vcf	b	-v snps	bcftools	1	2	1.65	1.64	4100
+p100	vcf	b	-v snps	old	1	2	1.82	2.50	12064
+p100	vcf	b	-v snps	bcftools	8	3	1.05	2.38	5556
+p100	vcf	b	-v snps	old	8	3	0.51	2.91	77840
+p100	vcf	b	-v snps	new	8	3	0.40	2.16	88156
+p100	vcf	b	-v snps	bcftools	1	3	1.65	1.64	4172
+p100	vcf	b	-v snps	old	1	3	1.85	2.92	12108
+p100	vcf	b	-v snps	new	1	3	0.95	1.64	18208
+p100	vcf	b	-c 1	old	1	1	2.06	3.69	15424
+p100	vcf	b	-c 1	new	1	1	1.22	2.02	18672
+p100	vcf	b	-c 1	bcftools	8	1	1.15	2.90	5288
+p100	vcf	b	-c 1	old	8	1	0.53	3.52	89204
+p100	vcf	b	-c 1	new	8	1	0.49	2.74	109788
+p100	vcf	b	-c 1	bcftools	1	1	3.49	3.47	4192
+p100	vcf	b	-c 1	new	1	2	1.60	2.06	18648
+p100	vcf	b	-c 1	bcftools	8	2	1.16	2.91	5152
+p100	vcf	b	-c 1	old	8	2	0.56	3.54	88248
+p100	vcf	b	-c 1	new	8	2	0.44	2.68	107092
+p100	vcf	b	-c 1	bcftools	1	2	3.66	3.65	4200
+p100	vcf	b	-c 1	old	1	2	1.52	2.81	12680
+p100	vcf	b	-c 1	bcftools	8	3	1.14	2.90	5364
+p100	vcf	b	-c 1	old	8	3	0.58	3.48	85240
+p100	vcf	b	-c 1	new	8	3	0.53	2.60	101156
+p100	vcf	b	-c 1	bcftools	1	3	2.54	2.52	4124
+p100	vcf	b	-c 1	old	1	3	1.77	2.59	19560
+p100	vcf	b	-c 1	new	1	3	1.22	2.02	18688
+p100	vcf	u	none	old	1	1	0.83	.84	52624
+p100	vcf	u	none	new	1	1	0.46	.47	66360
+p100	vcf	u	none	bcftools	8	1	0.68	.67	4316
+p100	vcf	u	none	old	8	1	0.42	1.67	75412
+p100	vcf	u	none	new	8	1	0.23	.88	79820
+p100	vcf	u	none	bcftools	1	1	0.64	.62	4008
+p100	vcf	u	none	new	1	2	0.47	.47	64260
+p100	vcf	u	none	bcftools	8	2	0.67	.66	4144
+p100	vcf	u	none	old	8	2	0.39	1.75	89100
+p100	vcf	u	none	new	8	2	0.24	.92	96652
+p100	vcf	u	none	bcftools	1	2	0.63	.63	3992
+p100	vcf	u	none	old	1	2	0.83	.84	52620
+p100	vcf	u	none	bcftools	8	3	0.67	.67	4020
+p100	vcf	u	none	old	8	3	0.40	1.66	67624
+p100	vcf	u	none	new	8	3	0.23	.91	98064
+p100	vcf	u	none	bcftools	1	3	0.64	.63	3912
+p100	vcf	u	none	old	1	3	1.87	1.87	52604
+p100	vcf	u	none	new	1	3	0.47	.48	64260
+p100	vcf	u	-s (10)	old	1	1	0.89	.89	11940
+p100	vcf	u	-s (10)	new	1	1	0.50	.50	10668
+p100	vcf	u	-s (10)	bcftools	8	1	1.66	1.66	5056
+p100	vcf	u	-s (10)	old	8	1	0.51	1.97	39576
+p100	vcf	u	-s (10)	new	8	1	0.23	.97	42972
+p100	vcf	u	-s (10)	bcftools	1	1	0.75	.74	4712
+p100	vcf	u	-s (10)	new	1	2	0.50	.50	10512
+p100	vcf	u	-s (10)	bcftools	8	2	0.77	.75	4876
+p100	vcf	u	-s (10)	old	8	2	0.34	1.86	39208
+p100	vcf	u	-s (10)	new	8	2	0.20	1.00	46712
+p100	vcf	u	-s (10)	bcftools	1	2	0.75	.74	4780
+p100	vcf	u	-s (10)	old	1	2	0.89	.89	12072
+p100	vcf	u	-s (10)	bcftools	8	3	0.77	.75	5148
+p100	vcf	u	-s (10)	old	8	3	0.31	1.86	39088
+p100	vcf	u	-s (10)	new	8	3	0.20	1.01	43076
+p100	vcf	u	-s (10)	bcftools	1	3	0.75	.74	4712
+p100	vcf	u	-s (10)	old	1	3	0.90	.90	12016
+p100	vcf	u	-s (10)	new	1	3	0.50	.50	10516
+p100	vcf	u	-G	old	1	1	1.65	1.65	12092
+p100	vcf	u	-G	new	1	1	0.42	.41	10548
+p100	vcf	u	-G	bcftools	8	1	0.65	.63	4824
+p100	vcf	u	-G	old	8	1	0.26	1.72	38452
+p100	vcf	u	-G	new	8	1	0.17	.88	42964
+p100	vcf	u	-G	bcftools	1	1	0.63	.62	4496
+p100	vcf	u	-G	new	1	2	0.42	.41	10512
+p100	vcf	u	-G	bcftools	8	2	0.65	.63	4976
+p100	vcf	u	-G	old	8	2	0.24	1.73	38584
+p100	vcf	u	-G	new	8	2	0.21	.84	44144
+p100	vcf	u	-G	bcftools	1	2	0.63	.62	4520
+p100	vcf	u	-G	old	1	2	1.69	1.68	12016
+p100	vcf	u	-G	bcftools	8	3	0.65	.63	5080
+p100	vcf	u	-G	old	8	3	0.26	1.78	38368
+p100	vcf	u	-G	new	8	3	0.15	.84	43248
+p100	vcf	u	-G	bcftools	1	3	0.63	.63	4640
+p100	vcf	u	-G	old	1	3	0.82	.81	12004
+p100	vcf	u	-G	new	1	3	0.91	.91	10604
+p100	vcf	u	-a	old	1	1	0.91	.91	12428
+p100	vcf	u	-a	new	1	1	0.52	.53	11136
+p100	vcf	u	-a	bcftools	8	1	1.73	1.73	4200
+p100	vcf	u	-a	old	8	1	0.30	1.95	50256
+p100	vcf	u	-a	new	8	1	0.19	1.13	58152
+p100	vcf	u	-a	bcftools	1	1	0.74	.73	4044
+p100	vcf	u	-a	new	1	2	0.52	.53	10972
+p100	vcf	u	-a	bcftools	8	2	0.78	.78	4364
+p100	vcf	u	-a	old	8	2	0.32	1.98	49516
+p100	vcf	u	-a	new	8	2	0.20	1.10	61888
+p100	vcf	u	-a	bcftools	1	2	1.68	1.67	3960
+p100	vcf	u	-a	old	1	2	0.91	.92	12368
+p100	vcf	u	-a	bcftools	8	3	0.95	.94	4308
+p100	vcf	u	-a	old	8	3	0.33	1.96	56616
+p100	vcf	u	-a	new	8	3	0.22	1.12	63012
+p100	vcf	u	-a	bcftools	1	3	1.62	1.61	4028
+p100	vcf	u	-a	old	1	3	0.92	.92	12300
+p100	vcf	u	-a	new	1	3	0.52	.53	11000
+p100	vcf	u	-v snps	old	1	1	0.81	.82	12292
+p100	vcf	u	-v snps	new	1	1	0.44	.44	10964
+p100	vcf	u	-v snps	bcftools	8	1	0.66	.65	3988
+p100	vcf	u	-v snps	old	8	1	0.30	1.72	50068
+p100	vcf	u	-v snps	new	8	1	0.18	.90	50980
+p100	vcf	u	-v snps	bcftools	1	1	1.39	1.39	3912
+p100	vcf	u	-v snps	new	1	2	0.43	.43	10964
+p100	vcf	u	-v snps	bcftools	8	2	0.66	.65	4276
+p100	vcf	u	-v snps	old	8	2	0.32	1.72	55460
+p100	vcf	u	-v snps	new	8	2	0.18	.89	54192
+p100	vcf	u	-v snps	bcftools	1	2	0.63	.63	3988
+p100	vcf	u	-v snps	old	1	2	1.84	1.85	12188
+p100	vcf	u	-v snps	bcftools	8	3	1.14	1.12	4396
+p100	vcf	u	-v snps	old	8	3	0.34	1.74	55744
+p100	vcf	u	-v snps	new	8	3	0.20	.92	67220
+p100	vcf	u	-v snps	bcftools	1	3	1.33	1.33	3792
+p100	vcf	u	-v snps	old	1	3	0.81	.81	12208
+p100	vcf	u	-v snps	new	1	3	0.92	.92	10996
+p100	vcf	u	-c 1	old	1	1	0.89	.91	12520
+p100	vcf	u	-c 1	new	1	1	0.49	.49	11068
+p100	vcf	u	-c 1	bcftools	8	1	1.43	1.42	4444
+p100	vcf	u	-c 1	old	8	1	0.38	1.85	67620
+p100	vcf	u	-c 1	new	8	1	0.23	1.00	59776
+p100	vcf	u	-c 1	bcftools	1	1	1.56	1.54	3796
+p100	vcf	u	-c 1	new	1	2	0.49	.50	10972
+p100	vcf	u	-c 1	bcftools	8	2	0.76	.75	4280
+p100	vcf	u	-c 1	old	8	2	0.39	1.80	59548
+p100	vcf	u	-c 1	new	8	2	0.25	1.00	60248
+p100	vcf	u	-c 1	bcftools	1	2	0.72	.71	3916
+p100	vcf	u	-c 1	old	1	2	0.89	.90	12468
+p100	vcf	u	-c 1	bcftools	8	3	1.64	1.64	4412
+p100	vcf	u	-c 1	old	8	3	0.34	1.85	56828
+p100	vcf	u	-c 1	new	8	3	0.19	1.03	69844
+p100	vcf	u	-c 1	bcftools	1	3	1.42	1.41	4008
+p100	vcf	u	-c 1	old	1	3	0.88	.89	12308
+p100	vcf	u	-c 1	new	1	3	0.49	.50	11152
+p100	vcf.gz	v	none	old	1	1	2.14	2.05	13328
+p100	vcf.gz	v	none	new	1	1	1.21	1.38	13040
+p100	vcf.gz	v	none	bcftools	8	1	2.28	2.52	9440
+p100	vcf.gz	v	none	old	8	1	0.76	3.38	95920
+p100	vcf.gz	v	none	new	8	1	0.34	1.45	103692
+p100	vcf.gz	v	none	bcftools	1	1	1.68	1.66	6868
+p100	vcf.gz	v	none	new	1	2	1.25	1.44	12884
+p100	vcf.gz	v	none	bcftools	8	2	2.11	2.49	9616
+p100	vcf.gz	v	none	old	8	2	0.67	3.35	90940
+p100	vcf.gz	v	none	new	8	2	0.32	1.46	97272
+p100	vcf.gz	v	none	bcftools	1	2	2.60	2.59	6960
+p100	vcf.gz	v	none	old	1	2	3.09	3.25	13220
+p100	vcf.gz	v	none	bcftools	8	3	2.58	2.66	9732
+p100	vcf.gz	v	none	old	8	3	2.22	3.48	98796
+p100	vcf.gz	v	none	new	8	3	0.73	1.62	107940
+p100	vcf.gz	v	none	bcftools	1	3	2.40	2.38	6728
+p100	vcf.gz	v	none	old	1	3	2.83	3.05	13432
+p100	vcf.gz	v	none	new	1	3	1.20	1.41	12900
+p100	vcf.gz	v	-s (10)	old	1	1	2.35	2.39	11428
+p100	vcf.gz	v	-s (10)	new	1	1	1.20	1.40	11476
+p100	vcf.gz	v	-s (10)	bcftools	8	1	1.61	1.99	10596
+p100	vcf.gz	v	-s (10)	old	8	1	0.54	2.43	69344
+p100	vcf.gz	v	-s (10)	new	8	1	0.29	1.50	79360
+p100	vcf.gz	v	-s (10)	bcftools	1	1	1.27	1.26	7088
+p100	vcf.gz	v	-s (10)	new	1	2	1.18	1.38	11464
+p100	vcf.gz	v	-s (10)	bcftools	8	2	1.84	2.12	10164
+p100	vcf.gz	v	-s (10)	old	8	2	0.60	2.56	72612
+p100	vcf.gz	v	-s (10)	new	8	2	0.30	1.50	76948
+p100	vcf.gz	v	-s (10)	bcftools	1	2	1.94	1.94	7244
+p100	vcf.gz	v	-s (10)	old	1	2	2.22	2.43	11472
+p100	vcf.gz	v	-s (10)	bcftools	8	3	1.33	1.60	10108
+p100	vcf.gz	v	-s (10)	old	8	3	0.91	2.46	72500
+p100	vcf.gz	v	-s (10)	new	8	3	1.06	1.54	74472
+p100	vcf.gz	v	-s (10)	bcftools	1	3	1.26	1.25	7228
+p100	vcf.gz	v	-s (10)	old	1	3	2.15	2.34	11460
+p100	vcf.gz	v	-s (10)	new	1	3	1.22	1.35	11432
+p100	vcf.gz	v	-G	old	1	1	1.93	2.12	11552
+p100	vcf.gz	v	-G	new	1	1	0.95	1.10	11128
+p100	vcf.gz	v	-G	bcftools	8	1	1.42	1.79	9776
+p100	vcf.gz	v	-G	old	8	1	0.51	2.15	70216
+p100	vcf.gz	v	-G	new	8	1	0.33	1.24	74540
+p100	vcf.gz	v	-G	bcftools	1	1	1.70	1.69	7272
+p100	vcf.gz	v	-G	new	1	2	0.94	1.09	11140
+p100	vcf.gz	v	-G	bcftools	8	2	1.47	1.83	10692
+p100	vcf.gz	v	-G	old	8	2	0.39	2.16	71012
+p100	vcf.gz	v	-G	new	8	2	0.29	1.24	73044
+p100	vcf.gz	v	-G	bcftools	1	2	1.74	1.73	7244
+p100	vcf.gz	v	-G	old	1	2	1.17	1.39	11452
+p100	vcf.gz	v	-G	bcftools	8	3	1.51	1.81	10012
+p100	vcf.gz	v	-G	old	8	3	0.45	2.20	73208
+p100	vcf.gz	v	-G	new	8	3	0.32	1.23	75948
+p100	vcf.gz	v	-G	bcftools	1	3	1.11	1.10	7108
+p100	vcf.gz	v	-G	old	1	3	1.14	1.35	11408
+p100	vcf.gz	v	-G	new	1	3	0.63	.84	11076
+p100	vcf.gz	v	-a	old	1	1	3.42	3.63	12192
+p100	vcf.gz	v	-a	new	1	1	1.39	1.56	12700
+p100	vcf.gz	v	-a	bcftools	8	1	1.58	1.96	9876
+p100	vcf.gz	v	-a	old	8	1	0.78	3.62	82552
+p100	vcf.gz	v	-a	new	8	1	0.30	1.63	97640
+p100	vcf.gz	v	-a	bcftools	1	1	2.69	2.68	6924
+p100	vcf.gz	v	-a	new	1	2	1.08	1.26	12404
+p100	vcf.gz	v	-a	bcftools	8	2	1.60	1.98	10004
+p100	vcf.gz	v	-a	old	8	2	0.81	3.60	83832
+p100	vcf.gz	v	-a	new	8	2	0.38	1.71	97452
+p100	vcf.gz	v	-a	bcftools	1	2	1.81	1.80	6972
+p100	vcf.gz	v	-a	old	1	2	2.05	2.27	12244
+p100	vcf.gz	v	-a	bcftools	8	3	2.05	2.45	9556
+p100	vcf.gz	v	-a	old	8	3	0.66	3.52	81520
+p100	vcf.gz	v	-a	new	8	3	0.34	1.77	99016
+p100	vcf.gz	v	-a	bcftools	1	3	1.68	1.67	6896
+p100	vcf.gz	v	-a	old	1	3	3.47	3.61	12196
+p100	vcf.gz	v	-a	new	1	3	1.37	1.56	12732
+p100	vcf.gz	v	-v snps	old	1	1	3.10	3.16	11952
+p100	vcf.gz	v	-v snps	new	1	1	0.73	.95	12160
+p100	vcf.gz	v	-v snps	bcftools	8	1	1.37	1.68	9648
+p100	vcf.gz	v	-v snps	old	8	1	0.84	3.13	80344
+p100	vcf.gz	v	-v snps	new	8	1	0.42	1.46	98728
+p100	vcf.gz	v	-v snps	bcftools	1	1	1.85	1.57	6888
+p100	vcf.gz	v	-v snps	new	1	2	2.02	1.45	12472
+p100	vcf.gz	v	-v snps	bcftools	8	2	1.35	1.72	9460
+p100	vcf.gz	v	-v snps	old	8	2	1.32	3.30	79276
+p100	vcf.gz	v	-v snps	new	8	2	3.13	1.65	86160
+p100	vcf.gz	v	-v snps	bcftools	1	2	2.63	2.16	6936
+p100	vcf.gz	v	-v snps	old	1	2	2.20	1.98	12004
+p100	vcf.gz	v	-v snps	bcftools	8	3	3.77	1.92	9844
+p100	vcf.gz	v	-v snps	old	8	3	1.45	3.15	80204
+p100	vcf.gz	v	-v snps	new	8	3	0.75	1.50	85668
+p100	vcf.gz	v	-v snps	bcftools	1	3	2.18	2.16	6880
+p100	vcf.gz	v	-v snps	old	1	3	3.01	3.23	11900
+p100	vcf.gz	v	-v snps	new	1	3	1.15	1.34	12448
+p100	vcf.gz	v	-c 1	old	1	1	2.02	2.23	12228
+p100	vcf.gz	v	-c 1	new	1	1	0.88	1.09	12388
+p100	vcf.gz	v	-c 1	bcftools	8	1	1.53	1.93	9436
+p100	vcf.gz	v	-c 1	old	8	1	0.77	3.48	81588
+p100	vcf.gz	v	-c 1	new	8	1	0.44	1.68	93948
+p100	vcf.gz	v	-c 1	bcftools	1	1	2.73	2.72	6832
+p100	vcf.gz	v	-c 1	new	1	2	1.43	1.55	12832
+p100	vcf.gz	v	-c 1	bcftools	8	2	2.31	2.69	9848
+p100	vcf.gz	v	-c 1	old	8	2	0.61	3.56	81264
+p100	vcf.gz	v	-c 1	new	8	2	0.33	1.70	103396
+p100	vcf.gz	v	-c 1	bcftools	1	2	2.77	2.68	6904
+p100	vcf.gz	v	-c 1	old	1	2	2.82	2.86	12244
+p100	vcf.gz	v	-c 1	bcftools	8	3	2.51	2.76	9628
+p100	vcf.gz	v	-c 1	old	8	3	0.88	3.46	90456
+p100	vcf.gz	v	-c 1	new	8	3	0.56	1.72	101840
+p100	vcf.gz	v	-c 1	bcftools	1	3	2.93	2.71	6760
+p100	vcf.gz	v	-c 1	old	1	3	2.68	2.49	11924
+p100	vcf.gz	v	-c 1	new	1	3	1.78	1.61	12660
+p100	vcf.gz	v	-r (3 contigs)	old	1	1	0.79	.52	16132
+p100	vcf.gz	v	-r (3 contigs)	new	1	1	1.09	.33	17436
+p100	vcf.gz	v	-r (3 contigs)	bcftools	8	1	0.46	.52	12304
+p100	vcf.gz	v	-r (3 contigs)	old	8	1	0.53	.69	51780
+p100	vcf.gz	v	-r (3 contigs)	new	8	1	0.75	.40	60736
+p100	vcf.gz	v	-r (3 contigs)	bcftools	1	1	0.50	.48	9828
+p100	vcf.gz	v	-r (3 contigs)	new	1	2	0.42	.30	17036
+p100	vcf.gz	v	-r (3 contigs)	bcftools	8	2	0.49	.58	12296
+p100	vcf.gz	v	-r (3 contigs)	old	8	2	0.51	.69	58120
+p100	vcf.gz	v	-r (3 contigs)	new	8	2	0.36	.36	61180
+p100	vcf.gz	v	-r (3 contigs)	bcftools	1	2	0.65	.49	9808
+p100	vcf.gz	v	-r (3 contigs)	old	1	2	0.65	.56	16160
+p100	vcf.gz	v	-r (3 contigs)	bcftools	8	3	0.54	.53	11956
+p100	vcf.gz	v	-r (3 contigs)	old	8	3	0.16	.63	58244
+p100	vcf.gz	v	-r (3 contigs)	new	8	3	0.12	.31	62272
+p100	vcf.gz	v	-r (3 contigs)	bcftools	1	3	0.28	.28	9716
+p100	vcf.gz	v	-r (3 contigs)	old	1	3	0.64	.55	16076
+p100	vcf.gz	v	-r (3 contigs)	new	1	3	0.26	.25	17368
+p100	vcf.gz	z	none	old	1	1	3.10	5.91	25700
+p100	vcf.gz	z	none	new	1	1	2.23	3.62	25168
+p100	vcf.gz	z	none	bcftools	8	1	2.41	7.31	13564
+p100	vcf.gz	z	none	old	8	1	1.18	6.64	150888
+p100	vcf.gz	z	none	new	8	1	0.89	4.50	177976
+p100	vcf.gz	z	none	bcftools	1	1	7.63	7.57	6772
+p100	vcf.gz	z	none	new	1	2	3.01	4.30	25288
+p100	vcf.gz	z	none	bcftools	8	2	2.43	7.57	12900
+p100	vcf.gz	z	none	old	8	2	1.22	6.79	141088
+p100	vcf.gz	z	none	new	8	2	1.05	4.87	178880
+p100	vcf.gz	z	none	bcftools	1	2	7.67	7.61	6768
+p100	vcf.gz	z	none	old	1	2	3.13	5.55	18640
+p100	vcf.gz	z	none	bcftools	8	3	2.26	7.42	13184
+p100	vcf.gz	z	none	old	8	3	1.13	6.53	132244
+p100	vcf.gz	z	none	new	8	3	0.88	4.57	178872
+p100	vcf.gz	z	none	bcftools	1	3	7.19	7.18	6772
+p100	vcf.gz	z	none	old	1	3	2.91	5.00	25480
+p100	vcf.gz	z	none	new	1	3	2.97	4.11	25120
+p100	vcf.gz	z	-s (10)	old	1	1	1.88	2.42	16852
+p100	vcf.gz	z	-s (10)	new	1	1	1.21	1.75	16780
+p100	vcf.gz	z	-s (10)	bcftools	8	1	1.48	2.44	11448
+p100	vcf.gz	z	-s (10)	old	8	1	1.04	3.03	82444
+p100	vcf.gz	z	-s (10)	new	8	1	0.70	2.05	101952
+p100	vcf.gz	z	-s (10)	bcftools	1	1	1.90	1.86	7264
+p100	vcf.gz	z	-s (10)	new	1	2	0.78	1.41	16088
+p100	vcf.gz	z	-s (10)	bcftools	8	2	2.26	2.72	11652
+p100	vcf.gz	z	-s (10)	old	8	2	0.86	3.11	81700
+p100	vcf.gz	z	-s (10)	new	8	2	0.65	2.07	102972
+p100	vcf.gz	z	-s (10)	bcftools	1	2	2.76	2.34	7228
+p100	vcf.gz	z	-s (10)	old	1	2	1.72	2.05	16784
+p100	vcf.gz	z	-s (10)	bcftools	8	3	1.46	2.39	11752
+p100	vcf.gz	z	-s (10)	old	8	3	0.69	3.03	84704
+p100	vcf.gz	z	-s (10)	new	8	3	2.25	2.01	97620
+p100	vcf.gz	z	-s (10)	bcftools	1	3	3.04	2.83	7356
+p100	vcf.gz	z	-s (10)	old	1	3	2.44	2.77	16860
+p100	vcf.gz	z	-s (10)	new	1	3	3.07	1.84	16816
+p100	vcf.gz	z	-G	old	1	1	1.92	1.51	16128
+p100	vcf.gz	z	-G	new	1	1	0.67	.96	16168
+p100	vcf.gz	z	-G	bcftools	8	1	3.66	1.53	10828
+p100	vcf.gz	z	-G	old	8	1	28.37	2.54	71012
+p100	vcf.gz	z	-G	new	8	1	0.86	1.41	80740
+p100	vcf.gz	z	-G	bcftools	1	1	3.16	2.01	7276
+p100	vcf.gz	z	-G	new	1	2	2.15	.96	16924
+p100	vcf.gz	z	-G	bcftools	8	2	2.00	1.64	11264
+p100	vcf.gz	z	-G	old	8	2	26.88	2.42	71456
+p100	vcf.gz	z	-G	new	8	2	0.64	1.38	77884
+p100	vcf.gz	z	-G	bcftools	1	2	1.24	1.22	7356
+p100	vcf.gz	z	-G	old	1	2	1.22	1.52	16516
+p100	vcf.gz	z	-G	bcftools	8	3	2.23	2.02	10908
+p100	vcf.gz	z	-G	old	8	3	12.54	2.43	71684
+p100	vcf.gz	z	-G	new	8	3	8.28	1.40	81512
+p100	vcf.gz	z	-G	bcftools	1	3	1.84	1.82	7220
+p100	vcf.gz	z	-G	old	1	3	2.07	2.07	16336
+p100	vcf.gz	z	-G	new	1	3	0.89	.98	16116
+p100	vcf.gz	z	-a	old	1	1	3.14	5.78	25444
+p100	vcf.gz	z	-a	new	1	1	3.22	4.50	24940
+p100	vcf.gz	z	-a	bcftools	8	1	2.06	7.33	13108
+p100	vcf.gz	z	-a	old	8	1	1.21	6.86	136644
+p100	vcf.gz	z	-a	new	8	1	0.93	5.00	174152
+p100	vcf.gz	z	-a	bcftools	1	1	5.81	5.80	6936
+p100	vcf.gz	z	-a	new	1	2	2.35	4.02	24900
+p100	vcf.gz	z	-a	bcftools	8	2	2.47	7.87	12344
+p100	vcf.gz	z	-a	old	8	2	1.18	7.12	132516
+p100	vcf.gz	z	-a	new	8	2	1.03	5.12	179936
+p100	vcf.gz	z	-a	bcftools	1	2	9.41	7.66	6732
+p100	vcf.gz	z	-a	old	1	2	17.69	6.53	23308
+p100	vcf.gz	z	-a	bcftools	8	3	2.50	7.56	12636
+p100	vcf.gz	z	-a	old	8	3	1.02	6.62	130204
+p100	vcf.gz	z	-a	new	8	3	3.72	5.00	179620
+p100	vcf.gz	z	-a	bcftools	1	3	5.68	5.67	6916
+p100	vcf.gz	z	-a	old	1	3	3.20	5.62	25404
+p100	vcf.gz	z	-a	new	1	3	3.30	4.70	24884
+p100	vcf.gz	z	-v snps	old	1	1	2.68	4.59	25120
+p100	vcf.gz	z	-v snps	new	1	1	2.83	3.56	24376
+p100	vcf.gz	z	-v snps	bcftools	8	1	2.25	6.25	12116
+p100	vcf.gz	z	-v snps	old	8	1	1.36	5.55	123540
+p100	vcf.gz	z	-v snps	new	8	1	1.40	4.00	167824
+p100	vcf.gz	z	-v snps	bcftools	1	1	7.24	6.14	6824
+p100	vcf.gz	z	-v snps	new	1	2	3.37	3.58	23716
+p100	vcf.gz	z	-v snps	bcftools	8	2	2.57	6.12	12344
+p100	vcf.gz	z	-v snps	old	8	2	1.53	5.64	119288
+p100	vcf.gz	z	-v snps	new	8	2	1.68	4.05	156648
+p100	vcf.gz	z	-v snps	bcftools	1	2	7.94	5.60	6896
+p100	vcf.gz	z	-v snps	old	1	2	3.58	5.56	21120
+p100	vcf.gz	z	-v snps	bcftools	8	3	2.51	6.51	12992
+p100	vcf.gz	z	-v snps	old	8	3	1.38	5.94	127968
+p100	vcf.gz	z	-v snps	new	8	3	1.69	4.25	170104
+p100	vcf.gz	z	-v snps	bcftools	1	3	6.08	5.42	6920
+p100	vcf.gz	z	-v snps	old	1	3	2.85	4.57	24240
+p100	vcf.gz	z	-v snps	new	1	3	2.65	3.44	24704
+p100	vcf.gz	z	-c 1	old	1	1	4.06	6.61	19824
+p100	vcf.gz	z	-c 1	new	1	1	3.90	4.54	24944
+p100	vcf.gz	z	-c 1	bcftools	8	1	3.93	7.77	12212
+p100	vcf.gz	z	-c 1	old	8	1	1.28	6.94	124928
+p100	vcf.gz	z	-c 1	new	8	1	1.41	5.15	178200
+p100	vcf.gz	z	-c 1	bcftools	1	1	10.34	7.90	6880
+p100	vcf.gz	z	-c 1	new	1	2	4.43	4.17	24976
+p100	vcf.gz	z	-c 1	bcftools	8	2	2.42	7.66	12552
+p100	vcf.gz	z	-c 1	old	8	2	1.63	7.04	130128
+p100	vcf.gz	z	-c 1	new	8	2	1.46	5.07	178964
+p100	vcf.gz	z	-c 1	bcftools	1	2	7.74	7.65	6956
+p100	vcf.gz	z	-c 1	old	1	2	3.64	6.53	22504
+p100	vcf.gz	z	-c 1	bcftools	8	3	2.39	7.53	12364
+p100	vcf.gz	z	-c 1	old	8	3	1.76	6.81	129336
+p100	vcf.gz	z	-c 1	new	8	3	1.85	5.08	177940
+p100	vcf.gz	z	-c 1	bcftools	1	3	6.22	5.89	6924
+p100	vcf.gz	z	-c 1	old	1	3	3.20	5.53	25380
+p100	vcf.gz	z	-c 1	new	1	3	5.31	3.82	24904
+p100	vcf.gz	z	-r (3 contigs)	old	1	1	0.75	.98	21112
+p100	vcf.gz	z	-r (3 contigs)	new	1	1	0.53	.65	27504
+p100	vcf.gz	z	-r (3 contigs)	bcftools	8	1	0.56	1.26	14408
+p100	vcf.gz	z	-r (3 contigs)	old	8	1	0.37	1.17	83852
+p100	vcf.gz	z	-r (3 contigs)	new	8	1	0.29	.86	82088
+p100	vcf.gz	z	-r (3 contigs)	bcftools	1	1	1.29	1.28	9964
+p100	vcf.gz	z	-r (3 contigs)	new	1	2	0.64	.79	27444
+p100	vcf.gz	z	-r (3 contigs)	bcftools	8	2	0.88	1.39	14520
+p100	vcf.gz	z	-r (3 contigs)	old	8	2	1.65	1.22	90500
+p100	vcf.gz	z	-r (3 contigs)	new	8	2	2.76	.93	88412
+p100	vcf.gz	z	-r (3 contigs)	bcftools	1	2	1.30	1.29	9944
+p100	vcf.gz	z	-r (3 contigs)	old	1	2	0.60	.85	29376
+p100	vcf.gz	z	-r (3 contigs)	bcftools	8	3	0.50	1.31	13604
+p100	vcf.gz	z	-r (3 contigs)	old	8	3	0.32	1.16	76188
+p100	vcf.gz	z	-r (3 contigs)	new	8	3	0.26	.88	86520
+p100	vcf.gz	z	-r (3 contigs)	bcftools	1	3	1.22	1.21	9816
+p100	vcf.gz	z	-r (3 contigs)	old	1	3	0.65	1.06	21084
+p100	vcf.gz	z	-r (3 contigs)	new	1	3	0.61	.77	27464
+p100	vcf.gz	b	none	old	1	1	2.31	3.38	59528
+p100	vcf.gz	b	none	new	1	1	1.93	2.63	72580
+p100	vcf.gz	b	none	bcftools	8	1	1.42	3.88	11652
+p100	vcf.gz	b	none	old	8	1	1.04	4.05	129220
+p100	vcf.gz	b	none	new	8	1	0.89	3.15	172140
+p100	vcf.gz	b	none	bcftools	1	1	2.80	2.78	6936
+p100	vcf.gz	b	none	new	1	2	2.14	2.73	73164
+p100	vcf.gz	b	none	bcftools	8	2	1.40	3.77	11996
+p100	vcf.gz	b	none	old	8	2	0.83	3.90	138588
+p100	vcf.gz	b	none	new	8	2	0.63	3.01	179688
+p100	vcf.gz	b	none	bcftools	1	2	2.79	2.78	6944
+p100	vcf.gz	b	none	old	1	2	2.30	3.68	59472
+p100	vcf.gz	b	none	bcftools	8	3	1.50	3.91	11796
+p100	vcf.gz	b	none	old	8	3	0.84	4.07	147804
+p100	vcf.gz	b	none	new	8	3	0.70	3.17	185900
+p100	vcf.gz	b	none	bcftools	1	3	2.76	2.75	6936
+p100	vcf.gz	b	none	old	1	3	1.94	3.07	59432
+p100	vcf.gz	b	none	new	1	3	1.51	2.30	71896
+p100	vcf.gz	b	-s (10)	old	1	1	2.14	2.51	17428
+p100	vcf.gz	b	-s (10)	new	1	1	1.82	1.71	17188
+p100	vcf.gz	b	-s (10)	bcftools	8	1	1.72	2.48	11576
+p100	vcf.gz	b	-s (10)	old	8	1	0.69	2.68	76600
+p100	vcf.gz	b	-s (10)	new	8	1	0.37	1.75	89404
+p100	vcf.gz	b	-s (10)	bcftools	1	1	1.62	1.61	7272
+p100	vcf.gz	b	-s (10)	new	1	2	0.83	1.36	16892
+p100	vcf.gz	b	-s (10)	bcftools	8	2	1.73	2.31	10944
+p100	vcf.gz	b	-s (10)	old	8	2	1.35	2.74	79216
+p100	vcf.gz	b	-s (10)	new	8	2	0.96	1.82	91800
+p100	vcf.gz	b	-s (10)	bcftools	1	2	2.68	2.50	7164
+p100	vcf.gz	b	-s (10)	old	1	2	2.88	2.50	17548
+p100	vcf.gz	b	-s (10)	bcftools	8	3	2.06	2.61	11848
+p100	vcf.gz	b	-s (10)	old	8	3	0.64	2.72	80260
+p100	vcf.gz	b	-s (10)	new	8	3	0.49	1.85	92504
+p100	vcf.gz	b	-s (10)	bcftools	1	3	1.67	1.66	7228
+p100	vcf.gz	b	-s (10)	old	1	3	2.06	2.57	17368
+p100	vcf.gz	b	-s (10)	new	1	3	1.13	1.63	17940
+p100	vcf.gz	b	-G	old	1	1	1.79	2.13	17064
+p100	vcf.gz	b	-G	new	1	1	0.94	1.25	16420
+p100	vcf.gz	b	-G	bcftools	8	1	0.98	1.54	10288
+p100	vcf.gz	b	-G	old	8	1	0.47	2.27	73900
+p100	vcf.gz	b	-G	new	8	1	0.32	1.31	80540
+p100	vcf.gz	b	-G	bcftools	1	1	1.90	1.89	7088
+p100	vcf.gz	b	-G	new	1	2	0.60	.92	17172
+p100	vcf.gz	b	-G	bcftools	8	2	0.95	1.50	10824
+p100	vcf.gz	b	-G	old	8	2	0.84	2.34	73664
+p100	vcf.gz	b	-G	new	8	2	0.66	1.44	79228
+p100	vcf.gz	b	-G	bcftools	1	2	1.32	1.24	7276
+p100	vcf.gz	b	-G	old	1	2	1.16	1.47	16868
+p100	vcf.gz	b	-G	bcftools	8	3	1.50	1.97	11040
+p100	vcf.gz	b	-G	old	8	3	0.44	2.28	72172
+p100	vcf.gz	b	-G	new	8	3	0.35	1.38	77144
+p100	vcf.gz	b	-G	bcftools	1	3	1.76	1.76	7164
+p100	vcf.gz	b	-G	old	1	3	1.13	1.46	16872
+p100	vcf.gz	b	-G	new	1	3	0.85	1.15	16376
+p100	vcf.gz	b	-a	old	1	1	2.20	3.79	22096
+p100	vcf.gz	b	-a	new	1	1	1.71	2.74	25192
+p100	vcf.gz	b	-a	bcftools	8	1	2.18	4.27	11860
+p100	vcf.gz	b	-a	old	8	1	1.38	4.33	129900
+p100	vcf.gz	b	-a	new	8	1	1.06	3.50	135216
+p100	vcf.gz	b	-a	bcftools	1	1	3.38	3.17	6872
+p100	vcf.gz	b	-a	new	1	2	2.20	2.95	25160
+p100	vcf.gz	b	-a	bcftools	8	2	1.73	4.11	11268
+p100	vcf.gz	b	-a	old	8	2	1.10	4.24	130980
+p100	vcf.gz	b	-a	new	8	2	1.20	3.31	147460
+p100	vcf.gz	b	-a	bcftools	1	2	3.95	3.78	6936
+p100	vcf.gz	b	-a	old	1	2	2.43	3.50	26120
+p100	vcf.gz	b	-a	bcftools	8	3	2.92	4.23	11564
+p100	vcf.gz	b	-a	old	8	3	1.19	4.24	122644
+p100	vcf.gz	b	-a	new	8	3	1.17	3.45	150112
+p100	vcf.gz	b	-a	bcftools	1	3	4.46	4.21	6956
+p100	vcf.gz	b	-a	old	1	3	2.43	3.36	26444
+p100	vcf.gz	b	-a	new	1	3	1.90	2.59	25188
+p100	vcf.gz	b	-v snps	old	1	1	2.37	3.08	19964
+p100	vcf.gz	b	-v snps	new	1	1	1.67	2.35	24412
+p100	vcf.gz	b	-v snps	bcftools	8	1	1.55	3.36	11412
+p100	vcf.gz	b	-v snps	old	8	1	1.19	3.64	115820
+p100	vcf.gz	b	-v snps	new	8	1	0.99	2.61	139020
+p100	vcf.gz	b	-v snps	bcftools	1	1	2.95	2.86	6916
+p100	vcf.gz	b	-v snps	new	1	2	2.73	2.46	24380
+p100	vcf.gz	b	-v snps	bcftools	8	2	1.54	3.41	11704
+p100	vcf.gz	b	-v snps	old	8	2	1.78	3.76	108684
+p100	vcf.gz	b	-v snps	new	8	2	0.72	2.72	125184
+p100	vcf.gz	b	-v snps	bcftools	1	2	3.82	3.45	6940
+p100	vcf.gz	b	-v snps	old	1	2	2.98	3.43	18260
+p100	vcf.gz	b	-v snps	bcftools	8	3	1.49	3.37	11604
+p100	vcf.gz	b	-v snps	old	8	3	0.70	3.58	118316
+p100	vcf.gz	b	-v snps	new	8	3	0.79	2.67	133204
+p100	vcf.gz	b	-v snps	bcftools	1	3	2.66	2.65	6936
+p100	vcf.gz	b	-v snps	old	1	3	1.62	2.85	23136
+p100	vcf.gz	b	-v snps	new	1	3	1.50	2.36	24524
+p100	vcf.gz	b	-c 1	old	1	1	1.72	3.12	26208
+p100	vcf.gz	b	-c 1	new	1	1	1.74	2.58	25196
+p100	vcf.gz	b	-c 1	bcftools	8	1	1.65	3.97	11320
+p100	vcf.gz	b	-c 1	old	8	1	0.84	4.09	127720
+p100	vcf.gz	b	-c 1	new	8	1	0.61	3.15	141656
+p100	vcf.gz	b	-c 1	bcftools	1	1	4.04	4.03	6924
+p100	vcf.gz	b	-c 1	new	1	2	1.65	2.51	25176
+p100	vcf.gz	b	-c 1	bcftools	8	2	1.31	3.84	11560
+p100	vcf.gz	b	-c 1	old	8	2	1.00	4.15	127960
+p100	vcf.gz	b	-c 1	new	8	2	0.66	3.19	139980
+p100	vcf.gz	b	-c 1	bcftools	1	2	3.95	3.94	6936
+p100	vcf.gz	b	-c 1	old	1	2	1.96	3.19	26224
+p100	vcf.gz	b	-c 1	bcftools	8	3	1.34	3.85	11292
+p100	vcf.gz	b	-c 1	old	8	3	0.70	4.07	128300
+p100	vcf.gz	b	-c 1	new	8	3	0.58	3.11	148412
+p100	vcf.gz	b	-c 1	bcftools	1	3	3.48	3.43	6920
+p100	vcf.gz	b	-c 1	old	1	3	2.24	3.94	18836
+p100	vcf.gz	b	-c 1	new	1	3	2.71	3.03	25224
+p100	vcf.gz	b	-r (3 contigs)	old	1	1	0.48	.47	40932
+p100	vcf.gz	b	-r (3 contigs)	new	1	1	0.53	.45	39372
+p100	vcf.gz	b	-r (3 contigs)	bcftools	8	1	0.57	.78	14608
+p100	vcf.gz	b	-r (3 contigs)	old	8	1	0.46	.74	67936
+p100	vcf.gz	b	-r (3 contigs)	new	8	1	0.22	.58	64504
+p100	vcf.gz	b	-r (3 contigs)	bcftools	1	1	0.49	.48	9932
+p100	vcf.gz	b	-r (3 contigs)	new	1	2	0.45	.44	40508
+p100	vcf.gz	b	-r (3 contigs)	bcftools	8	2	0.26	.67	13468
+p100	vcf.gz	b	-r (3 contigs)	old	8	2	0.22	.71	68400
+p100	vcf.gz	b	-r (3 contigs)	new	8	2	0.20	.57	67592
+p100	vcf.gz	b	-r (3 contigs)	bcftools	1	2	0.49	.49	9952
+p100	vcf.gz	b	-r (3 contigs)	old	1	2	0.58	.57	40932
+p100	vcf.gz	b	-r (3 contigs)	bcftools	8	3	0.32	.70	13252
+p100	vcf.gz	b	-r (3 contigs)	old	8	3	0.23	.73	69044
+p100	vcf.gz	b	-r (3 contigs)	new	8	3	0.19	.56	67856
+p100	vcf.gz	b	-r (3 contigs)	bcftools	1	3	0.49	.48	9976
+p100	vcf.gz	b	-r (3 contigs)	old	1	3	0.52	.51	40856
+p100	vcf.gz	b	-r (3 contigs)	new	1	3	0.42	.41	40448
+p100	vcf.gz	u	none	old	1	1	1.08	1.32	59136
+p100	vcf.gz	u	none	new	1	1	0.63	.86	76948
+p100	vcf.gz	u	none	bcftools	8	1	0.96	1.37	9948
+p100	vcf.gz	u	none	old	8	1	0.42	2.25	115004
+p100	vcf.gz	u	none	new	8	1	0.33	1.29	140364
+p100	vcf.gz	u	none	bcftools	1	1	1.72	1.69	6856
+p100	vcf.gz	u	none	new	1	2	0.93	1.15	70744
+p100	vcf.gz	u	none	bcftools	8	2	0.91	1.30	9956
+p100	vcf.gz	u	none	old	8	2	0.49	2.25	129560
+p100	vcf.gz	u	none	new	8	2	0.40	1.30	136644
+p100	vcf.gz	u	none	bcftools	1	2	1.80	1.79	6768
+p100	vcf.gz	u	none	old	1	2	1.99	2.20	59192
+p100	vcf.gz	u	none	bcftools	8	3	0.89	1.26	8916
+p100	vcf.gz	u	none	old	8	3	0.48	2.23	123184
+p100	vcf.gz	u	none	new	8	3	0.36	1.26	143112
+p100	vcf.gz	u	none	bcftools	1	3	1.66	1.64	6852
+p100	vcf.gz	u	none	old	1	3	1.67	1.74	59132
+p100	vcf.gz	u	none	new	1	3	1.82	1.09	70712
+p100	vcf.gz	u	-s (10)	old	1	1	1.25	1.44	18532
+p100	vcf.gz	u	-s (10)	new	1	1	0.81	1.01	17292
+p100	vcf.gz	u	-s (10)	bcftools	8	1	1.64	2.00	10916
+p100	vcf.gz	u	-s (10)	old	8	1	0.49	2.33	75576
+p100	vcf.gz	u	-s (10)	new	8	1	0.26	1.41	80824
+p100	vcf.gz	u	-s (10)	bcftools	1	1	1.96	1.95	7268
+p100	vcf.gz	u	-s (10)	new	1	2	0.66	.88	17216
+p100	vcf.gz	u	-s (10)	bcftools	8	2	1.05	1.42	10404
+p100	vcf.gz	u	-s (10)	old	8	2	0.43	2.31	77136
+p100	vcf.gz	u	-s (10)	new	8	2	0.26	1.41	80100
+p100	vcf.gz	u	-s (10)	bcftools	1	2	1.19	1.19	7072
+p100	vcf.gz	u	-s (10)	old	1	2	1.98	2.19	18664
+p100	vcf.gz	u	-s (10)	bcftools	8	3	1.59	1.97	10232
+p100	vcf.gz	u	-s (10)	old	8	3	0.41	2.34	76804
+p100	vcf.gz	u	-s (10)	new	8	3	0.27	1.44	82892
+p100	vcf.gz	u	-s (10)	bcftools	1	3	1.17	1.17	7280
+p100	vcf.gz	u	-s (10)	old	1	3	1.64	1.85	18684
+p100	vcf.gz	u	-s (10)	new	1	3	1.10	1.28	17428
+p100	vcf.gz	u	-G	old	1	1	1.99	1.98	18728
+p100	vcf.gz	u	-G	new	1	1	0.85	1.04	16888
+p100	vcf.gz	u	-G	bcftools	8	1	0.86	1.22	10056
+p100	vcf.gz	u	-G	old	8	1	0.49	2.18	72916
+p100	vcf.gz	u	-G	new	8	1	0.22	1.15	81352
+p100	vcf.gz	u	-G	bcftools	1	1	1.69	1.65	7280
+p100	vcf.gz	u	-G	new	1	2	0.84	1.04	16944
+p100	vcf.gz	u	-G	bcftools	8	2	0.92	1.29	9924
+p100	vcf.gz	u	-G	old	8	2	0.58	2.12	73352
+p100	vcf.gz	u	-G	new	8	2	0.31	1.15	79516
+p100	vcf.gz	u	-G	bcftools	1	2	1.11	1.10	7112
+p100	vcf.gz	u	-G	old	1	2	1.84	2.03	18572
+p100	vcf.gz	u	-G	bcftools	8	3	1.35	1.70	10732
+p100	vcf.gz	u	-G	old	8	3	0.47	2.13	73936
+p100	vcf.gz	u	-G	new	8	3	0.30	1.21	78392
+p100	vcf.gz	u	-G	bcftools	1	3	1.60	1.59	7228
+p100	vcf.gz	u	-G	old	1	3	1.03	1.25	18020
+p100	vcf.gz	u	-G	new	1	3	0.54	.75	16912
+p100	vcf.gz	u	-a	old	1	1	2.00	2.12	18932
+p100	vcf.gz	u	-a	new	1	1	1.08	1.25	17936
+p100	vcf.gz	u	-a	bcftools	8	1	1.08	1.47	10020
+p100	vcf.gz	u	-a	old	8	1	0.48	2.31	87752
+p100	vcf.gz	u	-a	new	8	1	0.73	1.38	101420
+p100	vcf.gz	u	-a	bcftools	1	1	1.17	1.16	6920
+p100	vcf.gz	u	-a	new	1	2	0.65	.87	17172
+p100	vcf.gz	u	-a	bcftools	8	2	0.99	1.37	9716
+p100	vcf.gz	u	-a	old	8	2	0.51	2.35	94020
+p100	vcf.gz	u	-a	new	8	2	0.32	1.42	99644
+p100	vcf.gz	u	-a	bcftools	1	2	1.86	1.85	6928
+p100	vcf.gz	u	-a	old	1	2	1.87	2.06	18912
+p100	vcf.gz	u	-a	bcftools	8	3	1.39	1.78	10160
+p100	vcf.gz	u	-a	old	8	3	0.58	2.32	100768
+p100	vcf.gz	u	-a	new	8	3	0.41	1.43	102692
+p100	vcf.gz	u	-a	bcftools	1	3	1.96	1.95	6964
+p100	vcf.gz	u	-a	old	1	3	1.38	1.62	18916
+p100	vcf.gz	u	-a	new	1	3	1.14	1.28	17148
+p100	vcf.gz	u	-v snps	old	1	1	1.74	1.96	18832
+p100	vcf.gz	u	-v snps	new	1	1	0.61	.84	17164
+p100	vcf.gz	u	-v snps	bcftools	8	1	1.09	1.45	9912
+p100	vcf.gz	u	-v snps	old	8	1	0.45	2.19	88568
+p100	vcf.gz	u	-v snps	new	8	1	0.34	1.24	96612
+p100	vcf.gz	u	-v snps	bcftools	1	1	1.03	1.03	6852
+p100	vcf.gz	u	-v snps	new	1	2	0.84	1.06	17292
+p100	vcf.gz	u	-v snps	bcftools	8	2	1.38	1.77	10052
+p100	vcf.gz	u	-v snps	old	8	2	0.46	2.18	86616
+p100	vcf.gz	u	-v snps	new	8	2	0.27	1.30	91732
+p100	vcf.gz	u	-v snps	bcftools	1	2	1.08	1.07	6952
+p100	vcf.gz	u	-v snps	old	1	2	1.07	1.30	18788
+p100	vcf.gz	u	-v snps	bcftools	8	3	1.46	1.85	9652
+p100	vcf.gz	u	-v snps	old	8	3	0.38	2.17	93100
+p100	vcf.gz	u	-v snps	new	8	3	0.25	1.26	87824
+p100	vcf.gz	u	-v snps	bcftools	1	3	1.66	1.63	6952
+p100	vcf.gz	u	-v snps	old	1	3	1.75	1.98	18948
+p100	vcf.gz	u	-v snps	new	1	3	0.56	.79	17160
+p100	vcf.gz	u	-c 1	old	1	1	3.11	2.28	18900
+p100	vcf.gz	u	-c 1	new	1	1	1.04	1.26	17152
+p100	vcf.gz	u	-c 1	bcftools	8	1	1.34	1.74	9716
+p100	vcf.gz	u	-c 1	old	8	1	0.41	2.34	89232
+p100	vcf.gz	u	-c 1	new	8	1	0.31	1.40	104684
+p100	vcf.gz	u	-c 1	bcftools	1	1	1.16	1.14	6932
+p100	vcf.gz	u	-c 1	new	1	2	1.04	1.24	17164
+p100	vcf.gz	u	-c 1	bcftools	8	2	1.27	1.46	10316
+p100	vcf.gz	u	-c 1	old	8	2	0.49	2.35	88360
+p100	vcf.gz	u	-c 1	new	8	2	0.34	1.42	103804
+p100	vcf.gz	u	-c 1	bcftools	1	2	1.16	1.16	6912
+p100	vcf.gz	u	-c 1	old	1	2	1.98	2.19	18572
+p100	vcf.gz	u	-c 1	bcftools	8	3	1.62	1.97	9840
+p100	vcf.gz	u	-c 1	old	8	3	0.58	2.32	88988
+p100	vcf.gz	u	-c 1	new	8	3	0.46	1.40	97260
+p100	vcf.gz	u	-c 1	bcftools	1	3	1.62	1.30	6956
+p100	vcf.gz	u	-c 1	old	1	3	1.38	1.42	19004
+p100	vcf.gz	u	-c 1	new	1	3	1.50	1.27	17504
+p100	vcf.gz	u	-r (3 contigs)	old	1	1	1.09	.44	40228
+p100	vcf.gz	u	-r (3 contigs)	new	1	1	0.56	.27	41544
+p100	vcf.gz	u	-r (3 contigs)	bcftools	8	1	0.21	.26	12752
+p100	vcf.gz	u	-r (3 contigs)	old	8	1	0.17	.45	61204
+p100	vcf.gz	u	-r (3 contigs)	new	8	1	0.12	.28	61164
+p100	vcf.gz	u	-r (3 contigs)	bcftools	1	1	0.28	.25	9712
+p100	vcf.gz	u	-r (3 contigs)	new	1	2	0.56	.35	41544
+p100	vcf.gz	u	-r (3 contigs)	bcftools	8	2	0.34	.39	12540
+p100	vcf.gz	u	-r (3 contigs)	old	8	2	0.32	.44	61308
+p100	vcf.gz	u	-r (3 contigs)	new	8	2	0.15	.29	59684
+p100	vcf.gz	u	-r (3 contigs)	bcftools	1	2	0.35	.34	9924
+p100	vcf.gz	u	-r (3 contigs)	old	1	2	0.42	.42	40240
+p100	vcf.gz	u	-r (3 contigs)	bcftools	8	3	0.78	.41	12672
+p100	vcf.gz	u	-r (3 contigs)	old	8	3	0.35	.49	64652
+p100	vcf.gz	u	-r (3 contigs)	new	8	3	0.27	.31	64220
+p100	vcf.gz	u	-r (3 contigs)	bcftools	1	3	0.50	.35	10000
+p100	vcf.gz	u	-r (3 contigs)	old	1	3	0.27	.26	40216
+p100	vcf.gz	u	-r (3 contigs)	new	1	3	0.26	.25	41384
+p100	bcf	v	none	old	1	1	1.61	1.50	16744
+p100	bcf	v	none	new	1	1	0.29	.42	17384
+p100	bcf	v	none	bcftools	8	1	0.95	1.14	6564
+p100	bcf	v	none	old	8	1	0.27	1.34	120604
+p100	bcf	v	none	new	8	1	0.17	.60	128012
+p100	bcf	v	none	bcftools	1	1	1.11	1.10	3896
+p100	bcf	v	none	new	1	2	0.22	.35	17364
+p100	bcf	v	none	bcftools	8	2	1.05	1.24	7476
+p100	bcf	v	none	old	8	2	0.43	1.54	89884
+p100	bcf	v	none	new	8	2	0.18	.63	132868
+p100	bcf	v	none	bcftools	1	2	1.10	1.09	3900
+p100	bcf	v	none	old	1	2	1.33	1.46	16732
+p100	bcf	v	none	bcftools	8	3	0.89	1.02	7132
+p100	bcf	v	none	old	8	3	0.32	1.20	103848
+p100	bcf	v	none	new	8	3	0.20	.53	129352
+p100	bcf	v	none	bcftools	1	3	0.57	.56	3752
+p100	bcf	v	none	old	1	3	0.72	.84	16724
+p100	bcf	v	none	new	1	3	0.22	.34	17348
+p100	bcf	v	-s (10)	old	1	1	0.28	.38	15036
+p100	bcf	v	-s (10)	new	1	1	0.37	.47	14672
+p100	bcf	v	-s (10)	bcftools	8	1	0.45	.64	7660
+p100	bcf	v	-s (10)	old	8	1	0.21	.66	49344
+p100	bcf	v	-s (10)	new	8	1	0.17	.57	65696
+p100	bcf	v	-s (10)	bcftools	1	1	0.61	.61	4824
+p100	bcf	v	-s (10)	new	1	2	0.47	.54	14596
+p100	bcf	v	-s (10)	bcftools	8	2	0.22	.35	7880
+p100	bcf	v	-s (10)	old	8	2	0.15	.62	68904
+p100	bcf	v	-s (10)	new	8	2	0.15	.55	60144
+p100	bcf	v	-s (10)	bcftools	1	2	0.56	.56	4772
+p100	bcf	v	-s (10)	old	1	2	0.23	.36	15132
+p100	bcf	v	-s (10)	bcftools	8	3	0.52	.71	7388
+p100	bcf	v	-s (10)	old	8	3	0.15	.63	72572
+p100	bcf	v	-s (10)	new	8	3	0.15	.53	66048
+p100	bcf	v	-s (10)	bcftools	1	3	0.59	.58	4780
+p100	bcf	v	-s (10)	old	1	3	0.49	.64	15044
+p100	bcf	v	-s (10)	new	1	3	0.46	.53	14520
+p100	bcf	v	-G	old	1	1	0.17	.25	15324
+p100	bcf	v	-G	new	1	1	0.16	.23	15312
+p100	bcf	v	-G	bcftools	8	1	0.15	.34	7504
+p100	bcf	v	-G	old	8	1	0.11	.35	51740
+p100	bcf	v	-G	new	8	1	0.07	.25	45288
+p100	bcf	v	-G	bcftools	1	1	0.29	.28	4716
+p100	bcf	v	-G	new	1	2	0.15	.24	15352
+p100	bcf	v	-G	bcftools	8	2	0.14	.33	7096
+p100	bcf	v	-G	old	8	2	0.13	.36	45296
+p100	bcf	v	-G	new	8	2	0.11	.29	63920
+p100	bcf	v	-G	bcftools	1	2	0.28	.27	4504
+p100	bcf	v	-G	old	1	2	0.16	.31	15324
+p100	bcf	v	-G	bcftools	8	3	0.08	.26	7428
+p100	bcf	v	-G	old	8	3	0.08	.35	48908
+p100	bcf	v	-G	new	8	3	0.08	.26	50416
+p100	bcf	v	-G	bcftools	1	3	0.16	.15	4708
+p100	bcf	v	-G	old	1	3	0.15	.24	15344
+p100	bcf	v	-G	new	1	3	0.15	.21	15372
+p100	bcf	v	-a	old	1	1	1.47	1.60	16604
+p100	bcf	v	-a	new	1	1	0.66	.72	17248
+p100	bcf	v	-a	bcftools	8	1	1.25	1.44	7268
+p100	bcf	v	-a	old	8	1	0.31	1.51	93236
+p100	bcf	v	-a	new	8	1	0.18	.78	122352
+p100	bcf	v	-a	bcftools	1	1	1.32	1.32	3968
+p100	bcf	v	-a	new	1	2	0.60	.72	17216
+p100	bcf	v	-a	bcftools	8	2	1.19	1.34	7608
+p100	bcf	v	-a	old	8	2	0.33	1.59	93648
+p100	bcf	v	-a	new	8	2	0.21	.79	117216
+p100	bcf	v	-a	bcftools	1	2	1.31	1.30	3956
+p100	bcf	v	-a	old	1	2	1.41	1.54	16592
+p100	bcf	v	-a	bcftools	8	3	1.18	1.34	7580
+p100	bcf	v	-a	old	8	3	0.32	1.59	100088
+p100	bcf	v	-a	new	8	3	0.31	.97	125000
+p100	bcf	v	-a	bcftools	1	3	0.65	.65	3960
+p100	bcf	v	-a	old	1	3	1.41	1.57	16540
+p100	bcf	v	-a	new	1	3	0.64	.72	17216
+p100	bcf	v	-v snps	old	1	1	0.50	.62	15968
+p100	bcf	v	-v snps	new	1	1	0.27	.43	16664
+p100	bcf	v	-v snps	bcftools	8	1	0.78	.97	7320
+p100	bcf	v	-v snps	old	8	1	0.21	1.08	83760
+p100	bcf	v	-v snps	new	8	1	0.15	.50	89676
+p100	bcf	v	-v snps	bcftools	1	1	0.47	.47	3872
+p100	bcf	v	-v snps	new	1	2	0.33	.44	16624
+p100	bcf	v	-v snps	bcftools	8	2	0.77	.97	7024
+p100	bcf	v	-v snps	old	8	2	0.25	1.11	89884
+p100	bcf	v	-v snps	new	8	2	0.16	.50	96248
+p100	bcf	v	-v snps	bcftools	1	2	0.97	.95	3928
+p100	bcf	v	-v snps	old	1	2	0.95	1.10	15816
+p100	bcf	v	-v snps	bcftools	8	3	0.41	.56	7396
+p100	bcf	v	-v snps	old	8	3	0.22	1.08	89848
+p100	bcf	v	-v snps	new	8	3	0.17	.51	84380
+p100	bcf	v	-v snps	bcftools	1	3	0.93	.92	3928
+p100	bcf	v	-v snps	old	1	3	0.95	1.10	15820
+p100	bcf	v	-v snps	new	1	3	0.17	.29	16636
+p100	bcf	v	-c 1	old	1	1	1.38	1.53	16636
+p100	bcf	v	-c 1	new	1	1	0.29	.41	17372
+p100	bcf	v	-c 1	bcftools	8	1	0.53	.67	7548
+p100	bcf	v	-c 1	old	8	1	0.30	1.47	113732
+p100	bcf	v	-c 1	new	8	1	0.24	.67	129832
+p100	bcf	v	-c 1	bcftools	1	1	0.62	.62	3944
+p100	bcf	v	-c 1	new	1	2	0.30	.42	17212
+p100	bcf	v	-c 1	bcftools	8	2	0.54	.68	7220
+p100	bcf	v	-c 1	old	8	2	0.33	1.45	105900
+p100	bcf	v	-c 1	new	8	2	0.18	.74	121584
+p100	bcf	v	-c 1	bcftools	1	2	1.23	1.22	3920
+p100	bcf	v	-c 1	old	1	2	0.68	.79	16356
+p100	bcf	v	-c 1	bcftools	8	3	0.58	.72	7252
+p100	bcf	v	-c 1	old	8	3	0.44	1.53	94020
+p100	bcf	v	-c 1	new	8	3	0.19	.76	126744
+p100	bcf	v	-c 1	bcftools	1	3	0.62	.62	3920
+p100	bcf	v	-c 1	old	1	3	1.39	1.54	16560
+p100	bcf	v	-c 1	new	1	3	0.30	.42	17220
+p100	bcf	v	-r (3 contigs)	old	1	1	0.33	.26	16848
+p100	bcf	v	-r (3 contigs)	new	1	1	0.12	.11	17532
+p100	bcf	v	-r (3 contigs)	bcftools	8	1	0.17	.21	9848
+p100	bcf	v	-r (3 contigs)	old	8	1	0.09	.21	47116
+p100	bcf	v	-r (3 contigs)	new	8	1	0.07	.12	48408
+p100	bcf	v	-r (3 contigs)	bcftools	1	1	0.16	.15	6588
+p100	bcf	v	-r (3 contigs)	new	1	2	0.12	.11	17432
+p100	bcf	v	-r (3 contigs)	bcftools	8	2	0.09	.13	9848
+p100	bcf	v	-r (3 contigs)	old	8	2	0.10	.20	42176
+p100	bcf	v	-r (3 contigs)	new	8	2	0.09	.13	49396
+p100	bcf	v	-r (3 contigs)	bcftools	1	2	0.10	.10	6696
+p100	bcf	v	-r (3 contigs)	old	1	2	0.14	.13	16768
+p100	bcf	v	-r (3 contigs)	bcftools	8	3	0.10	.14	9880
+p100	bcf	v	-r (3 contigs)	old	8	3	0.10	.28	46220
+p100	bcf	v	-r (3 contigs)	new	8	3	0.13	.17	49788
+p100	bcf	v	-r (3 contigs)	bcftools	1	3	0.19	.18	6704
+p100	bcf	v	-r (3 contigs)	old	1	3	0.28	.28	16752
+p100	bcf	v	-r (3 contigs)	new	1	3	0.12	.10	17536
+p100	bcf	z	none	old	1	1	1.74	3.08	28812
+p100	bcf	z	none	new	1	1	1.67	2.06	29768
+p100	bcf	z	none	bcftools	8	1	1.05	5.41	11004
+p100	bcf	z	none	old	8	1	0.73	4.10	167120
+p100	bcf	z	none	new	8	1	0.63	3.50	205304
+p100	bcf	z	none	bcftools	1	1	3.80	3.80	4124
+p100	bcf	z	none	new	1	2	3.05	3.53	29936
+p100	bcf	z	none	bcftools	8	2	1.01	5.52	11768
+p100	bcf	z	none	old	8	2	0.67	4.09	150192
+p100	bcf	z	none	new	8	2	0.57	3.48	209620
+p100	bcf	z	none	bcftools	1	2	3.74	3.74	4200
+p100	bcf	z	none	old	1	2	3.19	4.22	28900
+p100	bcf	z	none	bcftools	8	3	1.00	5.36	11600
+p100	bcf	z	none	old	8	3	0.66	4.11	149088
+p100	bcf	z	none	new	8	3	0.62	3.41	215772
+p100	bcf	z	none	bcftools	1	3	5.89	5.89	4112
+p100	bcf	z	none	old	1	3	3.11	4.44	28820
+p100	bcf	z	none	new	1	3	1.68	2.07	29816
+p100	bcf	z	-s (10)	old	1	1	0.31	.65	21964
+p100	bcf	z	-s (10)	new	1	1	0.32	.60	26656
+p100	bcf	z	-s (10)	bcftools	8	1	0.36	1.07	9516
+p100	bcf	z	-s (10)	old	8	1	0.28	.98	84808
+p100	bcf	z	-s (10)	new	8	1	0.24	.95	95952
+p100	bcf	z	-s (10)	bcftools	1	1	0.73	.73	5176
+p100	bcf	z	-s (10)	new	1	2	0.29	.61	23552
+p100	bcf	z	-s (10)	bcftools	8	2	0.37	1.02	9528
+p100	bcf	z	-s (10)	old	8	2	0.35	1.15	92368
+p100	bcf	z	-s (10)	new	8	2	0.24	.90	79944
+p100	bcf	z	-s (10)	bcftools	1	2	0.74	.73	5156
+p100	bcf	z	-s (10)	old	1	2	0.42	.89	20408
+p100	bcf	z	-s (10)	bcftools	8	3	0.31	1.02	10248
+p100	bcf	z	-s (10)	old	8	3	0.23	1.04	76728
+p100	bcf	z	-s (10)	new	8	3	0.24	.95	86804
+p100	bcf	z	-s (10)	bcftools	1	3	1.28	1.27	5020
+p100	bcf	z	-s (10)	old	1	3	0.31	.66	23020
+p100	bcf	z	-s (10)	new	1	3	0.51	.90	22440
+p100	bcf	z	-G	old	1	1	0.25	.42	20336
+p100	bcf	z	-G	new	1	1	0.16	.30	20400
+p100	bcf	z	-G	bcftools	8	1	0.14	.42	10196
+p100	bcf	z	-G	old	8	1	0.15	.42	60156
+p100	bcf	z	-G	new	8	1	0.12	.36	50088
+p100	bcf	z	-G	bcftools	1	1	0.29	.28	5084
+p100	bcf	z	-G	new	1	2	0.13	.27	20344
+p100	bcf	z	-G	bcftools	8	2	0.17	.45	9984
+p100	bcf	z	-G	old	8	2	0.13	.46	47280
+p100	bcf	z	-G	new	8	2	0.13	.37	55572
+p100	bcf	z	-G	bcftools	1	2	0.47	.46	5052
+p100	bcf	z	-G	old	1	2	0.25	.40	20352
+p100	bcf	z	-G	bcftools	8	3	0.15	.42	9804
+p100	bcf	z	-G	old	8	3	0.26	.53	65188
+p100	bcf	z	-G	new	8	3	0.16	.40	56368
+p100	bcf	z	-G	bcftools	1	3	0.44	.44	5044
+p100	bcf	z	-G	old	1	3	0.14	.29	20320
+p100	bcf	z	-G	new	1	3	0.17	.30	21804
+p100	bcf	z	-a	old	1	1	3.19	4.80	31048
+p100	bcf	z	-a	new	1	1	2.90	3.65	29620
+p100	bcf	z	-a	bcftools	8	1	1.28	5.55	11784
+p100	bcf	z	-a	old	8	1	0.74	4.32	162424
+p100	bcf	z	-a	new	8	1	0.65	3.72	212296
+p100	bcf	z	-a	bcftools	1	1	6.11	6.11	4332
+p100	bcf	z	-a	new	1	2	1.75	2.47	29712
+p100	bcf	z	-a	bcftools	8	2	0.98	5.42	11848
+p100	bcf	z	-a	old	8	2	0.69	4.29	143716
+p100	bcf	z	-a	new	8	2	0.59	3.63	207612
+p100	bcf	z	-a	bcftools	1	2	6.08	6.07	4416
+p100	bcf	z	-a	old	1	2	1.72	2.59	31184
+p100	bcf	z	-a	bcftools	8	3	1.34	5.66	12744
+p100	bcf	z	-a	old	8	3	0.73	4.44	169568
+p100	bcf	z	-a	new	8	3	0.85	3.75	225612
+p100	bcf	z	-a	bcftools	1	3	6.10	6.10	4240
+p100	bcf	z	-a	old	1	3	1.80	3.43	31172
+p100	bcf	z	-a	new	1	3	3.13	3.67	29708
+p100	bcf	z	-v snps	old	1	1	2.26	3.23	28240
+p100	bcf	z	-v snps	new	1	1	1.32	1.66	29120
+p100	bcf	z	-v snps	bcftools	8	1	0.83	4.28	10532
+p100	bcf	z	-v snps	old	8	1	0.56	3.29	144400
+p100	bcf	z	-v snps	new	8	1	0.51	2.62	188428
+p100	bcf	z	-v snps	bcftools	1	1	4.39	4.37	4232
+p100	bcf	z	-v snps	new	1	2	1.42	1.81	29160
+p100	bcf	z	-v snps	bcftools	8	2	0.84	4.09	11496
+p100	bcf	z	-v snps	old	8	2	0.52	3.31	150500
+p100	bcf	z	-v snps	new	8	2	0.53	2.68	179040
+p100	bcf	z	-v snps	bcftools	1	2	2.91	2.90	4312
+p100	bcf	z	-v snps	old	1	2	2.30	3.31	28316
+p100	bcf	z	-v snps	bcftools	8	3	0.85	4.22	11080
+p100	bcf	z	-v snps	old	8	3	0.60	3.15	119672
+p100	bcf	z	-v snps	new	8	3	0.49	2.77	200196
+p100	bcf	z	-v snps	bcftools	1	3	2.91	2.90	4208
+p100	bcf	z	-v snps	old	1	3	1.37	2.35	28260
+p100	bcf	z	-v snps	new	1	3	1.35	1.78	29076
+p100	bcf	z	-c 1	old	1	1	1.75	2.62	28828
+p100	bcf	z	-c 1	new	1	1	1.74	2.38	29640
+p100	bcf	z	-c 1	bcftools	8	1	1.12	5.42	12392
+p100	bcf	z	-c 1	old	8	1	0.73	4.34	161700
+p100	bcf	z	-c 1	new	8	1	0.73	3.53	213964
+p100	bcf	z	-c 1	bcftools	1	1	6.06	6.06	4168
+p100	bcf	z	-c 1	new	1	2	1.81	2.35	29660
+p100	bcf	z	-c 1	bcftools	8	2	0.94	5.39	12012
+p100	bcf	z	-c 1	old	8	2	0.70	4.15	173992
+p100	bcf	z	-c 1	new	8	2	0.63	3.57	216504
+p100	bcf	z	-c 1	bcftools	1	2	3.82	3.82	4324
+p100	bcf	z	-c 1	old	1	2	1.76	2.61	28776
+p100	bcf	z	-c 1	bcftools	8	3	1.23	5.39	12948
+p100	bcf	z	-c 1	old	8	3	0.71	4.22	162912
+p100	bcf	z	-c 1	new	8	3	0.60	3.48	201344
+p100	bcf	z	-c 1	bcftools	1	3	5.98	5.97	4284
+p100	bcf	z	-c 1	old	1	3	2.80	4.30	28776
+p100	bcf	z	-c 1	new	1	3	1.70	2.38	29648
+p100	bcf	z	-r (3 contigs)	old	1	1	0.57	.77	27684
+p100	bcf	z	-r (3 contigs)	new	1	1	0.51	.55	29036
+p100	bcf	z	-r (3 contigs)	bcftools	8	1	0.20	.89	14488
+p100	bcf	z	-r (3 contigs)	old	8	1	0.21	.68	62356
+p100	bcf	z	-r (3 contigs)	new	8	1	0.16	.58	76832
+p100	bcf	z	-r (3 contigs)	bcftools	1	1	0.91	.90	6960
+p100	bcf	z	-r (3 contigs)	new	1	2	0.30	.35	29108
+p100	bcf	z	-r (3 contigs)	bcftools	8	2	0.25	.97	13820
+p100	bcf	z	-r (3 contigs)	old	8	2	0.19	.70	60716
+p100	bcf	z	-r (3 contigs)	new	8	2	0.18	.63	75708
+p100	bcf	z	-r (3 contigs)	bcftools	1	2	1.00	.99	7012
+p100	bcf	z	-r (3 contigs)	old	1	2	0.32	.44	27680
+p100	bcf	z	-r (3 contigs)	bcftools	8	3	0.22	.96	12612
+p100	bcf	z	-r (3 contigs)	old	8	3	0.19	.73	61476
+p100	bcf	z	-r (3 contigs)	new	8	3	0.20	.65	77048
+p100	bcf	z	-r (3 contigs)	bcftools	1	3	0.99	.99	7116
+p100	bcf	z	-r (3 contigs)	old	1	3	0.54	.73	27560
+p100	bcf	z	-r (3 contigs)	new	1	3	0.52	.59	29048
+p100	bcf	b	none	old	1	1	0.98	1.32	30616
+p100	bcf	b	none	new	1	1	1.59	1.79	29924
+p100	bcf	b	none	bcftools	8	1	0.34	2.17	12000
+p100	bcf	b	none	old	8	1	0.39	1.94	144616
+p100	bcf	b	none	new	8	1	0.34	1.81	128948
+p100	bcf	b	none	bcftools	1	1	1.50	1.49	4228
+p100	bcf	b	none	new	1	2	1.65	1.85	29916
+p100	bcf	b	none	bcftools	8	2	0.40	2.25	11848
+p100	bcf	b	none	old	8	2	0.36	1.89	159240
+p100	bcf	b	none	new	8	2	0.35	1.79	105312
+p100	bcf	b	none	bcftools	1	2	2.26	2.25	4312
+p100	bcf	b	none	old	1	2	1.00	1.31	30836
+p100	bcf	b	none	bcftools	8	3	0.36	2.17	12108
+p100	bcf	b	none	old	8	3	0.39	1.92	149372
+p100	bcf	b	none	new	8	3	0.48	1.88	121468
+p100	bcf	b	none	bcftools	1	3	2.35	2.34	4324
+p100	bcf	b	none	old	1	3	1.62	1.96	30856
+p100	bcf	b	none	new	1	3	0.95	1.14	29536
+p100	bcf	b	-s (10)	old	1	1	0.31	.64	24436
+p100	bcf	b	-s (10)	new	1	1	0.40	.71	23240
+p100	bcf	b	-s (10)	bcftools	8	1	0.27	.85	9268
+p100	bcf	b	-s (10)	old	8	1	0.26	.88	68248
+p100	bcf	b	-s (10)	new	8	1	0.20	.78	72392
+p100	bcf	b	-s (10)	bcftools	1	1	0.96	.95	5176
+p100	bcf	b	-s (10)	new	1	2	0.50	.73	26124
+p100	bcf	b	-s (10)	bcftools	8	2	0.37	.92	9096
+p100	bcf	b	-s (10)	old	8	2	0.21	.78	78140
+p100	bcf	b	-s (10)	new	8	2	0.20	.75	84936
+p100	bcf	b	-s (10)	bcftools	1	2	0.57	.57	5072
+p100	bcf	b	-s (10)	old	1	2	0.24	.48	24368
+p100	bcf	b	-s (10)	bcftools	8	3	0.40	1.01	9256
+p100	bcf	b	-s (10)	old	8	3	0.18	.77	59636
+p100	bcf	b	-s (10)	new	8	3	0.19	.73	71056
+p100	bcf	b	-s (10)	bcftools	1	3	0.57	.56	5176
+p100	bcf	b	-s (10)	old	1	3	0.24	.50	23240
+p100	bcf	b	-s (10)	new	1	3	0.24	.47	24456
+p100	bcf	b	-G	old	1	1	0.15	.29	20892
+p100	bcf	b	-G	new	1	1	0.15	.25	20912
+p100	bcf	b	-G	bcftools	8	1	0.11	.39	10596
+p100	bcf	b	-G	old	8	1	0.15	.37	40008
+p100	bcf	b	-G	new	8	1	0.15	.38	55396
+p100	bcf	b	-G	bcftools	1	1	0.27	.26	4980
+p100	bcf	b	-G	new	1	2	0.20	.31	21344
+p100	bcf	b	-G	bcftools	8	2	0.13	.45	10008
+p100	bcf	b	-G	old	8	2	0.15	.49	57440
+p100	bcf	b	-G	new	8	2	0.11	.37	46212
+p100	bcf	b	-G	bcftools	1	2	0.28	.27	4980
+p100	bcf	b	-G	old	1	2	0.16	.30	20928
+p100	bcf	b	-G	bcftools	8	3	0.14	.46	9672
+p100	bcf	b	-G	old	8	3	0.16	.44	43136
+p100	bcf	b	-G	new	8	3	0.16	.40	52512
+p100	bcf	b	-G	bcftools	1	3	0.41	.40	5060
+p100	bcf	b	-G	old	1	3	0.16	.30	20928
+p100	bcf	b	-G	new	1	3	0.23	.36	21376
+p100	bcf	b	-a	old	1	1	1.71	2.14	29992
+p100	bcf	b	-a	new	1	1	1.03	1.37	30648
+p100	bcf	b	-a	bcftools	8	1	0.40	2.52	12136
+p100	bcf	b	-a	old	8	1	0.41	2.21	121900
+p100	bcf	b	-a	new	8	1	0.43	2.15	154172
+p100	bcf	b	-a	bcftools	1	1	2.54	2.54	4384
+p100	bcf	b	-a	new	1	2	1.70	2.09	30744
+p100	bcf	b	-a	bcftools	8	2	0.64	2.73	12556
+p100	bcf	b	-a	old	8	2	0.46	2.25	122496
+p100	bcf	b	-a	new	8	2	0.44	2.14	155124
+p100	bcf	b	-a	bcftools	1	2	2.54	2.53	4492
+p100	bcf	b	-a	old	1	2	1.04	1.43	29540
+p100	bcf	b	-a	bcftools	8	3	0.40	2.45	11080
+p100	bcf	b	-a	old	8	3	0.40	2.19	115944
+p100	bcf	b	-a	new	8	3	0.38	2.13	149276
+p100	bcf	b	-a	bcftools	1	3	1.63	1.63	4496
+p100	bcf	b	-a	old	1	3	1.03	1.40	29544
+p100	bcf	b	-a	new	1	3	1.70	2.10	30812
+p100	bcf	b	-v snps	old	1	1	0.79	1.00	30372
+p100	bcf	b	-v snps	new	1	1	1.31	1.50	29556
+p100	bcf	b	-v snps	bcftools	8	1	0.27	1.81	12148
+p100	bcf	b	-v snps	old	8	1	0.33	1.62	107220
+p100	bcf	b	-v snps	new	8	1	0.31	1.47	98248
+p100	bcf	b	-v snps	bcftools	1	1	1.22	1.21	4320
+p100	bcf	b	-v snps	new	1	2	1.32	1.48	29620
+p100	bcf	b	-v snps	bcftools	8	2	0.26	1.79	12132
+p100	bcf	b	-v snps	old	8	2	0.32	1.57	104208
+p100	bcf	b	-v snps	new	8	2	0.28	1.51	112580
+p100	bcf	b	-v snps	bcftools	1	2	1.19	1.19	4292
+p100	bcf	b	-v snps	old	1	2	0.84	1.03	30376
+p100	bcf	b	-v snps	bcftools	8	3	0.29	1.82	11976
+p100	bcf	b	-v snps	old	8	3	0.31	1.57	98120
+p100	bcf	b	-v snps	new	8	3	0.32	1.52	120196
+p100	bcf	b	-v snps	bcftools	1	3	1.84	1.84	4408
+p100	bcf	b	-v snps	old	1	3	1.23	1.41	30384
+p100	bcf	b	-v snps	new	1	3	0.75	.91	29540
+p100	bcf	b	-c 1	old	1	1	0.99	1.28	29564
+p100	bcf	b	-c 1	new	1	1	1.03	1.30	30648
+p100	bcf	b	-c 1	bcftools	8	1	0.38	2.46	11900
+p100	bcf	b	-c 1	old	8	1	0.42	2.13	126544
+p100	bcf	b	-c 1	new	8	1	0.50	2.15	159536
+p100	bcf	b	-c 1	bcftools	1	1	2.46	2.45	4288
+p100	bcf	b	-c 1	new	1	2	0.99	1.31	30588
+p100	bcf	b	-c 1	bcftools	8	2	0.44	2.40	11956
+p100	bcf	b	-c 1	old	8	2	0.45	2.16	111952
+p100	bcf	b	-c 1	new	8	2	0.39	2.07	139540
+p100	bcf	b	-c 1	bcftools	1	2	2.54	2.53	4144
+p100	bcf	b	-c 1	old	1	2	1.01	1.30	29540
+p100	bcf	b	-c 1	bcftools	8	3	0.42	2.53	12716
+p100	bcf	b	-c 1	old	8	3	0.43	2.14	121220
+p100	bcf	b	-c 1	new	8	3	0.41	2.11	175020
+p100	bcf	b	-c 1	bcftools	1	3	1.59	1.58	4420
+p100	bcf	b	-c 1	old	1	3	1.54	1.88	29824
+p100	bcf	b	-c 1	new	1	3	1.06	1.33	30580
+p100	bcf	b	-r (3 contigs)	old	1	1	0.19	.22	25640
+p100	bcf	b	-r (3 contigs)	new	1	1	0.29	.30	22808
+p100	bcf	b	-r (3 contigs)	bcftools	8	1	0.11	.41	14600
+p100	bcf	b	-r (3 contigs)	old	8	1	0.16	.34	46068
+p100	bcf	b	-r (3 contigs)	new	8	1	0.14	.33	38076
+p100	bcf	b	-r (3 contigs)	bcftools	1	1	0.25	.24	7092
+p100	bcf	b	-r (3 contigs)	new	1	2	0.34	.33	22788
+p100	bcf	b	-r (3 contigs)	bcftools	8	2	0.11	.39	14820
+p100	bcf	b	-r (3 contigs)	old	8	2	0.13	.34	44372
+p100	bcf	b	-r (3 contigs)	new	8	2	0.14	.34	36808
+p100	bcf	b	-r (3 contigs)	bcftools	1	2	0.25	.24	7092
+p100	bcf	b	-r (3 contigs)	old	1	2	0.29	.31	25552
+p100	bcf	b	-r (3 contigs)	bcftools	8	3	0.15	.37	15092
+p100	bcf	b	-r (3 contigs)	old	8	3	0.14	.33	48104
+p100	bcf	b	-r (3 contigs)	new	8	3	0.14	.30	38172
+p100	bcf	b	-r (3 contigs)	bcftools	1	3	0.25	.24	7012
+p100	bcf	b	-r (3 contigs)	old	1	3	0.29	.31	25652
+p100	bcf	b	-r (3 contigs)	new	1	3	0.21	.22	22720
+p100	bcf	u	none	old	1	1	0.12	.24	24512
+p100	bcf	u	none	new	1	1	0.15	.24	22176
+p100	bcf	u	none	bcftools	8	1	0.11	.32	7296
+p100	bcf	u	none	old	8	1	0.15	.42	80636
+p100	bcf	u	none	new	8	1	0.10	.30	62028
+p100	bcf	u	none	bcftools	1	1	0.16	.16	3916
+p100	bcf	u	none	new	1	2	0.14	.21	22244
+p100	bcf	u	none	bcftools	8	2	0.11	.29	7784
+p100	bcf	u	none	old	8	2	0.26	.44	100776
+p100	bcf	u	none	new	8	2	0.11	.36	81152
+p100	bcf	u	none	bcftools	1	2	0.26	.25	3912
+p100	bcf	u	none	old	1	2	0.13	.24	24512
+p100	bcf	u	none	bcftools	8	3	0.14	.28	9168
+p100	bcf	u	none	old	8	3	0.16	.42	96348
+p100	bcf	u	none	new	8	3	0.13	.33	76156
+p100	bcf	u	none	bcftools	1	3	0.28	.28	3916
+p100	bcf	u	none	old	1	3	0.16	.29	24408
+p100	bcf	u	none	new	1	3	0.14	.22	22212
+p100	bcf	u	-s (10)	old	1	1	0.29	.44	21460
+p100	bcf	u	-s (10)	new	1	1	0.14	.26	22432
+p100	bcf	u	-s (10)	bcftools	8	1	0.40	.58	8320
+p100	bcf	u	-s (10)	old	8	1	0.15	.52	69028
+p100	bcf	u	-s (10)	new	8	1	0.17	.48	74884
+p100	bcf	u	-s (10)	bcftools	1	1	0.26	.26	4828
+p100	bcf	u	-s (10)	new	1	2	0.16	.29	21420
+p100	bcf	u	-s (10)	bcftools	8	2	0.25	.40	7432
+p100	bcf	u	-s (10)	old	8	2	0.19	.50	55548
+p100	bcf	u	-s (10)	new	8	2	0.18	.46	71396
+p100	bcf	u	-s (10)	bcftools	1	2	0.26	.26	4808
+p100	bcf	u	-s (10)	old	1	2	0.17	.30	21404
+p100	bcf	u	-s (10)	bcftools	8	3	0.28	.41	8172
+p100	bcf	u	-s (10)	old	8	3	0.15	.45	67700
+p100	bcf	u	-s (10)	new	8	3	0.15	.41	68424
+p100	bcf	u	-s (10)	bcftools	1	3	0.47	.46	4804
+p100	bcf	u	-s (10)	old	1	3	0.28	.40	21412
+p100	bcf	u	-s (10)	new	1	3	0.13	.26	22524
+p100	bcf	u	-G	old	1	1	0.15	.24	22440
+p100	bcf	u	-G	new	1	1	0.11	.18	22208
+p100	bcf	u	-G	bcftools	8	1	0.10	.21	7584
+p100	bcf	u	-G	old	8	1	0.10	.31	53320
+p100	bcf	u	-G	new	8	1	0.10	.25	53068
+p100	bcf	u	-G	bcftools	1	1	0.26	.25	4812
+p100	bcf	u	-G	new	1	2	0.11	.16	22204
+p100	bcf	u	-G	bcftools	8	2	0.09	.26	7840
+p100	bcf	u	-G	old	8	2	0.17	.37	52852
+p100	bcf	u	-G	new	8	2	0.09	.24	48836
+p100	bcf	u	-G	bcftools	1	2	0.15	.14	4844
+p100	bcf	u	-G	old	1	2	0.15	.26	22520
+p100	bcf	u	-G	bcftools	8	3	0.09	.24	7924
+p100	bcf	u	-G	old	8	3	0.13	.33	52588
+p100	bcf	u	-G	new	8	3	0.08	.26	51276
+p100	bcf	u	-G	bcftools	1	3	0.15	.14	4820
+p100	bcf	u	-G	old	1	3	0.17	.27	22460
+p100	bcf	u	-G	new	1	3	0.15	.21	22204
+p100	bcf	u	-a	old	1	1	0.33	.49	22340
+p100	bcf	u	-a	new	1	1	0.30	.47	22960
+p100	bcf	u	-a	bcftools	8	1	0.38	.55	7472
+p100	bcf	u	-a	old	8	1	0.14	.61	91080
+p100	bcf	u	-a	new	8	1	0.17	.59	112080
+p100	bcf	u	-a	bcftools	1	1	0.52	.52	4172
+p100	bcf	u	-a	new	1	2	0.33	.49	23040
+p100	bcf	u	-a	bcftools	8	2	0.37	.58	7312
+p100	bcf	u	-a	old	8	2	0.19	.53	78328
+p100	bcf	u	-a	new	8	2	0.18	.62	115932
+p100	bcf	u	-a	bcftools	1	2	0.53	.53	4204
+p100	bcf	u	-a	old	1	2	0.31	.48	22336
+p100	bcf	u	-a	bcftools	8	3	0.40	.60	7244
+p100	bcf	u	-a	old	8	3	0.18	.65	101116
+p100	bcf	u	-a	new	8	3	0.21	.60	119520
+p100	bcf	u	-a	bcftools	1	3	0.54	.53	4160
+p100	bcf	u	-a	old	1	3	0.17	.33	22204
+p100	bcf	u	-a	new	1	3	0.15	.31	24080
+p100	bcf	u	-v snps	old	1	1	0.13	.23	23128
+p100	bcf	u	-v snps	new	1	1	0.15	.24	22256
+p100	bcf	u	-v snps	bcftools	8	1	0.13	.29	9204
+p100	bcf	u	-v snps	old	8	1	0.11	.37	68416
+p100	bcf	u	-v snps	new	8	1	0.10	.30	71864
+p100	bcf	u	-v snps	bcftools	1	1	0.28	.27	4036
+p100	bcf	u	-v snps	new	1	2	0.15	.23	22176
+p100	bcf	u	-v snps	bcftools	8	2	0.13	.31	7468
+p100	bcf	u	-v snps	old	8	2	0.12	.39	71740
+p100	bcf	u	-v snps	new	8	2	0.08	.33	56828
+p100	bcf	u	-v snps	bcftools	1	2	0.16	.16	4028
+p100	bcf	u	-v snps	old	1	2	0.27	.26	23128
+p100	bcf	u	-v snps	bcftools	8	3	0.12	.32	7824
+p100	bcf	u	-v snps	old	8	3	0.23	.44	84652
+p100	bcf	u	-v snps	new	8	3	0.09	.31	60648
+p100	bcf	u	-v snps	bcftools	1	3	0.27	.27	4020
+p100	bcf	u	-v snps	old	1	3	0.12	.23	22972
+p100	bcf	u	-v snps	new	1	3	0.15	.23	22188
+p100	bcf	u	-c 1	old	1	1	0.23	.39	22212
+p100	bcf	u	-c 1	new	1	1	0.23	.37	24020
+p100	bcf	u	-c 1	bcftools	8	1	0.18	.32	7572
+p100	bcf	u	-c 1	old	8	1	0.19	.60	103628
+p100	bcf	u	-c 1	new	8	1	0.14	.48	105520
+p100	bcf	u	-c 1	bcftools	1	1	0.44	.42	3856
+p100	bcf	u	-c 1	new	1	2	0.14	.28	22948
+p100	bcf	u	-c 1	bcftools	8	2	0.13	.27	7256
+p100	bcf	u	-c 1	old	8	2	0.15	.46	88740
+p100	bcf	u	-c 1	new	8	2	0.19	.51	105224
+p100	bcf	u	-c 1	bcftools	1	2	0.43	.43	4028
+p100	bcf	u	-c 1	old	1	2	0.23	.40	22132
+p100	bcf	u	-c 1	bcftools	8	3	0.32	.52	7472
+p100	bcf	u	-c 1	old	8	3	0.13	.52	89332
+p100	bcf	u	-c 1	new	8	3	0.15	.50	103520
+p100	bcf	u	-c 1	bcftools	1	3	0.24	.23	4016
+p100	bcf	u	-c 1	old	1	3	0.21	.38	23252
+p100	bcf	u	-c 1	new	1	3	0.15	.28	22996
+p100	bcf	u	-r (3 contigs)	old	1	1	0.10	.09	23400
+p100	bcf	u	-r (3 contigs)	new	1	1	0.05	.05	21212
+p100	bcf	u	-r (3 contigs)	bcftools	8	1	0.06	.08	10188
+p100	bcf	u	-r (3 contigs)	old	8	1	0.07	.14	49776
+p100	bcf	u	-r (3 contigs)	new	8	1	0.07	.11	34524
+p100	bcf	u	-r (3 contigs)	bcftools	1	1	0.04	.03	6796
+p100	bcf	u	-r (3 contigs)	new	1	2	0.05	.05	21220
+p100	bcf	u	-r (3 contigs)	bcftools	8	2	0.05	.08	10440
+p100	bcf	u	-r (3 contigs)	old	8	2	0.08	.13	42628
+p100	bcf	u	-r (3 contigs)	new	8	2	0.06	.10	34604
+p100	bcf	u	-r (3 contigs)	bcftools	1	2	0.04	.03	6780
+p100	bcf	u	-r (3 contigs)	old	1	2	0.06	.06	23372
+p100	bcf	u	-r (3 contigs)	bcftools	8	3	0.05	.08	11108
+p100	bcf	u	-r (3 contigs)	old	8	3	0.08	.12	40600
+p100	bcf	u	-r (3 contigs)	new	8	3	0.06	.11	34632
+p100	bcf	u	-r (3 contigs)	bcftools	1	3	0.06	.06	6772
+p100	bcf	u	-r (3 contigs)	old	1	3	0.07	.07	24456
+p100	bcf	u	-r (3 contigs)	new	1	3	0.08	.08	21192
+p2	vcf	v	none	old	1	1	2.40	1.98	6660
+p2	vcf	v	none	new	1	1	2.09	1.67	5980
+p2	vcf	v	none	bcftools	8	1	2.73	2.71	3608
+p2	vcf	v	none	old	8	1	0.89	2.78	63776
+p2	vcf	v	none	new	8	1	0.49	1.92	63524
+p2	vcf	v	none	bcftools	1	1	1.64	1.63	3700
+p2	vcf	v	none	new	1	2	1.14	1.14	6040
+p2	vcf	v	none	bcftools	8	2	1.60	1.60	3736
+p2	vcf	v	none	old	8	2	0.43	2.96	52992
+p2	vcf	v	none	new	8	2	0.28	1.86	50492
+p2	vcf	v	none	bcftools	1	2	1.54	1.54	3696
+p2	vcf	v	none	old	1	2	1.92	1.91	6676
+p2	vcf	v	none	bcftools	8	3	1.66	1.65	3528
+p2	vcf	v	none	old	8	3	0.44	2.79	60412
+p2	vcf	v	none	new	8	3	0.32	1.95	58512
+p2	vcf	v	none	bcftools	1	3	1.62	1.61	3704
+p2	vcf	v	none	old	1	3	1.87	1.87	6700
+p2	vcf	v	none	new	1	3	1.18	1.18	6148
+p2	vcf	v	-s (1)	old	1	1	2.64	2.63	5496
+p2	vcf	v	-s (1)	new	1	1	1.88	1.88	5560
+p2	vcf	v	-s (1)	bcftools	8	1	2.24	2.24	4532
+p2	vcf	v	-s (1)	old	8	1	0.58	3.77	48072
+p2	vcf	v	-s (1)	new	8	1	0.46	2.87	51800
+p2	vcf	v	-s (1)	bcftools	1	1	2.15	2.15	4500
+p2	vcf	v	-s (1)	new	1	2	1.78	1.77	5536
+p2	vcf	v	-s (1)	bcftools	8	2	2.24	2.23	4592
+p2	vcf	v	-s (1)	old	8	2	0.58	3.77	45688
+p2	vcf	v	-s (1)	new	8	2	0.45	2.85	50296
+p2	vcf	v	-s (1)	bcftools	1	2	2.16	2.15	4512
+p2	vcf	v	-s (1)	old	1	2	2.44	2.44	5516
+p2	vcf	v	-s (1)	bcftools	8	3	2.19	2.18	4324
+p2	vcf	v	-s (1)	old	8	3	0.52	3.78	45448
+p2	vcf	v	-s (1)	new	8	3	0.39	2.84	48860
+p2	vcf	v	-s (1)	bcftools	1	3	2.15	2.14	4448
+p2	vcf	v	-s (1)	old	1	3	2.46	2.46	5572
+p2	vcf	v	-s (1)	new	1	3	2.07	2.06	5572
+p2	vcf	v	-G	old	1	1	1.79	1.78	5240
+p2	vcf	v	-G	new	1	1	1.05	1.04	5240
+p2	vcf	v	-G	bcftools	8	1	1.44	1.43	4340
+p2	vcf	v	-G	old	8	1	0.40	2.85	42008
+p2	vcf	v	-G	new	8	1	0.23	1.67	41272
+p2	vcf	v	-G	bcftools	1	1	1.41	1.41	4272
+p2	vcf	v	-G	new	1	2	0.96	.96	5196
+p2	vcf	v	-G	bcftools	8	2	1.42	1.42	4380
+p2	vcf	v	-G	old	8	2	0.38	2.85	42912
+p2	vcf	v	-G	new	8	2	0.24	1.65	44160
+p2	vcf	v	-G	bcftools	1	2	1.48	1.47	4476
+p2	vcf	v	-G	old	1	2	1.81	1.80	5196
+p2	vcf	v	-G	bcftools	8	3	1.44	1.43	4304
+p2	vcf	v	-G	old	8	3	0.45	2.86	44164
+p2	vcf	v	-G	new	8	3	0.25	1.58	45536
+p2	vcf	v	-G	bcftools	1	3	1.41	1.40	4432
+p2	vcf	v	-G	old	1	3	1.83	1.82	5372
+p2	vcf	v	-G	new	1	3	1.01	1.01	5220
+p2	vcf	v	-a	old	1	1	2.42	2.42	6504
+p2	vcf	v	-a	new	1	1	1.81	1.80	5500
+p2	vcf	v	-a	bcftools	8	1	2.12	2.11	3656
+p2	vcf	v	-a	old	8	1	0.66	4.23	51592
+p2	vcf	v	-a	new	8	1	0.47	3.10	51144
+p2	vcf	v	-a	bcftools	1	1	2.07	2.06	3528
+p2	vcf	v	-a	new	1	2	1.77	1.76	5428
+p2	vcf	v	-a	bcftools	8	2	2.24	2.23	3632
+p2	vcf	v	-a	old	8	2	0.54	3.92	46212
+p2	vcf	v	-a	new	8	2	0.38	2.82	45756
+p2	vcf	v	-a	bcftools	1	2	1.99	1.99	3684
+p2	vcf	v	-a	old	1	2	2.38	2.38	6440
+p2	vcf	v	-a	bcftools	8	3	2.00	2.00	3632
+p2	vcf	v	-a	old	8	3	0.53	3.93	47812
+p2	vcf	v	-a	new	8	3	0.40	2.95	47852
+p2	vcf	v	-a	bcftools	1	3	3.26	3.25	3564
+p2	vcf	v	-a	old	1	3	2.41	2.41	6456
+p2	vcf	v	-a	new	1	3	1.87	1.85	5488
+p2	vcf	v	-v snps	old	1	1	1.84	1.83	5196
+p2	vcf	v	-v snps	new	1	1	1.09	1.09	5136
+p2	vcf	v	-v snps	bcftools	8	1	1.49	1.49	3772
+p2	vcf	v	-v snps	old	8	1	0.37	2.68	46100
+p2	vcf	v	-v snps	new	8	1	0.26	1.85	45760
+p2	vcf	v	-v snps	bcftools	1	1	1.56	1.56	3732
+p2	vcf	v	-v snps	new	1	2	1.16	1.15	5120
+p2	vcf	v	-v snps	bcftools	8	2	1.57	1.57	3796
+p2	vcf	v	-v snps	old	8	2	0.42	2.81	42416
+p2	vcf	v	-v snps	new	8	2	0.31	2.01	47968
+p2	vcf	v	-v snps	bcftools	1	2	1.51	1.50	3584
+p2	vcf	v	-v snps	old	1	2	1.74	1.73	5108
+p2	vcf	v	-v snps	bcftools	8	3	1.58	1.57	3716
+p2	vcf	v	-v snps	old	8	3	0.46	2.91	45372
+p2	vcf	v	-v snps	new	8	3	0.32	2.02	52900
+p2	vcf	v	-v snps	bcftools	1	3	1.56	1.54	3724
+p2	vcf	v	-v snps	old	1	3	1.77	1.77	5096
+p2	vcf	v	-v snps	new	1	3	1.17	1.16	5196
+p2	vcf	v	-c 1	old	1	1	2.46	2.46	5412
+p2	vcf	v	-c 1	new	1	1	1.67	1.67	5408
+p2	vcf	v	-c 1	bcftools	8	1	1.86	1.86	3500
+p2	vcf	v	-c 1	old	8	1	0.58	3.79	46180
+p2	vcf	v	-c 1	new	8	1	0.45	2.86	54604
+p2	vcf	v	-c 1	bcftools	1	1	1.81	1.80	3716
+p2	vcf	v	-c 1	new	1	2	1.75	1.74	5400
+p2	vcf	v	-c 1	bcftools	8	2	2.97	2.96	3760
+p2	vcf	v	-c 1	old	8	2	0.58	3.95	45040
+p2	vcf	v	-c 1	new	8	2	0.40	2.86	49352
+p2	vcf	v	-c 1	bcftools	1	2	1.88	1.88	3496
+p2	vcf	v	-c 1	old	1	2	2.34	2.33	5380
+p2	vcf	v	-c 1	bcftools	8	3	1.89	1.89	3704
+p2	vcf	v	-c 1	old	8	3	0.54	3.99	45140
+p2	vcf	v	-c 1	new	8	3	0.39	2.87	46984
+p2	vcf	v	-c 1	bcftools	1	3	1.88	1.87	3572
+p2	vcf	v	-c 1	old	1	3	2.37	2.36	5372
+p2	vcf	v	-c 1	new	1	3	1.75	1.74	5448
+p2	vcf	z	none	old	1	1	1.90	3.15	12128
+p2	vcf	z	none	new	1	1	1.49	2.59	18232
+p2	vcf	z	none	bcftools	8	1	2.32	5.10	5304
+p2	vcf	z	none	old	8	1	0.76	4.92	102536
+p2	vcf	z	none	new	8	1	0.66	3.69	113912
+p2	vcf	z	none	bcftools	1	1	3.84	3.84	3956
+p2	vcf	z	none	new	1	2	1.26	2.39	16156
+p2	vcf	z	none	bcftools	8	2	1.87	4.43	4912
+p2	vcf	z	none	old	8	2	0.73	4.54	105888
+p2	vcf	z	none	new	8	2	0.58	3.57	99932
+p2	vcf	z	none	bcftools	1	2	3.80	3.80	4100
+p2	vcf	z	none	old	1	2	2.03	3.61	11964
+p2	vcf	z	none	bcftools	8	3	1.62	4.21	4992
+p2	vcf	z	none	old	8	3	0.73	4.51	96692
+p2	vcf	z	none	new	8	3	0.61	3.76	105492
+p2	vcf	z	none	bcftools	1	3	3.93	3.92	3916
+p2	vcf	z	none	old	1	3	2.04	3.33	12016
+p2	vcf	z	none	new	1	3	1.36	2.59	14144
+p2	vcf	z	-s (1)	old	1	1	2.50	3.58	10792
+p2	vcf	z	-s (1)	new	1	1	1.82	2.92	10956
+p2	vcf	z	-s (1)	bcftools	8	1	2.57	4.85	5852
+p2	vcf	z	-s (1)	old	8	1	0.77	5.69	78172
+p2	vcf	z	-s (1)	new	8	1	0.64	4.57	89964
+p2	vcf	z	-s (1)	bcftools	1	1	4.12	4.11	4668
+p2	vcf	z	-s (1)	new	1	2	1.85	3.29	10960
+p2	vcf	z	-s (1)	bcftools	8	2	2.68	4.94	5776
+p2	vcf	z	-s (1)	old	8	2	0.76	5.46	71468
+p2	vcf	z	-s (1)	new	8	2	0.61	4.51	100580
+p2	vcf	z	-s (1)	bcftools	1	2	4.12	4.11	4908
+p2	vcf	z	-s (1)	old	1	2	2.45	3.49	10792
+p2	vcf	z	-s (1)	bcftools	8	3	12.32	5.47	5400
+p2	vcf	z	-s (1)	old	8	3	1.25	5.72	86284
+p2	vcf	z	-s (1)	new	8	3	1.23	4.92	100520
+p2	vcf	z	-s (1)	bcftools	1	3	4.29	4.27	4664
+p2	vcf	z	-s (1)	old	1	3	2.70	3.91	10792
+p2	vcf	z	-s (1)	new	1	3	1.94	3.08	10964
+p2	vcf	z	-G	old	1	1	1.92	2.80	10520
+p2	vcf	z	-G	new	1	1	1.03	1.80	10684
+p2	vcf	z	-G	bcftools	8	1	1.64	3.21	5600
+p2	vcf	z	-G	old	8	1	0.60	4.21	66548
+p2	vcf	z	-G	new	8	1	0.45	2.92	94208
+p2	vcf	z	-G	bcftools	1	1	2.92	2.91	4840
+p2	vcf	z	-G	new	1	2	1.30	2.17	10692
+p2	vcf	z	-G	bcftools	8	2	1.53	3.07	5860
+p2	vcf	z	-G	old	8	2	0.56	4.13	67900
+p2	vcf	z	-G	new	8	2	0.41	2.86	92292
+p2	vcf	z	-G	bcftools	1	2	2.90	2.89	4788
+p2	vcf	z	-G	old	1	2	1.84	2.68	10512
+p2	vcf	z	-G	bcftools	8	3	1.48	3.01	5684
+p2	vcf	z	-G	old	8	3	0.57	4.05	77400
+p2	vcf	z	-G	new	8	3	0.41	2.84	85732
+p2	vcf	z	-G	bcftools	1	3	2.91	2.91	4860
+p2	vcf	z	-G	old	1	3	1.91	2.74	10520
+p2	vcf	z	-G	new	1	3	1.02	1.81	12988
+p2	vcf	z	-a	old	1	1	2.79	4.32	13380
+p2	vcf	z	-a	new	1	1	1.84	3.20	13716
+p2	vcf	z	-a	bcftools	8	1	2.17	4.84	5012
+p2	vcf	z	-a	old	8	1	0.81	6.01	97436
+p2	vcf	z	-a	new	8	1	0.68	4.92	115492
+p2	vcf	z	-a	bcftools	1	1	4.37	4.37	4132
+p2	vcf	z	-a	new	1	2	1.85	3.22	13744
+p2	vcf	z	-a	bcftools	8	2	2.27	4.81	5068
+p2	vcf	z	-a	old	8	2	0.89	6.46	86400
+p2	vcf	z	-a	new	8	2	0.70	5.20	95392
+p2	vcf	z	-a	bcftools	1	2	4.51	4.50	4036
+p2	vcf	z	-a	old	1	2	2.54	3.88	14152
+p2	vcf	z	-a	bcftools	8	3	2.37	5.20	5188
+p2	vcf	z	-a	old	8	3	0.87	6.26	87108
+p2	vcf	z	-a	new	8	3	0.69	5.04	101584
+p2	vcf	z	-a	bcftools	1	3	4.52	4.52	4096
+p2	vcf	z	-a	old	1	3	2.54	3.89	13520
+p2	vcf	z	-a	new	1	3	1.85	3.19	13716
+p2	vcf	z	-v snps	old	1	1	1.79	2.70	10496
+p2	vcf	z	-v snps	new	1	1	1.35	2.17	12908
+p2	vcf	z	-v snps	bcftools	8	1	4.75	4.83	5304
+p2	vcf	z	-v snps	old	8	1	3.24	4.35	80544
+p2	vcf	z	-v snps	new	8	1	2.47	2.85	100092
+p2	vcf	z	-v snps	bcftools	1	1	4.05	3.82	4116
+p2	vcf	z	-v snps	new	1	2	1.50	2.73	17468
+p2	vcf	z	-v snps	bcftools	8	2	2.64	4.66	4764
+p2	vcf	z	-v snps	old	8	2	0.71	4.22	74436
+p2	vcf	z	-v snps	new	8	2	0.51	3.28	86052
+p2	vcf	z	-v snps	bcftools	1	2	3.39	3.38	4120
+p2	vcf	z	-v snps	old	1	2	2.01	3.11	10544
+p2	vcf	z	-v snps	bcftools	8	3	1.68	3.58	5228
+p2	vcf	z	-v snps	old	8	3	0.58	4.10	75380
+p2	vcf	z	-v snps	new	8	3	0.48	3.30	99812
+p2	vcf	z	-v snps	bcftools	1	3	3.18	3.18	3948
+p2	vcf	z	-v snps	old	1	3	1.75	2.66	10576
+p2	vcf	z	-v snps	new	1	3	1.24	2.16	13400
+p2	vcf	z	-c 1	old	1	1	2.78	4.34	13240
+p2	vcf	z	-c 1	new	1	1	1.74	3.18	13648
+p2	vcf	z	-c 1	bcftools	8	1	2.16	4.93	5056
+p2	vcf	z	-c 1	old	8	1	0.89	5.76	85656
+p2	vcf	z	-c 1	new	8	1	0.74	4.69	98872
+p2	vcf	z	-c 1	bcftools	1	1	4.15	4.15	4064
+p2	vcf	z	-c 1	new	1	2	1.90	3.49	13588
+p2	vcf	z	-c 1	bcftools	8	2	2.28	4.84	5076
+p2	vcf	z	-c 1	old	8	2	0.94	5.95	78660
+p2	vcf	z	-c 1	new	8	2	0.72	4.94	98540
+p2	vcf	z	-c 1	bcftools	1	2	4.22	4.22	3892
+p2	vcf	z	-c 1	old	1	2	2.49	4.05	13464
+p2	vcf	z	-c 1	bcftools	8	3	1.99	4.55	5024
+p2	vcf	z	-c 1	old	8	3	0.81	5.72	78828
+p2	vcf	z	-c 1	new	8	3	0.65	4.56	101812
+p2	vcf	z	-c 1	bcftools	1	3	4.06	4.06	4124
+p2	vcf	z	-c 1	old	1	3	2.40	3.67	13448
+p2	vcf	z	-c 1	new	1	3	1.65	2.90	13632
+p2	vcf	b	none	old	1	1	2.01	2.94	76364
+p2	vcf	b	none	new	1	1	1.78	2.39	83356
+p2	vcf	b	none	bcftools	8	1	1.14	3.61	5700
+p2	vcf	b	none	old	8	1	0.64	4.06	117016
+p2	vcf	b	none	new	8	1	0.53	3.41	168788
+p2	vcf	b	none	bcftools	1	1	3.34	3.33	3824
+p2	vcf	b	none	new	1	2	1.84	2.28	83204
+p2	vcf	b	none	bcftools	8	2	1.88	4.40	5108
+p2	vcf	b	none	old	8	2	0.69	3.90	125372
+p2	vcf	b	none	new	8	2	0.57	3.28	165228
+p2	vcf	b	none	bcftools	1	2	3.39	3.39	4036
+p2	vcf	b	none	old	1	2	2.06	2.83	76364
+p2	vcf	b	none	bcftools	8	3	1.65	4.38	5604
+p2	vcf	b	none	old	8	3	0.76	4.11	116076
+p2	vcf	b	none	new	8	3	0.60	3.49	169416
+p2	vcf	b	none	bcftools	1	3	3.51	3.51	4064
+p2	vcf	b	none	old	1	3	2.12	3.13	76364
+p2	vcf	b	none	new	1	3	1.90	2.60	83236
+p2	vcf	b	-s (1)	old	1	1	2.10	3.61	11184
+p2	vcf	b	-s (1)	new	1	1	1.67	2.99	18140
+p2	vcf	b	-s (1)	bcftools	8	1	2.02	4.42	5648
+p2	vcf	b	-s (1)	old	8	1	0.69	5.02	76576
+p2	vcf	b	-s (1)	new	8	1	0.56	4.03	115072
+p2	vcf	b	-s (1)	bcftools	1	1	4.05	4.04	4976
+p2	vcf	b	-s (1)	new	1	2	1.51	2.63	18132
+p2	vcf	b	-s (1)	bcftools	8	2	2.03	4.35	5572
+p2	vcf	b	-s (1)	old	8	2	0.66	4.84	73816
+p2	vcf	b	-s (1)	new	8	2	0.57	4.07	102964
+p2	vcf	b	-s (1)	bcftools	1	2	4.06	4.06	4960
+p2	vcf	b	-s (1)	old	1	2	1.85	3.29	13924
+p2	vcf	b	-s (1)	bcftools	8	3	2.08	4.38	5952
+p2	vcf	b	-s (1)	old	8	3	0.69	4.94	83948
+p2	vcf	b	-s (1)	new	8	3	0.55	3.91	110108
+p2	vcf	b	-s (1)	bcftools	1	3	4.26	4.25	4996
+p2	vcf	b	-s (1)	old	1	3	1.90	3.34	13656
+p2	vcf	b	-s (1)	new	1	3	1.80	3.30	18048
+p2	vcf	b	-G	old	1	1	1.81	3.17	13776
+p2	vcf	b	-G	new	1	1	1.26	2.40	15836
+p2	vcf	b	-G	bcftools	8	1	1.92	3.82	5884
+p2	vcf	b	-G	old	8	1	0.60	3.70	70420
+p2	vcf	b	-G	new	8	1	0.46	2.77	106032
+p2	vcf	b	-G	bcftools	1	1	2.75	2.75	4848
+p2	vcf	b	-G	new	1	2	1.47	2.67	17904
+p2	vcf	b	-G	bcftools	8	2	1.25	3.04	6104
+p2	vcf	b	-G	old	8	2	0.55	3.87	72668
+p2	vcf	b	-G	new	8	2	0.41	2.81	101676
+p2	vcf	b	-G	bcftools	1	2	2.72	2.71	4892
+p2	vcf	b	-G	old	1	2	1.55	2.60	10928
+p2	vcf	b	-G	bcftools	8	3	1.29	3.12	6036
+p2	vcf	b	-G	old	8	3	0.58	3.79	75920
+p2	vcf	b	-G	new	8	3	0.43	2.97	101892
+p2	vcf	b	-G	bcftools	1	3	2.70	2.69	4724
+p2	vcf	b	-G	old	1	3	1.52	2.54	10928
+p2	vcf	b	-G	new	1	3	1.10	1.82	17688
+p2	vcf	b	-a	old	1	1	1.97	3.50	13956
+p2	vcf	b	-a	new	1	1	1.68	2.90	18168
+p2	vcf	b	-a	bcftools	8	1	1.91	4.73	4888
+p2	vcf	b	-a	old	8	1	0.72	5.32	76048
+p2	vcf	b	-a	new	8	1	0.60	4.27	117560
+p2	vcf	b	-a	bcftools	1	1	4.25	4.24	4216
+p2	vcf	b	-a	new	1	2	1.68	2.85	18216
+p2	vcf	b	-a	bcftools	8	2	1.93	4.89	4968
+p2	vcf	b	-a	old	8	2	0.76	5.32	85120
+p2	vcf	b	-a	new	8	2	0.66	4.26	106124
+p2	vcf	b	-a	bcftools	1	2	4.32	4.31	3980
+p2	vcf	b	-a	old	1	2	1.98	3.59	13996
+p2	vcf	b	-a	bcftools	8	3	1.93	4.74	5028
+p2	vcf	b	-a	old	8	3	0.73	5.21	81032
+p2	vcf	b	-a	new	8	3	0.66	4.18	116184
+p2	vcf	b	-a	bcftools	1	3	4.29	4.28	4144
+p2	vcf	b	-a	old	1	3	1.94	3.50	14016
+p2	vcf	b	-a	new	1	3	1.60	2.88	18216
+p2	vcf	b	-v snps	old	1	1	1.30	2.37	14024
+p2	vcf	b	-v snps	new	1	1	1.65	2.50	17552
+p2	vcf	b	-v snps	bcftools	8	1	3.16	3.94	6740
+p2	vcf	b	-v snps	old	8	1	4.26	3.87	66904
+p2	vcf	b	-v snps	new	8	1	2.33	2.76	106596
+p2	vcf	b	-v snps	bcftools	1	1	2.83	2.83	4092
+p2	vcf	b	-v snps	new	1	2	1.17	2.00	17628
+p2	vcf	b	-v snps	bcftools	8	2	1.23	3.13	5256
+p2	vcf	b	-v snps	old	8	2	0.59	3.59	74724
+p2	vcf	b	-v snps	new	8	2	0.48	2.94	104764
+p2	vcf	b	-v snps	bcftools	1	2	2.91	2.91	3948
+p2	vcf	b	-v snps	old	1	2	1.49	2.60	11420
+p2	vcf	b	-v snps	bcftools	8	3	1.45	3.46	5144
+p2	vcf	b	-v snps	old	8	3	0.64	3.56	76288
+p2	vcf	b	-v snps	new	8	3	0.54	3.12	100004
+p2	vcf	b	-v snps	bcftools	1	3	2.92	2.91	4056
+p2	vcf	b	-v snps	old	1	3	2.03	3.56	11424
+p2	vcf	b	-v snps	new	1	3	1.58	2.91	17864
+p2	vcf	b	-c 1	old	1	1	2.48	4.45	17692
+p2	vcf	b	-c 1	new	1	1	1.95	3.10	18084
+p2	vcf	b	-c 1	bcftools	8	1	2.03	4.82	4936
+p2	vcf	b	-c 1	old	8	1	0.73	4.68	80616
+p2	vcf	b	-c 1	new	8	1	0.61	4.12	122700
+p2	vcf	b	-c 1	bcftools	1	1	3.99	3.98	4196
+p2	vcf	b	-c 1	new	1	2	1.88	3.19	18088
+p2	vcf	b	-c 1	bcftools	8	2	1.77	4.42	4924
+p2	vcf	b	-c 1	old	8	2	0.66	4.81	78388
+p2	vcf	b	-c 1	new	8	2	0.56	4.02	116344
+p2	vcf	b	-c 1	bcftools	1	2	3.98	3.97	4196
+p2	vcf	b	-c 1	old	1	2	1.82	3.31	13956
+p2	vcf	b	-c 1	bcftools	8	3	1.67	4.21	5172
+p2	vcf	b	-c 1	old	8	3	0.65	4.80	92280
+p2	vcf	b	-c 1	new	8	3	0.58	3.98	112852
+p2	vcf	b	-c 1	bcftools	1	3	3.88	3.87	4268
+p2	vcf	b	-c 1	old	1	3	1.76	3.20	13876
+p2	vcf	b	-c 1	new	1	3	1.56	2.65	18092
+p2	vcf	u	none	old	1	1	1.49	1.30	75864
+p2	vcf	u	none	new	1	1	0.78	.79	79816
+p2	vcf	u	none	bcftools	8	1	1.20	1.21	3976
+p2	vcf	u	none	old	8	1	0.33	1.81	118296
+p2	vcf	u	none	new	8	1	0.23	1.25	119824
+p2	vcf	u	none	bcftools	1	1	1.18	1.17	3520
+p2	vcf	u	none	new	1	2	0.81	.83	79688
+p2	vcf	u	none	bcftools	8	2	1.18	1.19	4280
+p2	vcf	u	none	old	8	2	0.32	1.76	117968
+p2	vcf	u	none	new	8	2	0.26	1.22	125656
+p2	vcf	u	none	bcftools	1	2	1.30	1.29	3760
+p2	vcf	u	none	old	1	2	1.92	1.94	76004
+p2	vcf	u	none	bcftools	8	3	1.31	1.31	3940
+p2	vcf	u	none	old	8	3	0.33	1.81	118124
+p2	vcf	u	none	new	8	3	0.24	1.24	125800
+p2	vcf	u	none	bcftools	1	3	1.18	1.17	3728
+p2	vcf	u	none	old	1	3	1.24	1.26	75872
+p2	vcf	u	none	new	1	3	0.79	.80	79676
+p2	vcf	u	-s (1)	old	1	1	1.81	1.82	12688
+p2	vcf	u	-s (1)	new	1	1	1.22	1.25	11868
+p2	vcf	u	-s (1)	bcftools	8	1	2.05	2.06	5032
+p2	vcf	u	-s (1)	old	8	1	0.45	2.81	58944
+p2	vcf	u	-s (1)	new	8	1	0.32	2.01	75476
+p2	vcf	u	-s (1)	bcftools	1	1	1.90	1.90	4724
+p2	vcf	u	-s (1)	new	1	2	1.18	1.20	11844
+p2	vcf	u	-s (1)	bcftools	8	2	2.12	2.14	4668
+p2	vcf	u	-s (1)	old	8	2	0.39	2.79	55024
+p2	vcf	u	-s (1)	new	8	2	0.29	2.03	64460
+p2	vcf	u	-s (1)	bcftools	1	2	1.92	1.92	4592
+p2	vcf	u	-s (1)	old	1	2	1.85	1.87	12780
+p2	vcf	u	-s (1)	bcftools	8	3	2.12	2.13	5056
+p2	vcf	u	-s (1)	old	8	3	0.39	2.78	56484
+p2	vcf	u	-s (1)	new	8	3	0.27	1.88	62632
+p2	vcf	u	-s (1)	bcftools	1	3	1.91	1.90	4592
+p2	vcf	u	-s (1)	old	1	3	1.78	1.80	12728
+p2	vcf	u	-s (1)	new	1	3	1.16	1.18	11848
+p2	vcf	u	-G	old	1	1	1.46	1.47	12420
+p2	vcf	u	-G	new	1	1	0.76	.77	11056
+p2	vcf	u	-G	bcftools	8	1	1.26	1.27	4836
+p2	vcf	u	-G	old	8	1	0.33	2.31	50380
+p2	vcf	u	-G	new	8	1	0.18	1.23	62412
+p2	vcf	u	-G	bcftools	1	1	1.15	1.15	4536
+p2	vcf	u	-G	new	1	2	0.76	.77	11132
+p2	vcf	u	-G	bcftools	8	2	1.25	1.25	4976
+p2	vcf	u	-G	old	8	2	0.33	2.31	52944
+p2	vcf	u	-G	new	8	2	0.18	1.28	54256
+p2	vcf	u	-G	bcftools	1	2	1.21	1.20	4232
+p2	vcf	u	-G	old	1	2	2.14	2.15	12496
+p2	vcf	u	-G	bcftools	8	3	1.26	1.26	4988
+p2	vcf	u	-G	old	8	3	0.32	2.29	53368
+p2	vcf	u	-G	new	8	3	0.19	1.26	67544
+p2	vcf	u	-G	bcftools	1	3	1.17	1.16	4536
+p2	vcf	u	-G	old	1	3	1.49	1.50	12492
+p2	vcf	u	-G	new	1	3	0.77	.78	11056
+p2	vcf	u	-a	old	1	1	1.84	1.86	12824
+p2	vcf	u	-a	new	1	1	1.24	1.26	11788
+p2	vcf	u	-a	bcftools	8	1	1.90	1.91	4188
+p2	vcf	u	-a	old	8	1	0.45	2.94	64584
+p2	vcf	u	-a	new	8	1	0.31	2.01	70968
+p2	vcf	u	-a	bcftools	1	1	1.82	1.81	3788
+p2	vcf	u	-a	new	1	2	1.25	1.27	11788
+p2	vcf	u	-a	bcftools	8	2	1.95	1.95	3936
+p2	vcf	u	-a	old	8	2	4.17	2.89	71664
+p2	vcf	u	-a	new	8	2	1.39	2.02	97696
+p2	vcf	u	-a	bcftools	1	2	2.92	2.59	3780
+p2	vcf	u	-a	old	1	2	3.44	3.01	12740
+p2	vcf	u	-a	bcftools	8	3	3.52	3.23	4428
+p2	vcf	u	-a	old	8	3	1.94	2.80	62596
+p2	vcf	u	-a	new	8	3	0.65	1.82	74436
+p2	vcf	u	-a	bcftools	1	3	1.87	1.86	3828
+p2	vcf	u	-a	old	1	3	1.79	1.82	12644
+p2	vcf	u	-a	new	1	3	1.17	1.19	11772
+p2	vcf	u	-v snps	old	1	1	1.28	1.30	12720
+p2	vcf	u	-v snps	new	1	1	0.79	.81	11008
+p2	vcf	u	-v snps	bcftools	8	1	1.17	1.17	4224
+p2	vcf	u	-v snps	old	8	1	0.34	2.02	54136
+p2	vcf	u	-v snps	new	8	1	0.21	1.34	56264
+p2	vcf	u	-v snps	bcftools	1	1	1.14	1.13	3772
+p2	vcf	u	-v snps	new	1	2	0.78	.79	10916
+p2	vcf	u	-v snps	bcftools	8	2	1.19	1.19	3912
+p2	vcf	u	-v snps	old	8	2	0.36	2.05	53688
+p2	vcf	u	-v snps	new	8	2	0.24	1.37	76356
+p2	vcf	u	-v snps	bcftools	1	2	1.21	1.19	3772
+p2	vcf	u	-v snps	old	1	2	1.30	1.32	12964
+p2	vcf	u	-v snps	bcftools	8	3	1.19	1.19	4228
+p2	vcf	u	-v snps	old	8	3	0.31	1.95	57212
+p2	vcf	u	-v snps	new	8	3	0.23	1.34	64308
+p2	vcf	u	-v snps	bcftools	1	3	1.20	1.20	3772
+p2	vcf	u	-v snps	old	1	3	1.30	1.32	12716
+p2	vcf	u	-v snps	new	1	3	0.84	.86	10908
+p2	vcf	u	-c 1	old	1	1	1.71	1.74	12764
+p2	vcf	u	-c 1	new	1	1	1.10	1.12	11740
+p2	vcf	u	-c 1	bcftools	8	1	1.76	1.77	3936
+p2	vcf	u	-c 1	old	8	1	0.41	2.57	59696
+p2	vcf	u	-c 1	new	8	1	0.30	1.85	61208
+p2	vcf	u	-c 1	bcftools	1	1	1.64	1.64	3824
+p2	vcf	u	-c 1	new	1	2	1.11	1.13	11724
+p2	vcf	u	-c 1	bcftools	8	2	1.71	1.73	4232
+p2	vcf	u	-c 1	old	8	2	0.39	2.74	59012
+p2	vcf	u	-c 1	new	8	2	0.26	1.78	55372
+p2	vcf	u	-c 1	bcftools	1	2	1.64	1.62	3804
+p2	vcf	u	-c 1	old	1	2	1.67	1.69	12704
+p2	vcf	u	-c 1	bcftools	8	3	1.71	1.72	4288
+p2	vcf	u	-c 1	old	8	3	0.37	2.62	53104
+p2	vcf	u	-c 1	new	8	3	0.27	1.89	59196
+p2	vcf	u	-c 1	bcftools	1	3	1.59	1.59	3792
+p2	vcf	u	-c 1	old	1	3	1.71	1.74	12604
+p2	vcf	u	-c 1	new	1	3	1.09	1.12	11888
+p2	vcf.gz	v	none	old	1	1	1.73	1.70	13272
+p2	vcf.gz	v	none	new	1	1	1.03	1.14	12940
+p2	vcf.gz	v	none	bcftools	8	1	1.44	1.59	8880
+p2	vcf.gz	v	none	old	8	1	0.37	2.38	95528
+p2	vcf.gz	v	none	new	8	1	0.28	1.79	94412
+p2	vcf.gz	v	none	bcftools	1	1	1.44	1.43	6792
+p2	vcf.gz	v	none	new	1	2	0.97	1.09	13060
+p2	vcf.gz	v	none	bcftools	8	2	1.40	1.62	9172
+p2	vcf.gz	v	none	old	8	2	0.35	2.36	94240
+p2	vcf.gz	v	none	new	8	2	0.26	1.73	98688
+p2	vcf.gz	v	none	bcftools	1	2	1.40	1.39	6772
+p2	vcf.gz	v	none	old	1	2	1.56	1.68	13196
+p2	vcf.gz	v	none	bcftools	8	3	1.35	1.55	9224
+p2	vcf.gz	v	none	old	8	3	0.36	2.45	92472
+p2	vcf.gz	v	none	new	8	3	0.26	1.71	96404
+p2	vcf.gz	v	none	bcftools	1	3	1.43	1.42	6712
+p2	vcf.gz	v	none	old	1	3	1.54	1.67	13148
+p2	vcf.gz	v	none	new	1	3	0.96	1.09	12992
+p2	vcf.gz	v	-s (1)	old	1	1	1.98	2.11	12048
+p2	vcf.gz	v	-s (1)	new	1	1	1.44	1.57	12784
+p2	vcf.gz	v	-s (1)	bcftools	8	1	3.28	3.47	9684
+p2	vcf.gz	v	-s (1)	old	8	1	0.48	3.30	80400
+p2	vcf.gz	v	-s (1)	new	8	1	0.36	2.43	85152
+p2	vcf.gz	v	-s (1)	bcftools	1	1	1.80	1.79	7104
+p2	vcf.gz	v	-s (1)	new	1	2	1.38	1.49	12772
+p2	vcf.gz	v	-s (1)	bcftools	8	2	1.79	1.99	9636
+p2	vcf.gz	v	-s (1)	old	8	2	0.46	3.16	83180
+p2	vcf.gz	v	-s (1)	new	8	2	0.35	2.46	94348
+p2	vcf.gz	v	-s (1)	bcftools	1	2	1.81	1.80	7064
+p2	vcf.gz	v	-s (1)	old	1	2	1.95	2.07	12052
+p2	vcf.gz	v	-s (1)	bcftools	8	3	1.74	1.92	9788
+p2	vcf.gz	v	-s (1)	old	8	3	0.48	3.15	83556
+p2	vcf.gz	v	-s (1)	new	8	3	0.34	2.45	87704
+p2	vcf.gz	v	-s (1)	bcftools	1	3	1.84	1.84	7024
+p2	vcf.gz	v	-s (1)	old	1	3	1.97	2.10	12052
+p2	vcf.gz	v	-s (1)	new	1	3	2.35	2.47	12748
+p2	vcf.gz	v	-G	old	1	1	1.44	1.55	11772
+p2	vcf.gz	v	-G	new	1	1	0.77	.88	12276
+p2	vcf.gz	v	-G	bcftools	8	1	1.13	1.33	9656
+p2	vcf.gz	v	-G	old	8	1	0.35	2.36	78612
+p2	vcf.gz	v	-G	new	8	1	0.30	1.39	89572
+p2	vcf.gz	v	-G	bcftools	1	1	1.26	1.25	7080
+p2	vcf.gz	v	-G	new	1	2	0.83	.95	12188
+p2	vcf.gz	v	-G	bcftools	8	2	1.15	1.37	9564
+p2	vcf.gz	v	-G	old	8	2	0.34	2.38	81172
+p2	vcf.gz	v	-G	new	8	2	0.25	1.42	99304
+p2	vcf.gz	v	-G	bcftools	1	2	1.28	1.28	7108
+p2	vcf.gz	v	-G	old	1	2	1.48	1.61	11816
+p2	vcf.gz	v	-G	bcftools	8	3	1.26	1.47	9564
+p2	vcf.gz	v	-G	old	8	3	0.35	2.36	79560
+p2	vcf.gz	v	-G	new	8	3	0.31	1.35	90776
+p2	vcf.gz	v	-G	bcftools	1	3	1.32	1.32	7080
+p2	vcf.gz	v	-G	old	1	3	1.47	1.59	11736
+p2	vcf.gz	v	-G	new	1	3	0.82	.95	12240
+p2	vcf.gz	v	-a	old	1	1	1.98	2.10	13016
+p2	vcf.gz	v	-a	new	1	1	1.42	1.55	12832
+p2	vcf.gz	v	-a	bcftools	8	1	1.73	1.95	9192
+p2	vcf.gz	v	-a	old	8	1	0.48	3.32	86500
+p2	vcf.gz	v	-a	new	8	1	0.42	2.36	95144
+p2	vcf.gz	v	-a	bcftools	1	1	1.93	1.92	6560
+p2	vcf.gz	v	-a	new	1	2	1.49	1.61	12832
+p2	vcf.gz	v	-a	bcftools	8	2	2.65	2.73	9340
+p2	vcf.gz	v	-a	old	8	2	0.95	3.50	87484
+p2	vcf.gz	v	-a	new	8	2	0.56	2.49	94668
+p2	vcf.gz	v	-a	bcftools	1	2	2.18	2.18	6840
+p2	vcf.gz	v	-a	old	1	2	1.98	2.11	13020
+p2	vcf.gz	v	-a	bcftools	8	3	1.71	1.88	9084
+p2	vcf.gz	v	-a	old	8	3	0.48	3.40	82712
+p2	vcf.gz	v	-a	new	8	3	0.37	2.30	87192
+p2	vcf.gz	v	-a	bcftools	1	3	1.74	1.73	6756
+p2	vcf.gz	v	-a	old	1	3	1.98	2.11	12988
+p2	vcf.gz	v	-a	new	1	3	1.43	1.56	12992
+p2	vcf.gz	v	-v snps	old	1	1	1.38	1.50	11896
+p2	vcf.gz	v	-v snps	new	1	1	0.96	1.08	12192
+p2	vcf.gz	v	-v snps	bcftools	8	1	2.18	2.35	8984
+p2	vcf.gz	v	-v snps	old	8	1	0.41	2.22	80620
+p2	vcf.gz	v	-v snps	new	8	1	0.25	1.68	90396
+p2	vcf.gz	v	-v snps	bcftools	1	1	1.40	1.39	6524
+p2	vcf.gz	v	-v snps	new	1	2	0.95	1.07	12192
+p2	vcf.gz	v	-v snps	bcftools	8	2	1.20	1.37	9328
+p2	vcf.gz	v	-v snps	old	8	2	0.34	2.30	82532
+p2	vcf.gz	v	-v snps	new	8	2	0.26	1.65	87628
+p2	vcf.gz	v	-v snps	bcftools	1	2	1.33	1.32	6784
+p2	vcf.gz	v	-v snps	old	1	2	1.42	1.54	11780
+p2	vcf.gz	v	-v snps	bcftools	8	3	1.24	1.45	9392
+p2	vcf.gz	v	-v snps	old	8	3	0.32	2.26	82004
+p2	vcf.gz	v	-v snps	new	8	3	0.25	1.73	83700
+p2	vcf.gz	v	-v snps	bcftools	1	3	1.32	1.32	6600
+p2	vcf.gz	v	-v snps	old	1	3	1.42	1.55	11740
+p2	vcf.gz	v	-v snps	new	1	3	0.95	1.08	12232
+p2	vcf.gz	v	-c 1	old	1	1	1.88	2.00	12012
+p2	vcf.gz	v	-c 1	new	1	1	1.32	1.45	12740
+p2	vcf.gz	v	-c 1	bcftools	8	1	1.57	1.78	9220
+p2	vcf.gz	v	-c 1	old	8	1	0.44	3.05	81064
+p2	vcf.gz	v	-c 1	new	8	1	0.33	2.25	89440
+p2	vcf.gz	v	-c 1	bcftools	1	1	1.59	1.58	6712
+p2	vcf.gz	v	-c 1	new	1	2	1.35	1.47	12808
+p2	vcf.gz	v	-c 1	bcftools	8	2	1.58	1.80	9180
+p2	vcf.gz	v	-c 1	old	8	2	0.43	3.09	81300
+p2	vcf.gz	v	-c 1	new	8	2	0.34	2.26	89288
+p2	vcf.gz	v	-c 1	bcftools	1	2	1.60	1.60	6596
+p2	vcf.gz	v	-c 1	old	1	2	1.84	1.95	12108
+p2	vcf.gz	v	-c 1	bcftools	8	3	1.50	1.68	9248
+p2	vcf.gz	v	-c 1	old	8	3	0.43	3.01	80060
+p2	vcf.gz	v	-c 1	new	8	3	0.32	2.25	93328
+p2	vcf.gz	v	-c 1	bcftools	1	3	1.59	1.58	6608
+p2	vcf.gz	v	-c 1	old	1	3	1.89	2.02	12056
+p2	vcf.gz	v	-c 1	new	1	3	1.32	1.45	12756
+p2	vcf.gz	v	-r (3 contigs)	old	1	1	0.26	.25	17180
+p2	vcf.gz	v	-r (3 contigs)	new	1	1	0.19	.18	18216
+p2	vcf.gz	v	-r (3 contigs)	bcftools	8	1	0.29	.33	11552
+p2	vcf.gz	v	-r (3 contigs)	old	8	1	0.09	.43	54052
+p2	vcf.gz	v	-r (3 contigs)	new	8	1	0.09	.31	57520
+p2	vcf.gz	v	-r (3 contigs)	bcftools	1	1	0.28	.27	9768
+p2	vcf.gz	v	-r (3 contigs)	new	1	2	0.19	.18	18152
+p2	vcf.gz	v	-r (3 contigs)	bcftools	8	2	0.39	.43	12084
+p2	vcf.gz	v	-r (3 contigs)	old	8	2	0.11	.39	55892
+p2	vcf.gz	v	-r (3 contigs)	new	8	2	0.10	.32	58768
+p2	vcf.gz	v	-r (3 contigs)	bcftools	1	2	0.29	.28	9812
+p2	vcf.gz	v	-r (3 contigs)	old	1	2	0.26	.26	17008
+p2	vcf.gz	v	-r (3 contigs)	bcftools	8	3	0.34	.37	11608
+p2	vcf.gz	v	-r (3 contigs)	old	8	3	0.09	.44	54836
+p2	vcf.gz	v	-r (3 contigs)	new	8	3	0.10	.32	57572
+p2	vcf.gz	v	-r (3 contigs)	bcftools	1	3	0.27	.26	9756
+p2	vcf.gz	v	-r (3 contigs)	old	1	3	0.26	.25	17148
+p2	vcf.gz	v	-r (3 contigs)	new	1	3	0.19	.18	18232
+p2	vcf.gz	z	none	old	1	1	1.57	2.64	18504
+p2	vcf.gz	z	none	new	1	1	1.01	2.07	20884
+p2	vcf.gz	z	none	bcftools	8	1	2.17	4.26	10312
+p2	vcf.gz	z	none	old	8	1	0.55	3.86	131544
+p2	vcf.gz	z	none	new	8	1	0.50	3.22	160188
+p2	vcf.gz	z	none	bcftools	1	1	3.22	3.22	6796
+p2	vcf.gz	z	none	new	1	2	1.00	2.06	20860
+p2	vcf.gz	z	none	bcftools	8	2	1.28	3.75	10904
+p2	vcf.gz	z	none	old	8	2	0.56	3.78	131280
+p2	vcf.gz	z	none	new	8	2	0.54	3.12	170200
+p2	vcf.gz	z	none	bcftools	1	2	3.22	3.22	6644
+p2	vcf.gz	z	none	old	1	2	1.61	2.70	18544
+p2	vcf.gz	z	none	bcftools	8	3	1.41	3.68	11040
+p2	vcf.gz	z	none	old	8	3	0.56	3.83	120228
+p2	vcf.gz	z	none	new	8	3	0.48	3.18	154660
+p2	vcf.gz	z	none	bcftools	1	3	3.22	3.22	6528
+p2	vcf.gz	z	none	old	1	3	1.57	2.66	18520
+p2	vcf.gz	z	none	new	1	3	1.09	2.11	24796
+p2	vcf.gz	z	-s (1)	old	1	1	2.01	3.08	17360
+p2	vcf.gz	z	-s (1)	new	1	1	1.49	2.82	17968
+p2	vcf.gz	z	-s (1)	bcftools	8	1	1.75	3.59	11644
+p2	vcf.gz	z	-s (1)	old	8	1	0.63	4.42	105384
+p2	vcf.gz	z	-s (1)	new	8	1	0.56	3.74	119160
+p2	vcf.gz	z	-s (1)	bcftools	1	1	3.37	3.36	7096
+p2	vcf.gz	z	-s (1)	new	1	2	1.48	2.45	18004
+p2	vcf.gz	z	-s (1)	bcftools	8	2	2.64	4.99	11084
+p2	vcf.gz	z	-s (1)	old	8	2	0.62	4.36	107784
+p2	vcf.gz	z	-s (1)	new	8	2	0.53	3.68	146032
+p2	vcf.gz	z	-s (1)	bcftools	1	2	3.42	3.42	6912
+p2	vcf.gz	z	-s (1)	old	1	2	2.53	3.88	17388
+p2	vcf.gz	z	-s (1)	bcftools	8	3	2.32	4.56	11580
+p2	vcf.gz	z	-s (1)	old	8	3	0.62	4.50	109836
+p2	vcf.gz	z	-s (1)	new	8	3	0.63	3.71	143488
+p2	vcf.gz	z	-s (1)	bcftools	1	3	3.40	3.40	7064
+p2	vcf.gz	z	-s (1)	old	1	3	2.02	2.99	17360
+p2	vcf.gz	z	-s (1)	new	1	3	1.50	2.53	18032
+p2	vcf.gz	z	-G	old	1	1	1.60	2.39	17000
+p2	vcf.gz	z	-G	new	1	1	1.26	2.29	17624
+p2	vcf.gz	z	-G	bcftools	8	1	1.92	3.28	11124
+p2	vcf.gz	z	-G	old	8	1	1.42	3.12	104960
+p2	vcf.gz	z	-G	new	8	1	0.80	2.58	111920
+p2	vcf.gz	z	-G	bcftools	1	1	3.00	3.00	7084
+p2	vcf.gz	z	-G	new	1	2	1.55	2.34	17648
+p2	vcf.gz	z	-G	bcftools	8	2	1.70	3.41	11700
+p2	vcf.gz	z	-G	old	8	2	0.60	3.51	108304
+p2	vcf.gz	z	-G	new	8	2	0.41	2.56	144668
+p2	vcf.gz	z	-G	bcftools	1	2	2.47	2.46	7100
+p2	vcf.gz	z	-G	old	1	2	1.51	2.25	17092
+p2	vcf.gz	z	-G	bcftools	8	3	1.20	2.77	11888
+p2	vcf.gz	z	-G	old	8	3	0.49	3.30	103836
+p2	vcf.gz	z	-G	new	8	3	0.45	2.37	135464
+p2	vcf.gz	z	-G	bcftools	1	3	2.46	2.45	7108
+p2	vcf.gz	z	-G	old	1	3	1.49	2.23	17044
+p2	vcf.gz	z	-G	new	1	3	0.85	1.57	17428
+p2	vcf.gz	z	-a	old	1	1	2.05	3.67	20560
+p2	vcf.gz	z	-a	new	1	1	1.62	3.15	24840
+p2	vcf.gz	z	-a	bcftools	8	1	1.67	4.29	10840
+p2	vcf.gz	z	-a	old	8	1	0.70	4.94	111024
+p2	vcf.gz	z	-a	new	8	1	0.57	4.07	137084
+p2	vcf.gz	z	-a	bcftools	1	1	3.67	3.67	6768
+p2	vcf.gz	z	-a	new	1	2	1.69	3.22	24820
+p2	vcf.gz	z	-a	bcftools	8	2	1.63	4.09	11096
+p2	vcf.gz	z	-a	old	8	2	0.70	4.91	114880
+p2	vcf.gz	z	-a	new	8	2	0.57	4.09	138320
+p2	vcf.gz	z	-a	bcftools	1	2	3.68	3.67	6840
+p2	vcf.gz	z	-a	old	1	2	2.05	3.66	20560
+p2	vcf.gz	z	-a	bcftools	8	3	3.13	5.31	10404
+p2	vcf.gz	z	-a	old	8	3	0.70	4.90	116104
+p2	vcf.gz	z	-a	new	8	3	0.58	4.04	151736
+p2	vcf.gz	z	-a	bcftools	1	3	3.68	3.68	6832
+p2	vcf.gz	z	-a	old	1	3	2.07	3.73	20700
+p2	vcf.gz	z	-a	new	1	3	1.69	3.22	24880
+p2	vcf.gz	z	-v snps	old	1	1	1.48	2.66	19660
+p2	vcf.gz	z	-v snps	new	1	1	1.13	2.17	23996
+p2	vcf.gz	z	-v snps	bcftools	8	1	1.24	3.07	11024
+p2	vcf.gz	z	-v snps	old	8	1	0.49	3.38	106016
+p2	vcf.gz	z	-v snps	new	8	1	0.48	2.70	153000
+p2	vcf.gz	z	-v snps	bcftools	1	1	2.73	2.73	6780
+p2	vcf.gz	z	-v snps	new	1	2	1.12	2.16	24028
+p2	vcf.gz	z	-v snps	bcftools	8	2	2.34	3.92	10492
+p2	vcf.gz	z	-v snps	old	8	2	0.49	3.32	107532
+p2	vcf.gz	z	-v snps	new	8	2	0.42	2.80	142984
+p2	vcf.gz	z	-v snps	bcftools	1	2	2.73	2.73	6636
+p2	vcf.gz	z	-v snps	old	1	2	1.48	2.63	19632
+p2	vcf.gz	z	-v snps	bcftools	8	3	1.34	3.19	10544
+p2	vcf.gz	z	-v snps	old	8	3	0.51	3.44	104820
+p2	vcf.gz	z	-v snps	new	8	3	0.45	2.77	148624
+p2	vcf.gz	z	-v snps	bcftools	1	3	2.75	2.74	6804
+p2	vcf.gz	z	-v snps	old	1	3	1.44	2.63	19616
+p2	vcf.gz	z	-v snps	new	1	3	1.13	2.17	24072
+p2	vcf.gz	z	-c 1	old	1	1	1.94	3.51	19888
+p2	vcf.gz	z	-c 1	new	1	1	1.54	2.98	24748
+p2	vcf.gz	z	-c 1	bcftools	8	1	2.50	5.21	11084
+p2	vcf.gz	z	-c 1	old	8	1	0.68	4.89	109892
+p2	vcf.gz	z	-c 1	new	8	1	0.57	4.10	137768
+p2	vcf.gz	z	-c 1	bcftools	1	1	3.53	3.52	6828
+p2	vcf.gz	z	-c 1	new	1	2	1.58	3.02	24792
+p2	vcf.gz	z	-c 1	bcftools	8	2	1.53	3.92	10900
+p2	vcf.gz	z	-c 1	old	8	2	0.69	4.87	111280
+p2	vcf.gz	z	-c 1	new	8	2	0.57	4.09	159348
+p2	vcf.gz	z	-c 1	bcftools	1	2	3.45	3.44	6776
+p2	vcf.gz	z	-c 1	old	1	2	2.52	4.10	17292
+p2	vcf.gz	z	-c 1	bcftools	8	3	2.71	4.81	10440
+p2	vcf.gz	z	-c 1	old	8	3	0.68	4.93	114012
+p2	vcf.gz	z	-c 1	new	8	3	0.56	3.99	136244
+p2	vcf.gz	z	-c 1	bcftools	1	3	3.44	3.43	6796
+p2	vcf.gz	z	-c 1	old	1	3	1.97	3.56	19872
+p2	vcf.gz	z	-c 1	new	1	3	1.37	2.52	20820
+p2	vcf.gz	z	-r (3 contigs)	old	1	1	0.37	.57	23472
+p2	vcf.gz	z	-r (3 contigs)	new	1	1	0.30	.50	20776
+p2	vcf.gz	z	-r (3 contigs)	bcftools	8	1	0.42	.83	13448
+p2	vcf.gz	z	-r (3 contigs)	old	8	1	0.14	.70	72576
+p2	vcf.gz	z	-r (3 contigs)	new	8	1	0.13	.60	76032
+p2	vcf.gz	z	-r (3 contigs)	bcftools	1	1	0.57	.56	9796
+p2	vcf.gz	z	-r (3 contigs)	new	1	2	0.22	.34	20772
+p2	vcf.gz	z	-r (3 contigs)	bcftools	8	2	0.28	.67	13204
+p2	vcf.gz	z	-r (3 contigs)	old	8	2	0.15	.73	74636
+p2	vcf.gz	z	-r (3 contigs)	new	8	2	0.16	.59	79268
+p2	vcf.gz	z	-r (3 contigs)	bcftools	1	2	0.56	.56	9876
+p2	vcf.gz	z	-r (3 contigs)	old	1	2	0.38	.59	23508
+p2	vcf.gz	z	-r (3 contigs)	bcftools	8	3	0.42	.83	13156
+p2	vcf.gz	z	-r (3 contigs)	old	8	3	0.15	.70	70144
+p2	vcf.gz	z	-r (3 contigs)	new	8	3	0.14	.59	78132
+p2	vcf.gz	z	-r (3 contigs)	bcftools	1	3	0.57	.56	9664
+p2	vcf.gz	z	-r (3 contigs)	old	1	3	0.37	.57	23472
+p2	vcf.gz	z	-r (3 contigs)	new	1	3	0.31	.47	23240
+p2	vcf.gz	b	none	old	1	1	1.87	2.88	87104
+p2	vcf.gz	b	none	new	1	1	1.67	2.40	96976
+p2	vcf.gz	b	none	bcftools	8	1	1.13	3.47	11140
+p2	vcf.gz	b	none	old	8	1	0.60	3.47	176024
+p2	vcf.gz	b	none	new	8	1	0.49	3.07	234212
+p2	vcf.gz	b	none	bcftools	1	1	2.87	2.86	6652
+p2	vcf.gz	b	none	new	1	2	2.05	2.57	97072
+p2	vcf.gz	b	none	bcftools	8	2	2.09	3.87	13336
+p2	vcf.gz	b	none	old	8	2	1.49	3.38	181204
+p2	vcf.gz	b	none	new	8	2	0.87	2.80	230812
+p2	vcf.gz	b	none	bcftools	1	2	3.53	3.53	6728
+p2	vcf.gz	b	none	old	1	2	1.58	2.23	87140
+p2	vcf.gz	b	none	bcftools	8	3	0.94	3.42	10552
+p2	vcf.gz	b	none	old	8	3	0.56	3.49	163588
+p2	vcf.gz	b	none	new	8	3	0.49	3.10	234712
+p2	vcf.gz	b	none	bcftools	1	3	2.85	2.84	6560
+p2	vcf.gz	b	none	old	1	3	1.88	2.90	87124
+p2	vcf.gz	b	none	new	1	3	1.69	2.42	96936
+p2	vcf.gz	b	-s (1)	old	1	1	2.20	4.03	20392
+p2	vcf.gz	b	-s (1)	new	1	1	1.66	2.74	24960
+p2	vcf.gz	b	-s (1)	bcftools	8	1	1.61	3.94	11036
+p2	vcf.gz	b	-s (1)	old	8	1	0.58	3.97	110780
+p2	vcf.gz	b	-s (1)	new	8	1	0.50	3.41	144768
+p2	vcf.gz	b	-s (1)	bcftools	1	1	3.40	3.39	6904
+p2	vcf.gz	b	-s (1)	new	1	2	1.19	2.24	24876
+p2	vcf.gz	b	-s (1)	bcftools	8	2	1.53	3.84	11896
+p2	vcf.gz	b	-s (1)	old	8	2	0.59	3.99	114244
+p2	vcf.gz	b	-s (1)	new	8	2	0.51	3.43	161340
+p2	vcf.gz	b	-s (1)	bcftools	1	2	3.41	3.40	6948
+p2	vcf.gz	b	-s (1)	old	1	2	1.78	3.32	24480
+p2	vcf.gz	b	-s (1)	bcftools	8	3	1.78	4.04	11368
+p2	vcf.gz	b	-s (1)	old	8	3	0.59	4.10	113008
+p2	vcf.gz	b	-s (1)	new	8	3	0.53	3.57	165304
+p2	vcf.gz	b	-s (1)	bcftools	1	3	3.43	3.43	7120
+p2	vcf.gz	b	-s (1)	old	1	3	1.89	3.65	24488
+p2	vcf.gz	b	-s (1)	new	1	3	1.77	3.54	22996
+p2	vcf.gz	b	-G	old	1	1	1.21	2.19	17428
+p2	vcf.gz	b	-G	new	1	1	1.22	2.23	24420
+p2	vcf.gz	b	-G	bcftools	8	1	1.30	3.16	11240
+p2	vcf.gz	b	-G	old	8	1	0.51	3.50	106152
+p2	vcf.gz	b	-G	new	8	1	0.40	2.62	140244
+p2	vcf.gz	b	-G	bcftools	1	1	2.32	2.32	7188
+p2	vcf.gz	b	-G	new	1	2	1.34	2.08	24816
+p2	vcf.gz	b	-G	bcftools	8	2	1.16	3.02	11560
+p2	vcf.gz	b	-G	old	8	2	0.50	3.43	112700
+p2	vcf.gz	b	-G	new	8	2	0.38	2.56	140476
+p2	vcf.gz	b	-G	bcftools	1	2	2.32	2.31	6924
+p2	vcf.gz	b	-G	old	1	2	1.29	2.56	20220
+p2	vcf.gz	b	-G	bcftools	8	3	1.17	2.94	11248
+p2	vcf.gz	b	-G	old	8	3	0.54	3.43	117056
+p2	vcf.gz	b	-G	new	8	3	0.40	2.71	156044
+p2	vcf.gz	b	-G	bcftools	1	3	2.27	2.26	7080
+p2	vcf.gz	b	-G	old	1	3	1.39	2.67	22288
+p2	vcf.gz	b	-G	new	1	3	1.32	2.05	24784
+p2	vcf.gz	b	-a	old	1	1	1.57	2.93	17584
+p2	vcf.gz	b	-a	new	1	1	1.84	3.47	25108
+p2	vcf.gz	b	-a	bcftools	8	1	1.76	4.46	10820
+p2	vcf.gz	b	-a	old	8	1	0.70	4.64	109520
+p2	vcf.gz	b	-a	new	8	1	0.92	3.91	155084
+p2	vcf.gz	b	-a	bcftools	1	1	5.19	5.12	6812
+p2	vcf.gz	b	-a	new	1	2	1.58	3.11	25132
+p2	vcf.gz	b	-a	bcftools	8	2	2.54	4.91	13004
+p2	vcf.gz	b	-a	old	8	2	0.77	4.62	130508
+p2	vcf.gz	b	-a	new	8	2	0.56	3.81	157524
+p2	vcf.gz	b	-a	bcftools	1	2	3.61	3.61	6672
+p2	vcf.gz	b	-a	old	1	2	1.59	2.95	17632
+p2	vcf.gz	b	-a	bcftools	8	3	2.84	5.36	10920
+p2	vcf.gz	b	-a	old	8	3	0.69	4.83	117264
+p2	vcf.gz	b	-a	new	8	3	0.57	3.94	163492
+p2	vcf.gz	b	-a	bcftools	1	3	3.55	3.54	6672
+p2	vcf.gz	b	-a	old	1	3	2.07	3.96	24548
+p2	vcf.gz	b	-a	new	1	3	2.00	3.06	25072
+p2	vcf.gz	b	-v snps	old	1	1	1.34	2.48	24452
+p2	vcf.gz	b	-v snps	new	1	1	1.29	2.06	24812
+p2	vcf.gz	b	-v snps	bcftools	8	1	1.27	3.29	10556
+p2	vcf.gz	b	-v snps	old	8	1	0.50	3.37	106052
+p2	vcf.gz	b	-v snps	new	8	1	0.49	2.74	141228
+p2	vcf.gz	b	-v snps	bcftools	1	1	2.37	2.37	6788
+p2	vcf.gz	b	-v snps	new	1	2	0.94	1.66	24324
+p2	vcf.gz	b	-v snps	bcftools	8	2	1.28	3.26	10744
+p2	vcf.gz	b	-v snps	old	8	2	0.49	3.30	102920
+p2	vcf.gz	b	-v snps	new	8	2	0.50	2.77	152800
+p2	vcf.gz	b	-v snps	bcftools	1	2	2.38	2.38	6612
+p2	vcf.gz	b	-v snps	old	1	2	1.33	2.48	24480
+p2	vcf.gz	b	-v snps	bcftools	8	3	1.70	3.51	10844
+p2	vcf.gz	b	-v snps	old	8	3	0.49	3.19	108440
+p2	vcf.gz	b	-v snps	new	8	3	0.41	2.75	146588
+p2	vcf.gz	b	-v snps	bcftools	1	3	2.37	2.37	6784
+p2	vcf.gz	b	-v snps	old	1	3	1.41	2.55	24476
+p2	vcf.gz	b	-v snps	new	1	3	1.28	2.36	24864
+p2	vcf.gz	b	-c 1	old	1	1	1.94	3.76	24408
+p2	vcf.gz	b	-c 1	new	1	1	1.82	2.83	24980
+p2	vcf.gz	b	-c 1	bcftools	8	1	1.48	4.10	10920
+p2	vcf.gz	b	-c 1	old	8	1	0.63	4.32	115908
+p2	vcf.gz	b	-c 1	new	8	1	0.54	3.61	157876
+p2	vcf.gz	b	-c 1	bcftools	1	1	3.38	3.37	6736
+p2	vcf.gz	b	-c 1	new	1	2	1.72	3.18	24972
+p2	vcf.gz	b	-c 1	bcftools	8	2	1.64	4.28	10840
+p2	vcf.gz	b	-c 1	old	8	2	0.62	4.30	109092
+p2	vcf.gz	b	-c 1	new	8	2	0.55	3.64	150660
+p2	vcf.gz	b	-c 1	bcftools	1	2	3.29	3.29	6568
+p2	vcf.gz	b	-c 1	old	1	2	1.81	3.40	24484
+p2	vcf.gz	b	-c 1	bcftools	8	3	2.45	4.61	10544
+p2	vcf.gz	b	-c 1	old	8	3	0.63	4.39	117816
+p2	vcf.gz	b	-c 1	new	8	3	0.61	3.62	159668
+p2	vcf.gz	b	-c 1	bcftools	1	3	3.31	3.31	6564
+p2	vcf.gz	b	-c 1	old	1	3	1.87	3.42	24400
+p2	vcf.gz	b	-c 1	new	1	3	1.25	2.24	24984
+p2	vcf.gz	b	-r (3 contigs)	old	1	1	0.39	.38	47088
+p2	vcf.gz	b	-r (3 contigs)	new	1	1	0.34	.34	46352
+p2	vcf.gz	b	-r (3 contigs)	bcftools	8	1	0.32	.72	13280
+p2	vcf.gz	b	-r (3 contigs)	old	8	1	0.17	.63	72056
+p2	vcf.gz	b	-r (3 contigs)	new	8	1	0.14	.54	71384
+p2	vcf.gz	b	-r (3 contigs)	bcftools	1	1	0.52	.51	9776
+p2	vcf.gz	b	-r (3 contigs)	new	1	2	0.35	.35	46352
+p2	vcf.gz	b	-r (3 contigs)	bcftools	8	2	0.28	.69	13572
+p2	vcf.gz	b	-r (3 contigs)	old	8	2	0.17	.60	72392
+p2	vcf.gz	b	-r (3 contigs)	new	8	2	0.14	.53	70060
+p2	vcf.gz	b	-r (3 contigs)	bcftools	1	2	0.51	.50	9640
+p2	vcf.gz	b	-r (3 contigs)	old	1	2	0.39	.38	47056
+p2	vcf.gz	b	-r (3 contigs)	bcftools	8	3	0.26	.62	13404
+p2	vcf.gz	b	-r (3 contigs)	old	8	3	0.16	.57	71772
+p2	vcf.gz	b	-r (3 contigs)	new	8	3	0.13	.51	71980
+p2	vcf.gz	b	-r (3 contigs)	bcftools	1	3	0.51	.50	9808
+p2	vcf.gz	b	-r (3 contigs)	old	1	3	0.39	.39	47048
+p2	vcf.gz	b	-r (3 contigs)	new	1	3	0.34	.34	46132
+p2	vcf.gz	u	none	old	1	1	0.88	1.01	86856
+p2	vcf.gz	u	none	new	1	1	0.66	.80	96168
+p2	vcf.gz	u	none	bcftools	8	1	0.92	1.14	9044
+p2	vcf.gz	u	none	old	8	1	0.30	1.66	166776
+p2	vcf.gz	u	none	new	8	1	0.30	1.20	205036
+p2	vcf.gz	u	none	bcftools	1	1	1.03	1.02	6536
+p2	vcf.gz	u	none	new	1	2	0.68	.82	94256
+p2	vcf.gz	u	none	bcftools	8	2	0.87	1.06	9028
+p2	vcf.gz	u	none	old	8	2	0.29	1.69	156076
+p2	vcf.gz	u	none	new	8	2	0.23	1.25	200796
+p2	vcf.gz	u	none	bcftools	1	2	1.03	1.02	6612
+p2	vcf.gz	u	none	old	1	2	0.87	1.00	86840
+p2	vcf.gz	u	none	bcftools	8	3	0.88	1.06	9540
+p2	vcf.gz	u	none	old	8	3	0.30	1.66	157384
+p2	vcf.gz	u	none	new	8	3	0.24	1.30	237116
+p2	vcf.gz	u	none	bcftools	1	3	1.04	1.03	6776
+p2	vcf.gz	u	none	old	1	3	0.88	1.01	87012
+p2	vcf.gz	u	none	new	1	3	0.66	.81	96028
+p2	vcf.gz	u	-s (1)	old	1	1	1.47	1.61	19272
+p2	vcf.gz	u	-s (1)	new	1	1	0.99	1.13	18196
+p2	vcf.gz	u	-s (1)	bcftools	8	1	1.55	1.78	10836
+p2	vcf.gz	u	-s (1)	old	8	1	0.36	2.43	97200
+p2	vcf.gz	u	-s (1)	new	8	1	0.26	1.76	107324
+p2	vcf.gz	u	-s (1)	bcftools	1	1	1.67	1.66	7100
+p2	vcf.gz	u	-s (1)	new	1	2	0.98	1.12	18192
+p2	vcf.gz	u	-s (1)	bcftools	8	2	1.55	1.74	10264
+p2	vcf.gz	u	-s (1)	old	8	2	0.35	2.41	94604
+p2	vcf.gz	u	-s (1)	new	8	2	0.30	1.78	111144
+p2	vcf.gz	u	-s (1)	bcftools	1	2	1.66	1.65	7020
+p2	vcf.gz	u	-s (1)	old	1	2	1.48	1.62	19264
+p2	vcf.gz	u	-s (1)	bcftools	8	3	1.66	1.91	10344
+p2	vcf.gz	u	-s (1)	old	8	3	0.36	2.42	97432
+p2	vcf.gz	u	-s (1)	new	8	3	0.28	1.77	129976
+p2	vcf.gz	u	-s (1)	bcftools	1	3	1.66	1.65	7100
+p2	vcf.gz	u	-s (1)	old	1	3	1.48	1.63	19280
+p2	vcf.gz	u	-s (1)	new	1	3	0.93	1.05	18268
+p2	vcf.gz	u	-G	old	1	1	1.23	1.37	19040
+p2	vcf.gz	u	-G	new	1	1	0.63	.77	17980
+p2	vcf.gz	u	-G	bcftools	8	1	0.93	1.11	10068
+p2	vcf.gz	u	-G	old	8	1	0.30	2.11	90984
+p2	vcf.gz	u	-G	new	8	1	0.21	1.28	105104
+p2	vcf.gz	u	-G	bcftools	1	1	1.07	1.06	7084
+p2	vcf.gz	u	-G	new	1	2	0.64	.77	17936
+p2	vcf.gz	u	-G	bcftools	8	2	1.03	1.20	10232
+p2	vcf.gz	u	-G	old	8	2	0.32	2.03	89800
+p2	vcf.gz	u	-G	new	8	2	0.21	1.17	106808
+p2	vcf.gz	u	-G	bcftools	1	2	1.08	1.07	6924
+p2	vcf.gz	u	-G	old	1	2	1.20	1.34	19028
+p2	vcf.gz	u	-G	bcftools	8	3	0.95	1.12	9512
+p2	vcf.gz	u	-G	old	8	3	0.31	1.96	91888
+p2	vcf.gz	u	-G	new	8	3	0.18	1.18	103644
+p2	vcf.gz	u	-G	bcftools	1	3	1.08	1.08	6920
+p2	vcf.gz	u	-G	old	1	3	1.20	1.34	18968
+p2	vcf.gz	u	-G	new	1	3	0.62	.75	18092
+p2	vcf.gz	u	-a	old	1	1	1.47	1.60	19248
+p2	vcf.gz	u	-a	new	1	1	0.92	1.05	18200
+p2	vcf.gz	u	-a	bcftools	8	1	1.50	1.69	9664
+p2	vcf.gz	u	-a	old	8	1	0.37	2.41	92828
+p2	vcf.gz	u	-a	new	8	1	0.29	1.73	114616
+p2	vcf.gz	u	-a	bcftools	1	1	1.57	1.56	6792
+p2	vcf.gz	u	-a	new	1	2	0.97	1.11	18200
+p2	vcf.gz	u	-a	bcftools	8	2	1.54	1.72	9892
+p2	vcf.gz	u	-a	old	8	2	0.38	2.55	91004
+p2	vcf.gz	u	-a	new	8	2	0.27	1.78	121836
+p2	vcf.gz	u	-a	bcftools	1	2	1.89	1.89	6800
+p2	vcf.gz	u	-a	old	1	2	2.22	2.23	19212
+p2	vcf.gz	u	-a	bcftools	8	3	2.35	2.54	9864
+p2	vcf.gz	u	-a	old	8	3	0.69	2.56	100092
+p2	vcf.gz	u	-a	new	8	3	0.38	1.83	112976
+p2	vcf.gz	u	-a	bcftools	1	3	1.60	1.60	6660
+p2	vcf.gz	u	-a	old	1	3	1.53	1.68	19212
+p2	vcf.gz	u	-a	new	1	3	0.98	1.13	18212
+p2	vcf.gz	u	-v snps	old	1	1	1.09	1.23	19096
+p2	vcf.gz	u	-v snps	new	1	1	0.68	.82	18092
+p2	vcf.gz	u	-v snps	bcftools	8	1	0.99	1.22	8976
+p2	vcf.gz	u	-v snps	old	8	1	0.30	1.93	93032
+p2	vcf.gz	u	-v snps	new	8	1	0.22	1.34	106132
+p2	vcf.gz	u	-v snps	bcftools	1	1	1.08	1.07	6588
+p2	vcf.gz	u	-v snps	new	1	2	0.68	.83	17936
+p2	vcf.gz	u	-v snps	bcftools	8	2	0.96	1.18	9292
+p2	vcf.gz	u	-v snps	old	8	2	0.29	1.93	88612
+p2	vcf.gz	u	-v snps	new	8	2	0.25	1.39	113200
+p2	vcf.gz	u	-v snps	bcftools	1	2	1.10	1.09	6836
+p2	vcf.gz	u	-v snps	old	1	2	1.08	1.23	19244
+p2	vcf.gz	u	-v snps	bcftools	8	3	1.01	1.23	9292
+p2	vcf.gz	u	-v snps	old	8	3	0.29	1.92	87584
+p2	vcf.gz	u	-v snps	new	8	3	0.23	1.37	111532
+p2	vcf.gz	u	-v snps	bcftools	1	3	1.05	1.04	6812
+p2	vcf.gz	u	-v snps	old	1	3	1.08	1.22	19244
+p2	vcf.gz	u	-v snps	new	1	3	0.67	.82	17924
+p2	vcf.gz	u	-c 1	old	1	1	1.47	1.62	19136
+p2	vcf.gz	u	-c 1	new	1	1	0.89	1.03	18224
+p2	vcf.gz	u	-c 1	bcftools	8	1	2.37	2.57	9708
+p2	vcf.gz	u	-c 1	old	8	1	0.38	2.45	95736
+p2	vcf.gz	u	-c 1	new	8	1	0.26	1.74	109456
+p2	vcf.gz	u	-c 1	bcftools	1	1	1.42	1.42	6808
+p2	vcf.gz	u	-c 1	new	1	2	0.89	1.03	18336
+p2	vcf.gz	u	-c 1	bcftools	8	2	2.39	2.60	9780
+p2	vcf.gz	u	-c 1	old	8	2	0.36	2.44	93308
+p2	vcf.gz	u	-c 1	new	8	2	0.28	1.78	111048
+p2	vcf.gz	u	-c 1	bcftools	1	2	1.43	1.43	6592
+p2	vcf.gz	u	-c 1	old	1	2	1.38	1.52	19200
+p2	vcf.gz	u	-c 1	bcftools	8	3	1.33	1.56	9752
+p2	vcf.gz	u	-c 1	old	8	3	0.37	2.48	97104
+p2	vcf.gz	u	-c 1	new	8	3	0.28	1.78	109996
+p2	vcf.gz	u	-c 1	bcftools	1	3	1.43	1.42	6772
+p2	vcf.gz	u	-c 1	old	1	3	1.38	1.53	19284
+p2	vcf.gz	u	-c 1	new	1	3	0.90	1.04	18200
+p2	vcf.gz	u	-r (3 contigs)	old	1	1	0.20	.20	49032
+p2	vcf.gz	u	-r (3 contigs)	new	1	1	0.15	.15	47288
+p2	vcf.gz	u	-r (3 contigs)	bcftools	8	1	0.37	.39	12408
+p2	vcf.gz	u	-r (3 contigs)	old	8	1	0.09	.32	68456
+p2	vcf.gz	u	-r (3 contigs)	new	8	1	0.07	.25	71188
+p2	vcf.gz	u	-r (3 contigs)	bcftools	1	1	0.22	.21	9816
+p2	vcf.gz	u	-r (3 contigs)	new	1	2	0.16	.15	47208
+p2	vcf.gz	u	-r (3 contigs)	bcftools	8	2	0.25	.28	11860
+p2	vcf.gz	u	-r (3 contigs)	old	8	2	0.08	.33	68480
+p2	vcf.gz	u	-r (3 contigs)	new	8	2	0.08	.27	70308
+p2	vcf.gz	u	-r (3 contigs)	bcftools	1	2	0.22	.21	9660
+p2	vcf.gz	u	-r (3 contigs)	old	1	2	0.20	.20	48928
+p2	vcf.gz	u	-r (3 contigs)	bcftools	8	3	0.29	.32	12152
+p2	vcf.gz	u	-r (3 contigs)	old	8	3	0.09	.33	65788
+p2	vcf.gz	u	-r (3 contigs)	new	8	3	0.07	.25	67040
+p2	vcf.gz	u	-r (3 contigs)	bcftools	1	3	0.22	.21	9776
+p2	vcf.gz	u	-r (3 contigs)	old	1	3	0.20	.20	49040
+p2	vcf.gz	u	-r (3 contigs)	new	1	3	0.15	.15	47248
+p2	bcf	v	none	old	1	1	1.48	1.76	16352
+p2	bcf	v	none	new	1	1	0.75	.99	14968
+p2	bcf	v	none	bcftools	8	1	0.62	.93	6268
+p2	bcf	v	none	old	8	1	0.34	1.63	105400
+p2	bcf	v	none	new	8	1	0.23	1.23	126432
+p2	bcf	v	none	bcftools	1	1	1.09	1.08	3848
+p2	bcf	v	none	new	1	2	0.85	1.21	14972
+p2	bcf	v	none	bcftools	8	2	0.86	1.17	6692
+p2	bcf	v	none	old	8	2	0.58	1.79	104940
+p2	bcf	v	none	new	8	2	0.29	1.47	99792
+p2	bcf	v	none	bcftools	1	2	1.32	1.31	3868
+p2	bcf	v	none	old	1	2	0.79	1.01	16300
+p2	bcf	v	none	bcftools	8	3	0.58	.86	6272
+p2	bcf	v	none	old	8	3	0.31	1.67	103824
+p2	bcf	v	none	new	8	3	0.25	1.33	118364
+p2	bcf	v	none	bcftools	1	3	0.67	.66	3764
+p2	bcf	v	none	old	1	3	0.67	.96	16372
+p2	bcf	v	none	new	1	3	0.49	.78	14836
+p2	bcf	v	-s (1)	old	1	1	1.08	1.35	13992
+p2	bcf	v	-s (1)	new	1	1	1.02	1.23	14684
+p2	bcf	v	-s (1)	bcftools	8	1	1.04	1.40	6872
+p2	bcf	v	-s (1)	old	8	1	0.49	2.64	97988
+p2	bcf	v	-s (1)	new	8	1	0.35	2.09	101176
+p2	bcf	v	-s (1)	bcftools	1	1	1.05	1.04	4496
+p2	bcf	v	-s (1)	new	1	2	0.81	1.12	14768
+p2	bcf	v	-s (1)	bcftools	8	2	0.98	1.42	6572
+p2	bcf	v	-s (1)	old	8	2	0.46	2.81	94632
+p2	bcf	v	-s (1)	new	8	2	0.36	2.23	103872
+p2	bcf	v	-s (1)	bcftools	1	2	1.05	1.04	4496
+p2	bcf	v	-s (1)	old	1	2	1.11	1.32	14432
+p2	bcf	v	-s (1)	bcftools	8	3	1.00	1.39	7008
+p2	bcf	v	-s (1)	old	8	3	0.53	2.77	97412
+p2	bcf	v	-s (1)	new	8	3	0.39	1.98	104216
+p2	bcf	v	-s (1)	bcftools	1	3	1.06	1.05	4620
+p2	bcf	v	-s (1)	old	1	3	1.99	2.16	14428
+p2	bcf	v	-s (1)	new	1	3	0.86	1.18	14716
+p2	bcf	v	-G	old	1	1	1.23	1.57	14064
+p2	bcf	v	-G	new	1	1	0.52	.69	14960
+p2	bcf	v	-G	bcftools	8	1	0.62	.88	7492
+p2	bcf	v	-G	old	8	1	0.30	1.64	89916
+p2	bcf	v	-G	new	8	1	0.18	.95	96192
+p2	bcf	v	-G	bcftools	1	1	0.90	.90	4528
+p2	bcf	v	-G	new	1	2	0.51	.80	14176
+p2	bcf	v	-G	bcftools	8	2	0.44	.64	6952
+p2	bcf	v	-G	old	8	2	0.30	1.64	86928
+p2	bcf	v	-G	new	8	2	0.18	.95	87580
+p2	bcf	v	-G	bcftools	1	2	0.91	.90	4524
+p2	bcf	v	-G	old	1	2	0.69	1.00	13664
+p2	bcf	v	-G	bcftools	8	3	0.44	.71	7132
+p2	bcf	v	-G	old	8	3	0.30	1.70	90716
+p2	bcf	v	-G	new	8	3	0.20	.95	96112
+p2	bcf	v	-G	bcftools	1	3	0.69	.69	4688
+p2	bcf	v	-G	old	1	3	1.28	1.62	14080
+p2	bcf	v	-G	new	1	3	0.34	.57	14128
+p2	bcf	v	-a	old	1	1	2.37	2.76	14436
+p2	bcf	v	-a	new	1	1	1.74	2.09	15124
+p2	bcf	v	-a	bcftools	8	1	1.04	1.45	7196
+p2	bcf	v	-a	old	8	1	0.47	2.94	93312
+p2	bcf	v	-a	new	8	1	0.37	2.20	100852
+p2	bcf	v	-a	bcftools	1	1	1.01	1.00	3896
+p2	bcf	v	-a	new	1	2	0.84	1.12	14752
+p2	bcf	v	-a	bcftools	8	2	1.09	1.43	7048
+p2	bcf	v	-a	old	8	2	0.63	2.93	102168
+p2	bcf	v	-a	new	8	2	0.96	2.22	107716
+p2	bcf	v	-a	bcftools	1	2	1.96	1.95	3848
+p2	bcf	v	-a	old	1	2	2.31	2.49	14628
+p2	bcf	v	-a	bcftools	8	3	1.96	2.35	7240
+p2	bcf	v	-a	old	8	3	0.57	3.06	90776
+p2	bcf	v	-a	new	8	3	0.47	2.30	114928
+p2	bcf	v	-a	bcftools	1	3	2.06	2.05	3892
+p2	bcf	v	-a	old	1	3	2.40	2.71	14516
+p2	bcf	v	-a	new	1	3	0.97	1.20	14700
+p2	bcf	v	-v snps	old	1	1	0.70	.89	13544
+p2	bcf	v	-v snps	new	1	1	0.66	.95	14168
+p2	bcf	v	-v snps	bcftools	8	1	0.55	.88	6532
+p2	bcf	v	-v snps	old	8	1	0.23	1.46	81992
+p2	bcf	v	-v snps	new	8	1	0.25	1.38	82984
+p2	bcf	v	-v snps	bcftools	1	1	1.21	1.21	3784
+p2	bcf	v	-v snps	new	1	2	0.89	1.31	14204
+p2	bcf	v	-v snps	bcftools	8	2	0.88	1.25	6836
+p2	bcf	v	-v snps	old	8	2	0.27	1.65	84740
+p2	bcf	v	-v snps	new	8	2	0.22	1.23	93452
+p2	bcf	v	-v snps	bcftools	1	2	0.61	.60	3884
+p2	bcf	v	-v snps	old	1	2	0.64	.96	13516
+p2	bcf	v	-v snps	bcftools	8	3	0.50	.84	6528
+p2	bcf	v	-v snps	old	8	3	0.27	1.50	83328
+p2	bcf	v	-v snps	new	8	3	0.21	1.19	88068
+p2	bcf	v	-v snps	bcftools	1	3	1.24	1.23	3780
+p2	bcf	v	-v snps	old	1	3	0.74	.95	13532
+p2	bcf	v	-v snps	new	1	3	0.72	1.03	14116
+p2	bcf	v	-c 1	old	1	1	2.05	2.38	14512
+p2	bcf	v	-c 1	new	1	1	1.57	1.81	14912
+p2	bcf	v	-c 1	bcftools	8	1	1.25	1.52	7100
+p2	bcf	v	-c 1	old	8	1	0.56	2.74	94844
+p2	bcf	v	-c 1	new	8	1	0.36	1.97	106500
+p2	bcf	v	-c 1	bcftools	1	1	1.72	1.71	3696
+p2	bcf	v	-c 1	new	1	2	0.78	.98	14588
+p2	bcf	v	-c 1	bcftools	8	2	0.76	1.16	6592
+p2	bcf	v	-c 1	old	8	2	0.42	2.62	96208
+p2	bcf	v	-c 1	new	8	2	0.34	2.00	100740
+p2	bcf	v	-c 1	bcftools	1	2	1.47	1.46	3824
+p2	bcf	v	-c 1	old	1	2	2.06	2.35	14500
+p2	bcf	v	-c 1	bcftools	8	3	0.77	1.11	5768
+p2	bcf	v	-c 1	old	8	3	0.37	2.34	101408
+p2	bcf	v	-c 1	new	8	3	0.30	1.83	108756
+p2	bcf	v	-c 1	bcftools	1	3	0.87	.86	3700
+p2	bcf	v	-c 1	old	1	3	0.99	1.31	13956
+p2	bcf	v	-c 1	new	1	3	0.88	1.10	14728
+p2	bcf	v	-r (3 contigs)	old	1	1	0.29	.26	17148
+p2	bcf	v	-r (3 contigs)	new	1	1	0.21	.21	17096
+p2	bcf	v	-r (3 contigs)	bcftools	8	1	0.16	.21	9760
+p2	bcf	v	-r (3 contigs)	old	8	1	0.12	.28	46080
+p2	bcf	v	-r (3 contigs)	new	8	1	0.10	.25	53236
+p2	bcf	v	-r (3 contigs)	bcftools	1	1	0.15	.14	6472
+p2	bcf	v	-r (3 contigs)	new	1	2	0.13	.11	17272
+p2	bcf	v	-r (3 contigs)	bcftools	8	2	0.15	.18	9096
+p2	bcf	v	-r (3 contigs)	old	8	2	0.08	.28	50252
+p2	bcf	v	-r (3 contigs)	new	8	2	0.07	.22	49560
+p2	bcf	v	-r (3 contigs)	bcftools	1	2	0.12	.11	6616
+p2	bcf	v	-r (3 contigs)	old	1	2	0.15	.15	17168
+p2	bcf	v	-r (3 contigs)	bcftools	8	3	0.11	.14	9460
+p2	bcf	v	-r (3 contigs)	old	8	3	0.10	.30	46296
+p2	bcf	v	-r (3 contigs)	new	8	3	0.07	.22	49520
+p2	bcf	v	-r (3 contigs)	bcftools	1	3	0.12	.11	6536
+p2	bcf	v	-r (3 contigs)	old	1	3	0.16	.15	17264
+p2	bcf	v	-r (3 contigs)	new	1	3	0.12	.11	17152
+p2	bcf	z	none	old	1	1	1.16	2.18	28196
+p2	bcf	z	none	new	1	1	1.21	2.02	26576
+p2	bcf	z	none	bcftools	8	1	0.92	3.81	9324
+p2	bcf	z	none	old	8	1	0.54	3.73	153300
+p2	bcf	z	none	new	8	1	0.57	3.36	190068
+p2	bcf	z	none	bcftools	1	1	7.17	7.16	4256
+p2	bcf	z	none	new	1	2	1.96	3.03	27264
+p2	bcf	z	none	bcftools	8	2	1.01	4.22	10724
+p2	bcf	z	none	old	8	2	0.67	3.79	162620
+p2	bcf	z	none	new	8	2	0.62	3.40	188224
+p2	bcf	z	none	bcftools	1	2	3.63	3.62	4192
+p2	bcf	z	none	old	1	2	1.39	2.82	26168
+p2	bcf	z	none	bcftools	8	3	1.00	4.51	9468
+p2	bcf	z	none	old	8	3	0.61	3.94	141544
+p2	bcf	z	none	new	8	3	0.62	3.62	188376
+p2	bcf	z	none	bcftools	1	3	4.25	4.24	4148
+p2	bcf	z	none	old	1	3	1.22	2.21	28116
+p2	bcf	z	none	new	1	3	1.21	2.30	26680
+p2	bcf	z	-s (1)	old	1	1	1.16	2.51	23524
+p2	bcf	z	-s (1)	new	1	1	1.17	2.35	26280
+p2	bcf	z	-s (1)	bcftools	8	1	2.22	5.79	9424
+p2	bcf	z	-s (1)	old	8	1	0.68	4.73	136900
+p2	bcf	z	-s (1)	new	8	1	0.61	4.22	172448
+p2	bcf	z	-s (1)	bcftools	1	1	4.75	4.75	5140
+p2	bcf	z	-s (1)	new	1	2	2.31	3.85	26856
+p2	bcf	z	-s (1)	bcftools	8	2	2.12	4.43	9396
+p2	bcf	z	-s (1)	old	8	2	0.75	4.71	138204
+p2	bcf	z	-s (1)	new	8	2	0.60	4.00	179300
+p2	bcf	z	-s (1)	bcftools	1	2	4.76	4.75	5020
+p2	bcf	z	-s (1)	old	1	2	1.59	3.26	23484
+p2	bcf	z	-s (1)	bcftools	8	3	1.11	4.05	10416
+p2	bcf	z	-s (1)	old	8	3	0.70	4.79	126044
+p2	bcf	z	-s (1)	new	8	3	0.71	4.13	183144
+p2	bcf	z	-s (1)	bcftools	1	3	2.72	2.72	5020
+p2	bcf	z	-s (1)	old	1	3	1.88	3.76	23532
+p2	bcf	z	-s (1)	new	1	3	1.60	2.89	26868
+p2	bcf	z	-G	old	1	1	1.28	2.72	22796
+p2	bcf	z	-G	new	1	1	1.22	2.16	26836
+p2	bcf	z	-G	bcftools	8	1	0.76	3.10	9388
+p2	bcf	z	-G	old	8	1	0.49	3.18	122376
+p2	bcf	z	-G	new	8	1	0.40	2.36	151080
+p2	bcf	z	-G	bcftools	1	1	3.07	3.06	5036
+p2	bcf	z	-G	new	1	2	0.81	1.64	26040
+p2	bcf	z	-G	bcftools	8	2	1.72	3.94	11960
+p2	bcf	z	-G	old	8	2	0.55	3.30	115236
+p2	bcf	z	-G	new	8	2	0.41	2.34	141740
+p2	bcf	z	-G	bcftools	1	2	2.71	2.67	5044
+p2	bcf	z	-G	old	1	2	1.33	2.40	19156
+p2	bcf	z	-G	bcftools	8	3	0.69	3.08	11032
+p2	bcf	z	-G	old	8	3	0.50	3.19	117760
+p2	bcf	z	-G	new	8	3	0.51	2.53	153596
+p2	bcf	z	-G	bcftools	1	3	3.03	3.02	5028
+p2	bcf	z	-G	old	1	3	1.56	2.78	22024
+p2	bcf	z	-G	new	1	3	1.21	2.07	26120
+p2	bcf	z	-a	old	1	1	2.18	4.06	26700
+p2	bcf	z	-a	new	1	1	1.99	3.70	27016
+p2	bcf	z	-a	bcftools	8	1	1.54	4.98	11328
+p2	bcf	z	-a	old	8	1	0.90	5.37	130648
+p2	bcf	z	-a	new	8	1	0.73	4.43	191472
+p2	bcf	z	-a	bcftools	1	1	4.49	4.48	4308
+p2	bcf	z	-a	new	1	2	2.17	4.10	26904
+p2	bcf	z	-a	bcftools	8	2	3.09	6.83	11220
+p2	bcf	z	-a	old	8	2	0.84	5.44	139008
+p2	bcf	z	-a	new	8	2	0.67	4.46	194912
+p2	bcf	z	-a	bcftools	1	2	5.25	5.25	4324
+p2	bcf	z	-a	old	1	2	2.13	3.67	26700
+p2	bcf	z	-a	bcftools	8	3	1.37	5.16	9900
+p2	bcf	z	-a	old	8	3	0.81	5.42	137884
+p2	bcf	z	-a	new	8	3	0.65	4.47	188428
+p2	bcf	z	-a	bcftools	1	3	5.22	5.21	4308
+p2	bcf	z	-a	old	1	3	2.25	3.77	22620
+p2	bcf	z	-a	new	1	3	2.18	3.66	27016
+p2	bcf	z	-v snps	old	1	1	0.88	1.83	25508
+p2	bcf	z	-v snps	new	1	1	0.87	1.84	26088
+p2	bcf	z	-v snps	bcftools	8	1	0.80	3.59	9656
+p2	bcf	z	-v snps	old	8	1	0.49	3.11	127516
+p2	bcf	z	-v snps	new	8	1	0.52	2.99	141892
+p2	bcf	z	-v snps	bcftools	1	1	6.54	6.52	4276
+p2	bcf	z	-v snps	new	1	2	0.87	1.65	26044
+p2	bcf	z	-v snps	bcftools	8	2	0.79	3.25	9160
+p2	bcf	z	-v snps	old	8	2	0.50	3.23	130376
+p2	bcf	z	-v snps	new	8	2	0.51	2.82	148608
+p2	bcf	z	-v snps	bcftools	1	2	2.95	2.95	4308
+p2	bcf	z	-v snps	old	1	2	1.44	2.51	26116
+p2	bcf	z	-v snps	bcftools	8	3	0.89	3.67	10492
+p2	bcf	z	-v snps	old	8	3	0.67	3.24	118852
+p2	bcf	z	-v snps	new	8	3	0.51	2.90	162812
+p2	bcf	z	-v snps	bcftools	1	3	3.73	3.72	4356
+p2	bcf	z	-v snps	old	1	3	1.25	2.51	21980
+p2	bcf	z	-v snps	new	1	3	0.88	1.75	26192
+p2	bcf	z	-c 1	old	1	1	1.99	3.91	26680
+p2	bcf	z	-c 1	new	1	1	1.56	3.12	22696
+p2	bcf	z	-c 1	bcftools	8	1	1.38	5.64	11028
+p2	bcf	z	-c 1	old	8	1	0.81	4.87	126504
+p2	bcf	z	-c 1	new	8	1	0.70	4.32	185232
+p2	bcf	z	-c 1	bcftools	1	1	3.63	3.62	4200
+p2	bcf	z	-c 1	new	1	2	1.65	3.27	22700
+p2	bcf	z	-c 1	bcftools	8	2	1.52	5.01	9512
+p2	bcf	z	-c 1	old	8	2	0.82	5.16	136244
+p2	bcf	z	-c 1	new	8	2	0.70	4.37	195324
+p2	bcf	z	-c 1	bcftools	1	2	3.26	3.25	4160
+p2	bcf	z	-c 1	old	1	2	1.94	3.40	26712
+p2	bcf	z	-c 1	bcftools	8	3	1.27	5.01	9980
+p2	bcf	z	-c 1	old	8	3	0.77	4.84	133604
+p2	bcf	z	-c 1	new	8	3	0.65	4.16	192100
+p2	bcf	z	-c 1	bcftools	1	3	7.58	7.57	4076
+p2	bcf	z	-c 1	old	1	3	1.29	2.66	26600
+p2	bcf	z	-c 1	new	1	3	1.96	3.59	26804
+p2	bcf	z	-r (3 contigs)	old	1	1	0.34	.45	28960
+p2	bcf	z	-r (3 contigs)	new	1	1	0.22	.30	26260
+p2	bcf	z	-r (3 contigs)	bcftools	8	1	0.19	.80	12692
+p2	bcf	z	-r (3 contigs)	old	8	1	0.20	.75	58896
+p2	bcf	z	-r (3 contigs)	new	8	1	0.40	.69	73928
+p2	bcf	z	-r (3 contigs)	bcftools	1	1	0.68	.67	6836
+p2	bcf	z	-r (3 contigs)	new	1	2	0.65	.79	27928
+p2	bcf	z	-r (3 contigs)	bcftools	8	2	0.34	.91	14016
+p2	bcf	z	-r (3 contigs)	old	8	2	0.17	.71	59020
+p2	bcf	z	-r (3 contigs)	new	8	2	0.18	.61	75160
+p2	bcf	z	-r (3 contigs)	bcftools	1	2	0.51	.50	6872
+p2	bcf	z	-r (3 contigs)	old	1	2	0.34	.47	28432
+p2	bcf	z	-r (3 contigs)	bcftools	8	3	0.19	.82	12352
+p2	bcf	z	-r (3 contigs)	old	8	3	0.21	.72	67280
+p2	bcf	z	-r (3 contigs)	new	8	3	0.17	.64	72796
+p2	bcf	z	-r (3 contigs)	bcftools	1	3	0.69	.68	6876
+p2	bcf	z	-r (3 contigs)	old	1	3	0.28	.45	26412
+p2	bcf	z	-r (3 contigs)	new	1	3	0.32	.41	28032
+p2	bcf	b	none	old	1	1	1.36	2.14	28644
+p2	bcf	b	none	new	1	1	1.43	1.87	25592
+p2	bcf	b	none	bcftools	8	1	0.65	4.12	11480
+p2	bcf	b	none	old	8	1	0.55	3.27	180896
+p2	bcf	b	none	new	8	1	0.45	2.94	140048
+p2	bcf	b	none	bcftools	1	1	3.74	3.73	4240
+p2	bcf	b	none	new	1	2	2.10	2.91	25552
+p2	bcf	b	none	bcftools	8	2	0.71	4.65	11836
+p2	bcf	b	none	old	8	2	0.67	3.62	185308
+p2	bcf	b	none	new	8	2	0.49	3.05	137348
+p2	bcf	b	none	bcftools	1	2	3.59	3.58	4076
+p2	bcf	b	none	old	1	2	1.43	2.17	28832
+p2	bcf	b	none	bcftools	8	3	0.87	4.09	11596
+p2	bcf	b	none	old	8	3	0.64	3.09	186604
+p2	bcf	b	none	new	8	3	0.60	3.07	136892
+p2	bcf	b	none	bcftools	1	3	2.27	2.27	4252
+p2	bcf	b	none	old	1	3	1.37	2.17	28472
+p2	bcf	b	none	new	1	3	1.38	1.98	25632
+p2	bcf	b	-s (1)	old	1	1	2.19	3.41	26836
+p2	bcf	b	-s (1)	new	1	1	1.43	2.32	27168
+p2	bcf	b	-s (1)	bcftools	8	1	1.37	4.99	10132
+p2	bcf	b	-s (1)	old	8	1	0.66	4.03	150792
+p2	bcf	b	-s (1)	new	8	1	0.59	3.58	182512
+p2	bcf	b	-s (1)	bcftools	1	1	4.61	4.60	4976
+p2	bcf	b	-s (1)	new	1	2	1.38	2.60	27276
+p2	bcf	b	-s (1)	bcftools	8	2	1.71	5.18	10488
+p2	bcf	b	-s (1)	old	8	2	0.67	4.21	141964
+p2	bcf	b	-s (1)	new	8	2	0.60	3.66	184980
+p2	bcf	b	-s (1)	bcftools	1	2	5.69	5.69	4988
+p2	bcf	b	-s (1)	old	1	2	1.35	2.38	26752
+p2	bcf	b	-s (1)	bcftools	8	3	1.04	3.99	10136
+p2	bcf	b	-s (1)	old	8	3	0.58	3.79	137572
+p2	bcf	b	-s (1)	new	8	3	0.52	3.24	183572
+p2	bcf	b	-s (1)	bcftools	1	3	5.83	5.81	5012
+p2	bcf	b	-s (1)	old	1	3	3.90	5.21	26688
+p2	bcf	b	-s (1)	new	1	3	1.27	2.21	27052
+p2	bcf	b	-G	old	1	1	1.01	1.92	26104
+p2	bcf	b	-G	new	1	1	1.13	1.88	27104
+p2	bcf	b	-G	bcftools	8	1	0.53	2.87	12652
+p2	bcf	b	-G	old	8	1	0.54	2.85	113520
+p2	bcf	b	-G	new	8	1	0.57	2.54	139840
+p2	bcf	b	-G	bcftools	1	1	3.75	3.73	5088
+p2	bcf	b	-G	new	1	2	1.03	1.71	26264
+p2	bcf	b	-G	bcftools	8	2	0.56	2.87	12112
+p2	bcf	b	-G	old	8	2	0.53	2.77	122444
+p2	bcf	b	-G	new	8	2	0.45	2.31	148744
+p2	bcf	b	-G	bcftools	1	2	2.69	2.68	4964
+p2	bcf	b	-G	old	1	2	1.05	2.09	26108
+p2	bcf	b	-G	bcftools	8	3	0.68	2.74	11032
+p2	bcf	b	-G	old	8	3	0.66	2.73	122472
+p2	bcf	b	-G	new	8	3	0.57	2.33	140908
+p2	bcf	b	-G	bcftools	1	3	1.71	1.70	4928
+p2	bcf	b	-G	old	1	3	0.98	1.71	26104
+p2	bcf	b	-G	new	1	3	0.93	1.42	26456
+p2	bcf	b	-a	old	1	1	1.38	2.74	26756
+p2	bcf	b	-a	new	1	1	1.58	2.46	27124
+p2	bcf	b	-a	bcftools	8	1	0.97	3.97	10472
+p2	bcf	b	-a	old	8	1	0.52	3.53	142840
+p2	bcf	b	-a	new	8	1	0.52	2.99	184844
+p2	bcf	b	-a	bcftools	1	1	3.12	3.12	4276
+p2	bcf	b	-a	new	1	2	1.51	2.40	27120
+p2	bcf	b	-a	bcftools	8	2	1.13	4.81	9952
+p2	bcf	b	-a	old	8	2	0.62	4.00	136064
+p2	bcf	b	-a	new	8	2	0.53	3.58	184848
+p2	bcf	b	-a	bcftools	1	2	4.46	4.45	4336
+p2	bcf	b	-a	old	1	2	1.99	3.17	26780
+p2	bcf	b	-a	bcftools	8	3	1.19	4.68	9772
+p2	bcf	b	-a	old	8	3	0.60	3.90	149868
+p2	bcf	b	-a	new	8	3	0.48	3.24	182280
+p2	bcf	b	-a	bcftools	1	3	4.53	4.52	4244
+p2	bcf	b	-a	old	1	3	2.15	3.46	26764
+p2	bcf	b	-a	new	1	3	1.46	2.35	27300
+p2	bcf	b	-v snps	old	1	1	1.51	2.21	27288
+p2	bcf	b	-v snps	new	1	1	1.54	2.07	25656
+p2	bcf	b	-v snps	bcftools	8	1	0.60	3.11	10284
+p2	bcf	b	-v snps	old	8	1	0.42	2.43	116788
+p2	bcf	b	-v snps	new	8	1	0.33	2.03	128920
+p2	bcf	b	-v snps	bcftools	1	1	2.54	2.54	4332
+p2	bcf	b	-v snps	new	1	2	1.05	1.66	24952
+p2	bcf	b	-v snps	bcftools	8	2	0.58	2.74	9164
+p2	bcf	b	-v snps	old	8	2	0.39	2.42	117916
+p2	bcf	b	-v snps	new	8	2	0.36	2.17	127568
+p2	bcf	b	-v snps	bcftools	1	2	2.57	2.57	4148
+p2	bcf	b	-v snps	old	1	2	1.06	1.66	25820
+p2	bcf	b	-v snps	bcftools	8	3	0.52	2.76	9108
+p2	bcf	b	-v snps	old	8	3	0.36	2.23	115492
+p2	bcf	b	-v snps	new	8	3	0.31	1.99	123524
+p2	bcf	b	-v snps	bcftools	1	3	2.66	2.65	4080
+p2	bcf	b	-v snps	old	1	3	1.43	2.21	26512
+p2	bcf	b	-v snps	new	1	3	1.04	1.64	25020
+p2	bcf	b	-c 1	old	1	1	1.31	2.40	26876
+p2	bcf	b	-c 1	new	1	1	1.52	2.33	27120
+p2	bcf	b	-c 1	bcftools	8	1	1.10	4.06	10604
+p2	bcf	b	-c 1	old	8	1	0.52	3.44	145316
+p2	bcf	b	-c 1	new	8	1	0.52	3.18	175076
+p2	bcf	b	-c 1	bcftools	1	1	3.79	3.79	4276
+p2	bcf	b	-c 1	new	1	2	1.40	2.15	27104
+p2	bcf	b	-c 1	bcftools	8	2	1.17	4.90	10612
+p2	bcf	b	-c 1	old	8	2	0.55	3.68	140960
+p2	bcf	b	-c 1	new	8	2	0.48	3.08	183720
+p2	bcf	b	-c 1	bcftools	1	2	3.98	3.98	4216
+p2	bcf	b	-c 1	old	1	2	1.43	2.51	26780
+p2	bcf	b	-c 1	bcftools	8	3	1.07	4.01	9780
+p2	bcf	b	-c 1	old	8	3	0.47	3.23	143444
+p2	bcf	b	-c 1	new	8	3	0.46	2.93	180084
+p2	bcf	b	-c 1	bcftools	1	3	3.76	3.75	4192
+p2	bcf	b	-c 1	old	1	3	1.41	2.60	26788
+p2	bcf	b	-c 1	new	1	3	1.92	2.89	27112
+p2	bcf	b	-r (3 contigs)	old	1	1	0.25	.28	29644
+p2	bcf	b	-r (3 contigs)	new	1	1	0.35	.40	26988
+p2	bcf	b	-r (3 contigs)	bcftools	8	1	0.12	.62	13128
+p2	bcf	b	-r (3 contigs)	old	8	1	0.13	.47	68528
+p2	bcf	b	-r (3 contigs)	new	8	1	0.12	.45	50096
+p2	bcf	b	-r (3 contigs)	bcftools	1	1	0.39	.38	7004
+p2	bcf	b	-r (3 contigs)	new	1	2	0.23	.25	27084
+p2	bcf	b	-r (3 contigs)	bcftools	8	2	0.11	.54	13020
+p2	bcf	b	-r (3 contigs)	old	8	2	0.11	.42	69672
+p2	bcf	b	-r (3 contigs)	new	8	2	0.10	.39	48928
+p2	bcf	b	-r (3 contigs)	bcftools	1	2	0.36	.36	6920
+p2	bcf	b	-r (3 contigs)	old	1	2	0.23	.27	29724
+p2	bcf	b	-r (3 contigs)	bcftools	8	3	0.11	.54	12976
+p2	bcf	b	-r (3 contigs)	old	8	3	0.13	.39	70232
+p2	bcf	b	-r (3 contigs)	new	8	3	0.10	.36	49992
+p2	bcf	b	-r (3 contigs)	bcftools	1	3	0.36	.36	6856
+p2	bcf	b	-r (3 contigs)	old	1	3	0.23	.27	29668
+p2	bcf	b	-r (3 contigs)	new	1	3	0.22	.25	27024
+p2	bcf	u	none	old	1	1	0.23	.38	22664
+p2	bcf	u	none	new	1	1	0.12	.26	18756
+p2	bcf	u	none	bcftools	8	1	0.28	.42	6388
+p2	bcf	u	none	old	8	1	0.14	.70	100204
+p2	bcf	u	none	new	8	1	0.09	.47	80456
+p2	bcf	u	none	bcftools	1	1	0.36	.36	3796
+p2	bcf	u	none	new	1	2	0.14	.29	18380
+p2	bcf	u	none	bcftools	8	2	0.38	.63	6520
+p2	bcf	u	none	old	8	2	0.13	.72	141520
+p2	bcf	u	none	new	8	2	0.10	.50	91984
+p2	bcf	u	none	bcftools	1	2	0.64	.63	3756
+p2	bcf	u	none	old	1	2	0.42	.69	23420
+p2	bcf	u	none	bcftools	8	3	0.35	.58	7104
+p2	bcf	u	none	old	8	3	0.17	.81	144048
+p2	bcf	u	none	new	8	3	0.09	.50	91748
+p2	bcf	u	none	bcftools	1	3	0.42	.42	3916
+p2	bcf	u	none	old	1	3	0.46	.66	22584
+p2	bcf	u	none	new	1	3	0.22	.44	19144
+p2	bcf	u	-s (1)	old	1	1	0.69	.91	19828
+p2	bcf	u	-s (1)	new	1	1	0.53	.75	21252
+p2	bcf	u	-s (1)	bcftools	8	1	1.60	2.02	8132
+p2	bcf	u	-s (1)	old	8	1	0.25	1.58	95400
+p2	bcf	u	-s (1)	new	8	1	0.21	1.19	162840
+p2	bcf	u	-s (1)	bcftools	1	1	1.69	1.69	4740
+p2	bcf	u	-s (1)	new	1	2	0.56	.79	21224
+p2	bcf	u	-s (1)	bcftools	8	2	1.61	2.01	8372
+p2	bcf	u	-s (1)	old	8	2	0.25	1.62	107176
+p2	bcf	u	-s (1)	new	8	2	0.23	1.19	170532
+p2	bcf	u	-s (1)	bcftools	1	2	1.74	1.73	4752
+p2	bcf	u	-s (1)	old	1	2	1.01	1.37	19852
+p2	bcf	u	-s (1)	bcftools	8	3	1.60	2.03	7636
+p2	bcf	u	-s (1)	old	8	3	0.27	1.72	100352
+p2	bcf	u	-s (1)	new	8	3	0.29	1.27	154576
+p2	bcf	u	-s (1)	bcftools	1	3	1.58	1.57	4872
+p2	bcf	u	-s (1)	old	1	3	1.06	1.33	20012
+p2	bcf	u	-s (1)	new	1	3	0.50	.71	21304
+p2	bcf	u	-G	old	1	1	0.44	.65	20720
+p2	bcf	u	-G	new	1	1	0.29	.53	20960
+p2	bcf	u	-G	bcftools	8	1	0.54	.78	7552
+p2	bcf	u	-G	old	8	1	0.22	1.23	105380
+p2	bcf	u	-G	new	8	1	0.12	.65	114444
+p2	bcf	u	-G	bcftools	1	1	0.61	.60	4640
+p2	bcf	u	-G	new	1	2	0.23	.45	21768
+p2	bcf	u	-G	bcftools	8	2	0.58	.81	7860
+p2	bcf	u	-G	old	8	2	0.18	1.09	101256
+p2	bcf	u	-G	new	8	2	0.21	.72	132580
+p2	bcf	u	-G	bcftools	1	2	0.72	.71	4696
+p2	bcf	u	-G	old	1	2	0.71	.94	20568
+p2	bcf	u	-G	bcftools	8	3	0.38	.66	7160
+p2	bcf	u	-G	old	8	3	0.20	1.15	89820
+p2	bcf	u	-G	new	8	3	0.14	.67	135356
+p2	bcf	u	-G	bcftools	1	3	0.40	.39	4444
+p2	bcf	u	-G	old	1	3	0.72	.98	20740
+p2	bcf	u	-G	new	1	3	0.32	.53	20956
+p2	bcf	u	-a	old	1	1	1.31	1.50	20452
+p2	bcf	u	-a	new	1	1	0.82	1.06	21216
+p2	bcf	u	-a	bcftools	8	1	1.52	1.83	7348
+p2	bcf	u	-a	old	8	1	0.36	1.82	106876
+p2	bcf	u	-a	new	8	1	0.24	1.36	132172
+p2	bcf	u	-a	bcftools	1	1	1.42	1.41	3876
+p2	bcf	u	-a	new	1	2	0.53	.74	21136
+p2	bcf	u	-a	bcftools	8	2	1.70	2.16	6880
+p2	bcf	u	-a	old	8	2	0.29	1.74	103156
+p2	bcf	u	-a	new	8	2	0.21	1.22	167976
+p2	bcf	u	-a	bcftools	1	2	0.92	.92	3992
+p2	bcf	u	-a	old	1	2	1.24	1.58	20428
+p2	bcf	u	-a	bcftools	8	3	1.47	1.80	6968
+p2	bcf	u	-a	old	8	3	0.27	1.74	104884
+p2	bcf	u	-a	new	8	3	0.31	1.41	123656
+p2	bcf	u	-a	bcftools	1	3	1.39	1.39	3876
+p2	bcf	u	-a	old	1	3	1.24	1.48	20472
+p2	bcf	u	-a	new	1	3	0.83	1.15	21284
+p2	bcf	u	-v snps	old	1	1	0.31	.49	20484
+p2	bcf	u	-v snps	new	1	1	0.35	.58	19740
+p2	bcf	u	-v snps	bcftools	8	1	0.61	1.02	6840
+p2	bcf	u	-v snps	old	8	1	0.16	.89	105160
+p2	bcf	u	-v snps	new	8	1	0.11	.67	81684
+p2	bcf	u	-v snps	bcftools	1	1	0.63	.62	3868
+p2	bcf	u	-v snps	new	1	2	0.19	.41	20512
+p2	bcf	u	-v snps	bcftools	8	2	0.30	.53	6584
+p2	bcf	u	-v snps	old	8	2	0.15	.78	107828
+p2	bcf	u	-v snps	new	8	2	0.12	.65	107520
+p2	bcf	u	-v snps	bcftools	1	2	0.38	.38	3920
+p2	bcf	u	-v snps	old	1	2	0.24	.39	20716
+p2	bcf	u	-v snps	bcftools	8	3	0.29	.43	6592
+p2	bcf	u	-v snps	old	8	3	0.15	.78	101272
+p2	bcf	u	-v snps	new	8	3	0.12	.65	85360
+p2	bcf	u	-v snps	bcftools	1	3	0.38	.38	3872
+p2	bcf	u	-v snps	old	1	3	0.24	.40	20480
+p2	bcf	u	-v snps	new	1	3	0.18	.33	19688
+p2	bcf	u	-c 1	old	1	1	0.52	.76	19700
+p2	bcf	u	-c 1	new	1	1	0.46	.64	21260
+p2	bcf	u	-c 1	bcftools	8	1	1.34	1.72	7496
+p2	bcf	u	-c 1	old	8	1	0.32	1.63	101700
+p2	bcf	u	-c 1	new	8	1	0.24	1.23	169600
+p2	bcf	u	-c 1	bcftools	1	1	1.51	1.50	4040
+p2	bcf	u	-c 1	new	1	2	0.44	.73	21100
+p2	bcf	u	-c 1	bcftools	8	2	0.77	1.16	6592
+p2	bcf	u	-c 1	old	8	2	0.23	1.43	101972
+p2	bcf	u	-c 1	new	8	2	0.19	1.19	120916
+p2	bcf	u	-c 1	bcftools	1	2	1.41	1.40	3968
+p2	bcf	u	-c 1	old	1	2	1.02	1.25	19720
+p2	bcf	u	-c 1	bcftools	8	3	1.20	1.58	7316
+p2	bcf	u	-c 1	old	8	3	0.25	1.45	109024
+p2	bcf	u	-c 1	new	8	3	0.19	1.04	136484
+p2	bcf	u	-c 1	bcftools	1	3	1.06	1.06	4040
+p2	bcf	u	-c 1	old	1	3	0.98	1.22	19716
+p2	bcf	u	-c 1	new	1	3	0.68	.92	21264
+p2	bcf	u	-r (3 contigs)	old	1	1	0.09	.10	22572
+p2	bcf	u	-r (3 contigs)	new	1	1	0.07	.08	21360
+p2	bcf	u	-r (3 contigs)	bcftools	8	1	0.12	.15	10304
+p2	bcf	u	-r (3 contigs)	old	8	1	0.08	.20	66124
+p2	bcf	u	-r (3 contigs)	new	8	1	0.10	.13	48004
+p2	bcf	u	-r (3 contigs)	bcftools	1	1	0.13	.12	6648
+p2	bcf	u	-r (3 contigs)	new	1	2	0.09	.09	21404
+p2	bcf	u	-r (3 contigs)	bcftools	8	2	0.12	.14	10364
+p2	bcf	u	-r (3 contigs)	old	8	2	0.07	.16	57268
+p2	bcf	u	-r (3 contigs)	new	8	2	0.07	.11	39856
+p2	bcf	u	-r (3 contigs)	bcftools	1	2	0.12	.11	6588
+p2	bcf	u	-r (3 contigs)	old	1	2	0.14	.13	22640
+p2	bcf	u	-r (3 contigs)	bcftools	8	3	0.10	.12	9468
+p2	bcf	u	-r (3 contigs)	old	8	3	0.13	.17	56464
+p2	bcf	u	-r (3 contigs)	new	8	3	0.05	.12	42400
+p2	bcf	u	-r (3 contigs)	bcftools	1	3	0.14	.13	6628
+p2	bcf	u	-r (3 contigs)	old	1	3	0.13	.13	22524
+p2	bcf	u	-r (3 contigs)	new	1	3	0.10	.10	21396

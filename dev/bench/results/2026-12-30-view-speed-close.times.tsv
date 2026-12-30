@@ -1,0 +1,1027 @@
+# raw runs behind 2026-12-30-view-speed-close.tsv (old = mmvt 0.2.0, new = this branch); wall and cpu in seconds, rss in kB
+job	file	in	out	opt	tool	j	rep	wall	cpu	rss_kb
+909844	p100	bcf	v	-s (10)	old	1	1	0.75	.54	15036
+909844	p100	bcf	v	-s (10)	new	1	1	0.48	.34	14512
+909844	p100	bcf	v	-s (10)	bcftools	1	1	0.44	.42	4824
+909844	p100	bcf	v	-s (10)	new	1	2	0.31	.34	14536
+909844	p100	bcf	v	-s (10)	bcftools	1	2	0.43	.41	4632
+909844	p100	bcf	v	-s (10)	old	1	2	0.40	.50	15036
+909844	p100	bcf	v	-s (10)	bcftools	1	3	0.42	.41	4804
+909844	p100	bcf	v	-s (10)	old	1	3	0.26	.38	15072
+909844	p100	bcf	v	-s (10)	new	1	3	0.20	.31	14516
+909844	p100	bcf	v	-s (10)	old	1	4	0.25	.37	15064
+909844	p100	bcf	v	-s (10)	new	1	4	0.20	.32	14516
+909844	p100	bcf	v	-s (10)	bcftools	1	4	0.31	.31	4820
+909844	p100	bcf	v	-s (10)	new	1	5	0.20	.32	14500
+909844	p100	bcf	v	-s (10)	bcftools	1	5	0.31	.30	4780
+909844	p100	bcf	v	-s (10)	old	1	5	0.26	.38	15060
+909844	p100	bcf	v	-s (10)	bcftools	1	6	0.31	.30	4656
+909844	p100	bcf	v	-s (10)	old	1	6	0.25	.37	15052
+909844	p100	bcf	v	-s (10)	new	1	6	0.20	.31	14536
+909844	p100	bcf	v	-s (10)	old	1	7	0.25	.36	15120
+909844	p100	bcf	v	-s (10)	new	1	7	0.20	.31	14560
+909844	p100	bcf	v	-s (10)	bcftools	1	7	0.31	.30	4820
+909844	p100	bcf	v	-s (10)	new	1	8	0.19	.31	14528
+909844	p100	bcf	v	-s (10)	bcftools	1	8	0.31	.30	4708
+909844	p100	bcf	v	-s (10)	old	1	8	0.25	.37	15032
+909844	p100	bcf	v	-s (10)	bcftools	1	9	0.37	.31	4900
+909844	p100	bcf	v	-s (10)	old	1	9	0.27	.37	16164
+909844	p100	bcf	v	-s (10)	new	1	9	0.30	.36	15560
+909844	p100	bcf	z	-s (10)	old	1	1	0.42	.80	24036
+909844	p100	bcf	z	-s (10)	new	1	1	0.39	.67	26668
+909844	p100	bcf	z	-s (10)	bcftools	1	1	0.81	.72	5176
+909844	p100	bcf	z	-s (10)	new	1	2	0.39	.68	27784
+909844	p100	bcf	z	-s (10)	bcftools	1	2	0.72	.72	5128
+909844	p100	bcf	z	-s (10)	old	1	2	0.39	.81	23020
+909844	p100	bcf	z	-s (10)	bcftools	1	3	0.72	.72	4992
+909844	p100	bcf	z	-s (10)	old	1	3	0.41	.82	22976
+909844	p100	bcf	z	-s (10)	new	1	3	0.35	.61	26676
+909844	p100	bcf	z	-s (10)	old	1	4	0.49	.81	25124
+909844	p100	bcf	z	-s (10)	new	1	4	0.33	.60	26652
+909844	p100	bcf	z	-s (10)	bcftools	1	4	0.73	.73	5136
+909844	p100	bcf	z	-s (10)	new	1	5	0.36	.63	26652
+909844	p100	bcf	z	-s (10)	bcftools	1	5	0.72	.72	5268
+909844	p100	bcf	z	-s (10)	old	1	5	0.40	.81	23124
+909844	p100	bcf	z	-s (10)	bcftools	1	6	0.72	.72	5072
+909844	p100	bcf	z	-s (10)	old	1	6	0.38	.80	23040
+909844	p100	bcf	z	-s (10)	new	1	6	0.40	.69	26656
+909844	p100	bcf	z	-s (10)	old	1	7	0.45	.77	25236
+909844	p100	bcf	z	-s (10)	new	1	7	0.33	.61	25612
+909844	p100	bcf	z	-s (10)	bcftools	1	7	0.72	.71	5136
+909844	p100	bcf	z	-s (10)	new	1	8	0.34	.61	27756
+909844	p100	bcf	z	-s (10)	bcftools	1	8	0.72	.71	5180
+909844	p100	bcf	z	-s (10)	old	1	8	0.32	.64	22996
+909844	p100	bcf	z	-s (10)	bcftools	1	9	0.72	.72	5020
+909844	p100	bcf	z	-s (10)	old	1	9	0.39	.82	22968
+909844	p100	bcf	z	-s (10)	new	1	9	0.38	.69	25584
+909844	p100	bcf	z	-a	old	1	1	2.06	3.39	31132
+909844	p100	bcf	z	-a	new	1	1	1.85	2.43	29624
+909844	p100	bcf	z	-a	bcftools	1	1	3.82	3.82	4284
+909844	p100	bcf	z	-a	new	1	2	1.77	2.21	29648
+909844	p100	bcf	z	-a	bcftools	1	2	3.95	3.92	4300
+909844	p100	bcf	z	-a	old	1	2	2.34	3.46	29800
+909844	p100	bcf	z	-a	bcftools	1	3	3.81	3.80	4320
+909844	p100	bcf	z	-a	old	1	3	1.73	3.07	31152
+909844	p100	bcf	z	-a	new	1	3	2.07	2.48	29628
+909844	p100	bcf	z	-a	old	1	4	2.08	3.39	30884
+909844	p100	bcf	z	-a	new	1	4	1.79	2.31	29668
+909844	p100	bcf	z	-a	bcftools	1	4	3.83	3.82	4244
+909844	p100	bcf	z	-a	new	1	5	1.76	2.35	29708
+909844	p100	bcf	z	-a	bcftools	1	5	3.79	3.78	4128
+909844	p100	bcf	z	-a	old	1	5	2.05	3.33	31184
+909844	p100	bcf	z	-a	bcftools	1	6	3.91	3.90	4140
+909844	p100	bcf	z	-a	old	1	6	1.89	3.14	31020
+909844	p100	bcf	z	-a	new	1	6	1.69	2.14	29652
+909844	p100	bcf	z	-a	old	1	7	2.42	3.24	31064
+909844	p100	bcf	z	-a	new	1	7	1.77	2.24	29628
+909844	p100	bcf	z	-a	bcftools	1	7	3.89	3.84	4324
+909844	p100	bcf	z	-a	new	1	8	1.83	2.39	29644
+909844	p100	bcf	z	-a	bcftools	1	8	3.86	3.81	4284
+909844	p100	bcf	z	-a	old	1	8	2.11	3.41	31112
+909844	p100	bcf	z	-a	bcftools	1	9	3.80	3.79	4304
+909844	p100	bcf	z	-a	old	1	9	1.84	3.15	31180
+909844	p100	bcf	z	-a	new	1	9	1.83	2.40	29620
+909844	p100	bcf	b	none	old	1	1	0.93	1.14	31716
+909844	p100	bcf	b	none	new	1	1	0.96	1.12	29632
+909844	p100	bcf	b	none	bcftools	1	1	1.48	1.48	4328
+909844	p100	bcf	b	none	new	1	2	0.98	1.14	28468
+909844	p100	bcf	b	none	bcftools	1	2	1.50	1.50	4264
+909844	p100	bcf	b	none	old	1	2	0.99	1.23	30604
+909844	p100	bcf	b	none	bcftools	1	3	1.50	1.49	4264
+909844	p100	bcf	b	none	old	1	3	0.99	1.25	30624
+909844	p100	bcf	b	none	new	1	3	0.99	1.15	28504
+909844	p100	bcf	b	none	old	1	4	0.99	1.22	31720
+909844	p100	bcf	b	none	new	1	4	0.97	1.13	28496
+909844	p100	bcf	b	none	bcftools	1	4	1.65	1.49	4292
+909844	p100	bcf	b	none	new	1	5	0.99	1.15	29536
+909844	p100	bcf	b	none	bcftools	1	5	1.48	1.48	4308
+909844	p100	bcf	b	none	old	1	5	1.11	1.23	29464
+909844	p100	bcf	b	none	bcftools	1	6	1.74	1.48	4156
+909844	p100	bcf	b	none	old	1	6	0.95	1.13	31680
+909844	p100	bcf	b	none	new	1	6	1.39	1.17	29580
+909844	p100	bcf	b	none	old	1	7	0.98	1.25	30668
+909844	p100	bcf	b	none	new	1	7	1.21	1.35	29568
+909844	p100	bcf	b	none	bcftools	1	7	1.56	1.48	4292
+909844	p100	bcf	b	none	new	1	8	1.00	1.14	29680
+909844	p100	bcf	b	none	bcftools	1	8	1.50	1.48	4024
+909844	p100	bcf	b	none	old	1	8	1.32	1.24	30696
+909844	p100	bcf	b	none	bcftools	1	9	1.50	1.48	4160
+909844	p100	bcf	b	none	old	1	9	1.01	1.26	30664
+909844	p100	bcf	b	none	new	1	9	1.10	1.08	29580
+909844	p100	bcf	b	-s (10)	old	1	1	0.31	.59	24340
+909844	p100	bcf	b	-s (10)	new	1	1	0.30	.53	24060
+909844	p100	bcf	b	-s (10)	bcftools	1	1	0.72	.60	5176
+909844	p100	bcf	b	-s (10)	new	1	2	1.24	.57	25576
+909844	p100	bcf	b	-s (10)	bcftools	1	2	0.58	.57	4992
+909844	p100	bcf	b	-s (10)	old	1	2	0.73	.59	24276
+909844	p100	bcf	b	-s (10)	bcftools	1	3	0.56	.55	5072
+909844	p100	bcf	b	-s (10)	old	1	3	0.30	.53	25764
+909844	p100	bcf	b	-s (10)	new	1	3	0.36	.57	25528
+909844	p100	bcf	b	-s (10)	old	1	4	0.46	.57	25708
+909844	p100	bcf	b	-s (10)	new	1	4	0.33	.55	23652
+909844	p100	bcf	b	-s (10)	bcftools	1	4	0.75	.59	5268
+909844	p100	bcf	b	-s (10)	new	1	5	0.44	.55	25584
+909844	p100	bcf	b	-s (10)	bcftools	1	5	0.60	.56	5188
+909844	p100	bcf	b	-s (10)	old	1	5	0.62	.59	24364
+909844	p100	bcf	b	-s (10)	bcftools	1	6	0.57	.56	5128
+909844	p100	bcf	b	-s (10)	old	1	6	0.34	.57	24284
+909844	p100	bcf	b	-s (10)	new	1	6	0.32	.56	24348
+909844	p100	bcf	b	-s (10)	old	1	7	0.33	.60	24304
+909844	p100	bcf	b	-s (10)	new	1	7	0.28	.49	25516
+909844	p100	bcf	b	-s (10)	bcftools	1	7	0.56	.55	5156
+909844	p100	bcf	b	-s (10)	new	1	8	0.30	.55	24280
+909844	p100	bcf	b	-s (10)	bcftools	1	8	0.56	.55	5140
+909844	p100	bcf	b	-s (10)	old	1	8	0.26	.48	24332
+909844	p100	bcf	b	-s (10)	bcftools	1	9	0.56	.55	5172
+909844	p100	bcf	b	-s (10)	old	1	9	0.33	.59	24336
+909844	p100	bcf	b	-s (10)	new	1	9	0.24	.46	23220
+909844	p100	bcf	b	-G	old	1	1	0.17	.31	20852
+909844	p100	bcf	b	-G	new	1	1	0.17	.27	20904
+909844	p100	bcf	b	-G	bcftools	1	1	0.26	.26	4928
+909844	p100	bcf	b	-G	new	1	2	0.17	.26	21124
+909844	p100	bcf	b	-G	bcftools	1	2	0.26	.25	4928
+909844	p100	bcf	b	-G	old	1	2	0.19	.31	22332
+909844	p100	bcf	b	-G	bcftools	1	3	0.26	.26	5096
+909844	p100	bcf	b	-G	old	1	3	0.19	.30	21140
+909844	p100	bcf	b	-G	new	1	3	0.17	.26	21544
+909844	p100	bcf	b	-G	old	1	4	0.19	.30	20868
+909844	p100	bcf	b	-G	new	1	4	0.17	.27	20844
+909844	p100	bcf	b	-G	bcftools	1	4	0.26	.26	4980
+909844	p100	bcf	b	-G	new	1	5	0.17	.26	21468
+909844	p100	bcf	b	-G	bcftools	1	5	0.26	.26	5084
+909844	p100	bcf	b	-G	old	1	5	0.18	.31	20848
+909844	p100	bcf	b	-G	bcftools	1	6	0.26	.26	5092
+909844	p100	bcf	b	-G	old	1	6	0.19	.31	21020
+909844	p100	bcf	b	-G	new	1	6	0.17	.26	20916
+909844	p100	bcf	b	-G	old	1	7	0.19	.29	21140
+909844	p100	bcf	b	-G	new	1	7	0.17	.26	21516
+909844	p100	bcf	b	-G	bcftools	1	7	0.27	.26	5176
+909844	p100	bcf	b	-G	new	1	8	0.17	.27	20844
+909844	p100	bcf	b	-G	bcftools	1	8	0.26	.26	5036
+909844	p100	bcf	b	-G	old	1	8	0.18	.31	21524
+909844	p100	bcf	b	-G	bcftools	1	9	0.26	.26	5008
+909844	p100	bcf	b	-G	old	1	9	0.19	.30	21456
+909844	p100	bcf	b	-G	new	1	9	0.17	.27	20848
+909844	p100	bcf	b	-a	old	1	1	1.06	1.40	29548
+909844	p100	bcf	b	-a	new	1	1	0.98	1.23	30640
+909844	p100	bcf	b	-a	bcftools	1	1	1.60	1.59	4600
+909844	p100	bcf	b	-a	new	1	2	1.06	1.37	30656
+909844	p100	bcf	b	-a	bcftools	1	2	1.60	1.59	4500
+909844	p100	bcf	b	-a	old	1	2	1.05	1.40	29608
+909844	p100	bcf	b	-a	bcftools	1	3	1.60	1.59	4292
+909844	p100	bcf	b	-a	old	1	3	1.08	1.42	29548
+909844	p100	bcf	b	-a	new	1	3	1.04	1.35	30572
+909844	p100	bcf	b	-a	old	1	4	1.06	1.42	29552
+909844	p100	bcf	b	-a	new	1	4	1.03	1.32	30592
+909844	p100	bcf	b	-a	bcftools	1	4	2.10	1.65	4328
+909844	p100	bcf	b	-a	new	1	5	1.20	1.38	30752
+909844	p100	bcf	b	-a	bcftools	1	5	1.62	1.60	4468
+909844	p100	bcf	b	-a	old	1	5	1.18	1.43	29584
+909844	p100	bcf	b	-a	bcftools	1	6	1.60	1.60	4448
+909844	p100	bcf	b	-a	old	1	6	1.06	1.39	29520
+909844	p100	bcf	b	-a	new	1	6	0.94	1.17	30600
+909844	p100	bcf	b	-a	old	1	7	1.01	1.36	29568
+909844	p100	bcf	b	-a	new	1	7	0.96	1.22	30596
+909844	p100	bcf	b	-a	bcftools	1	7	1.61	1.59	4484
+909844	p100	bcf	b	-a	new	1	8	1.41	1.68	30740
+909844	p100	bcf	b	-a	bcftools	1	8	1.62	1.61	4304
+909844	p100	bcf	b	-a	old	1	8	0.98	1.24	29572
+909844	p100	bcf	b	-a	bcftools	1	9	1.60	1.59	4464
+909844	p100	bcf	b	-a	old	1	9	1.01	1.29	29548
+909844	p100	bcf	b	-a	new	1	9	1.06	1.38	31628
+909844	p100	bcf	b	-v snps	old	1	1	0.77	.96	30332
+909844	p100	bcf	b	-v snps	new	1	1	0.76	.91	29576
+909844	p100	bcf	b	-v snps	bcftools	1	1	1.19	1.17	4292
+909844	p100	bcf	b	-v snps	new	1	2	0.77	.94	29604
+909844	p100	bcf	b	-v snps	bcftools	1	2	1.17	1.17	4296
+909844	p100	bcf	b	-v snps	old	1	2	0.95	.99	29320
+909844	p100	bcf	b	-v snps	bcftools	1	3	1.21	1.19	4316
+909844	p100	bcf	b	-v snps	old	1	3	0.78	.96	30392
+909844	p100	bcf	b	-v snps	new	1	3	0.88	.94	29576
+909844	p100	bcf	b	-v snps	old	1	4	1.15	1.00	30476
+909844	p100	bcf	b	-v snps	new	1	4	1.70	1.25	29612
+909844	p100	bcf	b	-v snps	bcftools	1	4	1.34	1.19	4296
+909844	p100	bcf	b	-v snps	new	1	5	0.94	.95	29528
+909844	p100	bcf	b	-v snps	bcftools	1	5	1.20	1.17	4268
+909844	p100	bcf	b	-v snps	old	1	5	1.07	.97	30364
+909844	p100	bcf	b	-v snps	bcftools	1	6	1.19	1.18	4408
+909844	p100	bcf	b	-v snps	old	1	6	0.71	.88	30376
+909844	p100	bcf	b	-v snps	new	1	6	0.74	.89	29580
+909844	p100	bcf	b	-v snps	old	1	7	0.77	.94	30380
+909844	p100	bcf	b	-v snps	new	1	7	0.76	.93	29516
+909844	p100	bcf	b	-v snps	bcftools	1	7	1.21	1.21	4292
+909844	p100	bcf	b	-v snps	new	1	8	0.72	.85	29580
+909844	p100	bcf	b	-v snps	bcftools	1	8	1.18	1.18	4120
+909844	p100	bcf	b	-v snps	old	1	8	0.76	.93	30312
+909844	p100	bcf	b	-v snps	bcftools	1	9	1.18	1.17	4124
+909844	p100	bcf	b	-v snps	old	1	9	0.77	.95	30376
+909844	p100	bcf	b	-v snps	new	1	9	0.77	.94	29604
+909844	p100	bcf	b	-c 1	old	1	1	1.40	1.63	29520
+909844	p100	bcf	b	-c 1	new	1	1	1.10	1.32	31660
+909844	p100	bcf	b	-c 1	bcftools	1	1	1.56	1.55	4288
+909844	p100	bcf	b	-c 1	new	1	2	1.03	1.28	31684
+909844	p100	bcf	b	-c 1	bcftools	1	2	1.56	1.56	4328
+909844	p100	bcf	b	-c 1	old	1	2	1.04	1.31	29572
+909844	p100	bcf	b	-c 1	bcftools	1	3	1.58	1.56	4292
+909844	p100	bcf	b	-c 1	old	1	3	1.03	1.29	30660
+909844	p100	bcf	b	-c 1	new	1	3	0.97	1.19	31676
+909844	p100	bcf	b	-c 1	old	1	4	1.02	1.29	29484
+909844	p100	bcf	b	-c 1	new	1	4	1.43	1.32	30628
+909844	p100	bcf	b	-c 1	bcftools	1	4	2.18	1.73	4172
+909844	p100	bcf	b	-c 1	new	1	5	1.13	1.26	30584
+909844	p100	bcf	b	-c 1	bcftools	1	5	1.57	1.55	4172
+909844	p100	bcf	b	-c 1	old	1	5	1.22	1.25	29628
+909844	p100	bcf	b	-c 1	bcftools	1	6	1.93	1.60	4328
+909844	p100	bcf	b	-c 1	old	1	6	1.11	1.30	30668
+909844	p100	bcf	b	-c 1	new	1	6	1.15	1.23	30564
+909844	p100	bcf	b	-c 1	old	1	7	1.01	1.27	29520
+909844	p100	bcf	b	-c 1	new	1	7	1.02	1.26	31680
+909844	p100	bcf	b	-c 1	bcftools	1	7	1.56	1.55	4272
+909844	p100	bcf	b	-c 1	new	1	8	0.99	1.23	31652
+909844	p100	bcf	b	-c 1	bcftools	1	8	1.56	1.55	4340
+909844	p100	bcf	b	-c 1	old	1	8	1.04	1.29	29548
+909844	p100	bcf	b	-c 1	bcftools	1	9	1.57	1.57	4148
+909844	p100	bcf	b	-c 1	old	1	9	1.04	1.31	29608
+909844	p100	bcf	b	-c 1	new	1	9	0.97	1.19	31604
+909844	p100	bcf	b	-r (3 contigs)	old	1	1	1.00	.20	25624
+909844	p100	bcf	b	-r (3 contigs)	new	1	1	0.18	.19	22804
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	1	0.24	.23	7088
+909844	p100	bcf	b	-r (3 contigs)	new	1	2	0.17	.18	22812
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	2	0.24	.24	7052
+909844	p100	bcf	b	-r (3 contigs)	old	1	2	0.18	.20	25644
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	3	0.24	.24	7052
+909844	p100	bcf	b	-r (3 contigs)	old	1	3	0.18	.20	25644
+909844	p100	bcf	b	-r (3 contigs)	new	1	3	0.18	.19	22804
+909844	p100	bcf	b	-r (3 contigs)	old	1	4	0.18	.20	25608
+909844	p100	bcf	b	-r (3 contigs)	new	1	4	0.18	.20	22804
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	4	0.24	.24	6936
+909844	p100	bcf	b	-r (3 contigs)	new	1	5	0.18	.19	22800
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	5	0.25	.24	6908
+909844	p100	bcf	b	-r (3 contigs)	old	1	5	0.18	.19	25624
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	6	0.25	.24	6908
+909844	p100	bcf	b	-r (3 contigs)	old	1	6	0.18	.20	25688
+909844	p100	bcf	b	-r (3 contigs)	new	1	6	0.18	.19	22804
+909844	p100	bcf	b	-r (3 contigs)	old	1	7	0.18	.19	25632
+909844	p100	bcf	b	-r (3 contigs)	new	1	7	0.18	.19	22792
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	7	0.24	.24	6936
+909844	p100	bcf	b	-r (3 contigs)	new	1	8	0.18	.19	22808
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	8	0.32	.25	6936
+909844	p100	bcf	b	-r (3 contigs)	old	1	8	0.41	.23	25060
+909844	p100	bcf	b	-r (3 contigs)	bcftools	1	9	0.28	.25	7092
+909844	p100	bcf	b	-r (3 contigs)	old	1	9	0.31	.22	25624
+909844	p100	bcf	b	-r (3 contigs)	new	1	9	0.34	.21	22784
+909844	p100	bcf	u	none	old	1	1	0.14	.21	24648
+909844	p100	bcf	u	none	new	1	1	0.11	.16	22180
+909844	p100	bcf	u	none	bcftools	1	1	0.18	.16	3824
+909844	p100	bcf	u	none	new	1	2	0.11	.16	22176
+909844	p100	bcf	u	none	bcftools	1	2	0.16	.15	4008
+909844	p100	bcf	u	none	old	1	2	0.12	.18	24640
+909844	p100	bcf	u	none	bcftools	1	3	0.16	.15	3916
+909844	p100	bcf	u	none	old	1	3	0.12	.19	24616
+909844	p100	bcf	u	none	new	1	3	0.11	.15	22248
+909844	p100	bcf	u	none	old	1	4	0.12	.19	24644
+909844	p100	bcf	u	none	new	1	4	0.11	.16	22184
+909844	p100	bcf	u	none	bcftools	1	4	0.17	.16	4020
+909844	p100	bcf	u	none	new	1	5	0.12	.16	22188
+909844	p100	bcf	u	none	bcftools	1	5	0.16	.16	3948
+909844	p100	bcf	u	none	old	1	5	0.12	.20	24628
+909844	p100	bcf	u	none	bcftools	1	6	0.16	.16	3980
+909844	p100	bcf	u	none	old	1	6	0.12	.19	24616
+909844	p100	bcf	u	none	new	1	6	0.11	.16	22208
+909844	p100	bcf	u	none	old	1	7	0.12	.19	24628
+909844	p100	bcf	u	none	new	1	7	0.10	.15	22200
+909844	p100	bcf	u	none	bcftools	1	7	0.16	.16	4004
+909844	p100	bcf	u	none	new	1	8	0.11	.15	22336
+909844	p100	bcf	u	none	bcftools	1	8	0.16	.15	3988
+909844	p100	bcf	u	none	old	1	8	0.12	.20	28528
+909844	p100	bcf	u	none	bcftools	1	9	0.16	.16	4024
+909844	p100	bcf	u	none	old	1	9	0.12	.19	24668
+909844	p100	bcf	u	none	new	1	9	0.11	.15	21932
+909844	p100	bcf	u	-v snps	old	1	1	0.12	.18	23012
+909844	p100	bcf	u	-v snps	new	1	1	0.11	.16	22176
+909844	p100	bcf	u	-v snps	bcftools	1	1	0.16	.15	3824
+909844	p100	bcf	u	-v snps	new	1	2	0.11	.16	22160
+909844	p100	bcf	u	-v snps	bcftools	1	2	0.16	.15	3840
+909844	p100	bcf	u	-v snps	old	1	2	0.12	.18	23124
+909844	p100	bcf	u	-v snps	bcftools	1	3	0.16	.15	4108
+909844	p100	bcf	u	-v snps	old	1	3	0.12	.18	22968
+909844	p100	bcf	u	-v snps	new	1	3	0.11	.16	22188
+909844	p100	bcf	u	-v snps	old	1	4	0.12	.18	22960
+909844	p100	bcf	u	-v snps	new	1	4	0.11	.16	22164
+909844	p100	bcf	u	-v snps	bcftools	1	4	0.16	.16	4020
+909844	p100	bcf	u	-v snps	new	1	5	0.11	.16	22172
+909844	p100	bcf	u	-v snps	bcftools	1	5	0.16	.15	3916
+909844	p100	bcf	u	-v snps	old	1	5	0.12	.18	23012
+909844	p100	bcf	u	-v snps	bcftools	1	6	0.16	.15	3920
+909844	p100	bcf	u	-v snps	old	1	6	0.12	.18	22972
+909844	p100	bcf	u	-v snps	new	1	6	0.11	.16	22196
+909844	p100	bcf	u	-v snps	old	1	7	0.12	.17	23004
+909844	p100	bcf	u	-v snps	new	1	7	0.11	.16	22224
+909844	p100	bcf	u	-v snps	bcftools	1	7	0.16	.16	4020
+909844	p100	bcf	u	-v snps	new	1	8	0.11	.16	22176
+909844	p100	bcf	u	-v snps	bcftools	1	8	0.16	.15	3968
+909844	p100	bcf	u	-v snps	old	1	8	0.12	.18	23036
+909844	p100	bcf	u	-v snps	bcftools	1	9	0.16	.15	4108
+909844	p100	bcf	u	-v snps	old	1	9	0.12	.18	23012
+909844	p100	bcf	u	-v snps	new	1	9	0.11	.16	22148
+909844	p100	bcf	u	-r (3 contigs)	old	1	1	0.05	.04	23288
+909844	p100	bcf	u	-r (3 contigs)	new	1	1	0.04	.04	21196
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	1	0.03	.03	6784
+909844	p100	bcf	u	-r (3 contigs)	new	1	2	0.04	.03	21172
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	2	0.03	.03	6796
+909844	p100	bcf	u	-r (3 contigs)	old	1	2	0.05	.05	23380
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	3	0.03	.03	6636
+909844	p100	bcf	u	-r (3 contigs)	old	1	3	0.05	.04	23288
+909844	p100	bcf	u	-r (3 contigs)	new	1	3	0.04	.04	21200
+909844	p100	bcf	u	-r (3 contigs)	old	1	4	0.05	.04	23380
+909844	p100	bcf	u	-r (3 contigs)	new	1	4	0.05	.04	21044
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	4	0.03	.03	6716
+909844	p100	bcf	u	-r (3 contigs)	new	1	5	0.04	.04	21160
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	5	0.03	.02	6768
+909844	p100	bcf	u	-r (3 contigs)	old	1	5	0.05	.04	23408
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	6	0.03	.03	6668
+909844	p100	bcf	u	-r (3 contigs)	old	1	6	0.05	.04	23248
+909844	p100	bcf	u	-r (3 contigs)	new	1	6	0.04	.03	21248
+909844	p100	bcf	u	-r (3 contigs)	old	1	7	0.05	.04	23404
+909844	p100	bcf	u	-r (3 contigs)	new	1	7	0.04	.03	21224
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	7	0.03	.03	6780
+909844	p100	bcf	u	-r (3 contigs)	new	1	8	0.04	.04	21216
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	8	0.03	.03	6740
+909844	p100	bcf	u	-r (3 contigs)	old	1	8	0.05	.04	23392
+909844	p100	bcf	u	-r (3 contigs)	bcftools	1	9	0.03	.03	6836
+909844	p100	bcf	u	-r (3 contigs)	old	1	9	0.05	.04	23400
+909844	p100	bcf	u	-r (3 contigs)	new	1	9	0.04	.04	21196
+909844	p2	bcf	v	-v snps	old	1	1	0.93	.73	13660
+909844	p2	bcf	v	-v snps	new	1	1	0.36	.52	14236
+909844	p2	bcf	v	-v snps	bcftools	1	1	0.59	.59	3776
+909844	p2	bcf	v	-v snps	new	1	2	0.42	.55	14212
+909844	p2	bcf	v	-v snps	bcftools	1	2	0.59	.59	3636
+909844	p2	bcf	v	-v snps	old	1	2	0.58	.71	13624
+909844	p2	bcf	v	-v snps	bcftools	1	3	0.60	.60	3828
+909844	p2	bcf	v	-v snps	old	1	3	0.58	.70	13580
+909844	p2	bcf	v	-v snps	new	1	3	0.52	.54	14968
+909844	p2	bcf	v	-v snps	old	1	4	0.58	.70	13608
+909844	p2	bcf	v	-v snps	new	1	4	0.41	.53	14224
+909844	p2	bcf	v	-v snps	bcftools	1	4	0.59	.58	3832
+909844	p2	bcf	v	-v snps	new	1	5	0.41	.54	14212
+909844	p2	bcf	v	-v snps	bcftools	1	5	0.60	.59	3908
+909844	p2	bcf	v	-v snps	old	1	5	0.58	.70	13600
+909844	p2	bcf	v	-v snps	bcftools	1	6	0.59	.59	3816
+909844	p2	bcf	v	-v snps	old	1	6	0.56	.68	13612
+909844	p2	bcf	v	-v snps	new	1	6	0.43	.55	14324
+909844	p2	bcf	v	-v snps	old	1	7	0.58	.71	13576
+909844	p2	bcf	v	-v snps	new	1	7	0.42	.54	14200
+909844	p2	bcf	v	-v snps	bcftools	1	7	0.60	.59	3768
+909844	p2	bcf	v	-v snps	new	1	8	0.42	.54	14236
+909844	p2	bcf	v	-v snps	bcftools	1	8	0.59	.58	3736
+909844	p2	bcf	v	-v snps	old	1	8	0.58	.71	13656
+909844	p2	bcf	v	-v snps	bcftools	1	9	0.59	.58	3776
+909844	p2	bcf	v	-v snps	old	1	9	0.58	.70	13580
+909844	p2	bcf	v	-v snps	new	1	9	0.44	.52	14968
+909844	p2	bcf	v	-r (3 contigs)	old	1	1	0.23	.11	17148
+909844	p2	bcf	v	-r (3 contigs)	new	1	1	0.10	.10	17256
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	1	0.14	.12	6472
+909844	p2	bcf	v	-r (3 contigs)	new	1	2	0.10	.09	17224
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	2	0.14	.13	6392
+909844	p2	bcf	v	-r (3 contigs)	old	1	2	0.12	.11	17224
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	3	0.12	.11	6368
+909844	p2	bcf	v	-r (3 contigs)	old	1	3	0.12	.11	17228
+909844	p2	bcf	v	-r (3 contigs)	new	1	3	0.10	.09	17236
+909844	p2	bcf	v	-r (3 contigs)	old	1	4	0.12	.11	17252
+909844	p2	bcf	v	-r (3 contigs)	new	1	4	0.10	.09	17256
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	4	0.12	.11	6392
+909844	p2	bcf	v	-r (3 contigs)	new	1	5	0.10	.09	17260
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	5	0.12	.12	6560
+909844	p2	bcf	v	-r (3 contigs)	old	1	5	0.15	.11	17232
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	6	0.12	.11	6468
+909844	p2	bcf	v	-r (3 contigs)	old	1	6	0.12	.11	17228
+909844	p2	bcf	v	-r (3 contigs)	new	1	6	0.10	.09	17248
+909844	p2	bcf	v	-r (3 contigs)	old	1	7	0.12	.11	17220
+909844	p2	bcf	v	-r (3 contigs)	new	1	7	0.10	.09	17088
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	7	0.12	.11	6472
+909844	p2	bcf	v	-r (3 contigs)	new	1	8	0.10	.09	17216
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	8	0.12	.11	6392
+909844	p2	bcf	v	-r (3 contigs)	old	1	8	0.12	.11	17240
+909844	p2	bcf	v	-r (3 contigs)	bcftools	1	9	0.12	.11	6316
+909844	p2	bcf	v	-r (3 contigs)	old	1	9	0.12	.12	17216
+909844	p2	bcf	v	-r (3 contigs)	new	1	9	0.10	.09	17264
+909844	p2	bcf	z	-s (1)	old	1	1	1.03	2.00	23184
+909844	p2	bcf	z	-s (1)	new	1	1	1.42	2.83	22708
+909844	p2	bcf	z	-s (1)	bcftools	1	1	71.37	2.73	5028
+909844	p2	bcf	z	-s (1)	new	1	2	2.18	1.86	24476
+909844	p2	bcf	z	-s (1)	bcftools	1	2	2.76	2.68	4824
+909844	p2	bcf	z	-s (1)	old	1	2	1.71	3.00	23516
+909844	p2	bcf	z	-s (1)	bcftools	1	3	2.72	2.71	4940
+909844	p2	bcf	z	-s (1)	old	1	3	1.23	2.33	23488
+909844	p2	bcf	z	-s (1)	new	1	3	1.36	2.38	26820
+909844	p2	bcf	z	-s (1)	old	1	4	1.60	2.99	23488
+909844	p2	bcf	z	-s (1)	new	1	4	1.21	2.37	24816
+909844	p2	bcf	z	-s (1)	bcftools	1	4	2.64	2.63	5112
+909844	p2	bcf	z	-s (1)	new	1	5	1.46	2.80	24732
+909844	p2	bcf	z	-s (1)	bcftools	1	5	2.63	2.63	5112
+909844	p2	bcf	z	-s (1)	old	1	5	1.57	2.96	23484
+909844	p2	bcf	z	-s (1)	bcftools	1	6	2.70	2.68	4980
+909844	p2	bcf	z	-s (1)	old	1	6	1.20	2.08	23156
+909844	p2	bcf	z	-s (1)	new	1	6	1.22	1.99	24468
+909844	p2	bcf	z	-s (1)	old	1	7	1.66	2.96	23480
+909844	p2	bcf	z	-s (1)	new	1	7	1.39	2.79	22728
+909844	p2	bcf	z	-s (1)	bcftools	1	7	3.87	2.71	5020
+909844	p2	bcf	z	-s (1)	new	1	8	1.10	1.90	22328
+909844	p2	bcf	z	-s (1)	bcftools	1	8	2.92	2.69	4864
+909844	p2	bcf	z	-s (1)	old	1	8	1.20	2.03	23152
+909844	p2	bcf	z	-s (1)	bcftools	1	9	2.69	2.67	5028
+909844	p2	bcf	z	-s (1)	old	1	9	0.97	1.99	23152
+909844	p2	bcf	z	-s (1)	new	1	9	1.39	2.35	22732
+909844	p2	bcf	b	none	old	1	1	1.32	1.74	28376
+909844	p2	bcf	b	none	new	1	1	1.25	1.53	25740
+909844	p2	bcf	b	none	bcftools	1	1	2.19	2.16	4188
+909844	p2	bcf	b	none	new	1	2	1.73	1.57	25256
+909844	p2	bcf	b	none	bcftools	1	2	2.27	2.24	4168
+909844	p2	bcf	b	none	old	1	2	1.48	1.72	28400
+909844	p2	bcf	b	none	bcftools	1	3	2.16	2.16	4184
+909844	p2	bcf	b	none	old	1	3	1.32	1.74	28380
+909844	p2	bcf	b	none	new	1	3	1.30	1.58	25616
+909844	p2	bcf	b	none	old	1	4	1.35	1.78	28484
+909844	p2	bcf	b	none	new	1	4	2.09	1.65	25284
+909844	p2	bcf	b	none	bcftools	1	4	2.20	2.16	3992
+909844	p2	bcf	b	none	new	1	5	1.58	1.61	25604
+909844	p2	bcf	b	none	bcftools	1	5	2.20	2.19	4280
+909844	p2	bcf	b	none	old	1	5	1.73	1.79	28436
+909844	p2	bcf	b	none	bcftools	1	6	2.18	2.17	4008
+909844	p2	bcf	b	none	old	1	6	1.35	1.78	28476
+909844	p2	bcf	b	none	new	1	6	1.29	1.57	25476
+909844	p2	bcf	b	none	old	1	7	1.36	1.78	28472
+909844	p2	bcf	b	none	new	1	7	1.25	1.55	25732
+909844	p2	bcf	b	none	bcftools	1	7	2.45	2.15	4188
+909844	p2	bcf	b	none	new	1	8	1.33	1.57	25376
+909844	p2	bcf	b	none	bcftools	1	8	2.17	2.16	4280
+909844	p2	bcf	b	none	old	1	8	1.36	1.79	28636
+909844	p2	bcf	b	none	bcftools	1	9	2.15	2.15	4148
+909844	p2	bcf	b	none	old	1	9	1.34	1.76	28432
+909844	p2	bcf	b	none	new	1	9	1.26	1.50	25732
+909844	p2	bcf	b	-G	old	1	1	1.11	1.75	25964
+909844	p2	bcf	b	-G	new	1	1	0.97	1.28	27168
+909844	p2	bcf	b	-G	bcftools	1	1	1.58	1.57	5060
+909844	p2	bcf	b	-G	bcftools	1	2	1.58	1.58	4884
+909844	p2	bcf	b	-G	old	1	2	1.11	1.75	25924
+909844	p2	bcf	b	-G	bcftools	1	3	1.88	1.61	4916
+909844	p2	bcf	b	-G	old	1	3	1.39	1.76	25936
+909844	p2	bcf	b	-G	new	1	3	2.03	1.31	27252
+909844	p2	bcf	b	-G	old	1	4	0.98	1.56	25996
+909844	p2	bcf	b	-G	new	1	4	0.95	1.25	27104
+909844	p2	bcf	b	-G	bcftools	1	4	1.60	1.58	4968
+909844	p2	bcf	b	-G	new	1	5	0.97	1.29	27140
+909844	p2	bcf	b	-G	bcftools	1	5	1.59	1.58	4904
+909844	p2	bcf	b	-G	old	1	5	1.20	1.61	25968
+909844	p2	bcf	b	-G	bcftools	1	6	1.58	1.57	4924
+909844	p2	bcf	b	-G	old	1	6	1.11	1.75	25936
+909844	p2	bcf	b	-G	new	1	6	0.97	1.25	27144
+909844	p2	bcf	b	-G	old	1	7	1.25	1.74	25972
+909844	p2	bcf	b	-G	new	1	7	0.99	1.30	27112
+909844	p2	bcf	b	-G	bcftools	1	7	1.63	1.62	4964
+909844	p2	bcf	b	-G	new	1	8	0.87	1.15	26316
+909844	p2	bcf	b	-G	bcftools	1	8	1.62	1.61	4940
+909844	p2	bcf	b	-G	old	1	8	1.11	1.74	26100
+909844	p2	bcf	b	-G	bcftools	1	9	1.64	1.61	4768
+909844	p2	bcf	b	-G	old	1	9	1.13	1.74	25964
+909844	p2	bcf	b	-G	new	1	9	1.44	1.31	27124
+909844	p2	bcf	b	-c 1	old	1	1	1.48	1.83	26124
+909844	p2	bcf	b	-c 1	new	1	1	1.48	2.15	27092
+909844	p2	bcf	b	-c 1	bcftools	1	1	2.56	2.54	4212
+909844	p2	bcf	b	-c 1	new	1	2	1.46	2.16	27100
+909844	p2	bcf	b	-c 1	bcftools	1	2	2.57	2.54	4204
+909844	p2	bcf	b	-c 1	old	1	2	1.65	2.35	26692
+909844	p2	bcf	b	-c 1	bcftools	1	3	2.55	2.54	4108
+909844	p2	bcf	b	-c 1	old	1	3	1.39	2.05	26708
+909844	p2	bcf	b	-c 1	new	1	3	1.30	1.79	27268
+909844	p2	bcf	b	-c 1	old	1	4	1.54	2.38	26780
+909844	p2	bcf	b	-c 1	new	1	4	1.31	2.00	27100
+909844	p2	bcf	b	-c 1	bcftools	1	4	2.52	2.52	4172
+909844	p2	bcf	b	-c 1	new	1	5	1.46	2.13	27116
+909844	p2	bcf	b	-c 1	bcftools	1	5	2.54	2.54	4304
+909844	p2	bcf	b	-c 1	old	1	5	1.67	2.40	26868
+909844	p2	bcf	b	-c 1	bcftools	1	6	3.36	2.76	4008
+909844	p2	bcf	b	-c 1	old	1	6	1.93	2.43	26724
+909844	p2	bcf	b	-c 1	new	1	6	1.68	1.77	26520
+909844	p2	bcf	b	-c 1	old	1	7	1.43	2.11	26872
+909844	p2	bcf	b	-c 1	new	1	7	1.25	1.77	26972
+909844	p2	bcf	b	-c 1	bcftools	1	7	2.55	2.53	4208
+909844	p2	bcf	b	-c 1	new	1	8	1.30	1.79	27100
+909844	p2	bcf	b	-c 1	bcftools	1	8	2.61	2.61	4212
+909844	p2	bcf	b	-c 1	old	1	8	1.54	2.37	26704
+909844	p2	bcf	b	-c 1	bcftools	1	9	2.53	2.53	4132
+909844	p2	bcf	b	-c 1	old	1	9	1.57	2.39	26724
+909844	p2	bcf	b	-c 1	new	1	9	1.46	2.13	27116
+909844	p2	bcf	b	-r (3 contigs)	old	1	1	0.26	.30	29660
+909844	p2	bcf	b	-r (3 contigs)	new	1	1	0.23	.27	27044
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	1	0.35	.34	6776
+909844	p2	bcf	b	-r (3 contigs)	new	1	2	0.23	.27	27068
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	2	0.35	.34	6856
+909844	p2	bcf	b	-r (3 contigs)	old	1	2	0.24	.30	29732
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	3	0.36	.35	6672
+909844	p2	bcf	b	-r (3 contigs)	old	1	3	0.24	.30	29696
+909844	p2	bcf	b	-r (3 contigs)	new	1	3	0.23	.27	27040
+909844	p2	bcf	b	-r (3 contigs)	old	1	4	0.24	.30	29732
+909844	p2	bcf	b	-r (3 contigs)	new	1	4	0.23	.27	26908
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	4	0.35	.34	6856
+909844	p2	bcf	b	-r (3 contigs)	new	1	5	0.23	.27	26964
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	5	0.35	.35	6860
+909844	p2	bcf	b	-r (3 contigs)	old	1	5	0.40	.32	29704
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	6	0.36	.35	6672
+909844	p2	bcf	b	-r (3 contigs)	old	1	6	0.22	.26	29632
+909844	p2	bcf	b	-r (3 contigs)	new	1	6	0.73	.29	27012
+909844	p2	bcf	b	-r (3 contigs)	old	1	7	0.88	.26	29632
+909844	p2	bcf	b	-r (3 contigs)	new	1	7	0.23	.27	27088
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	7	0.35	.34	6672
+909844	p2	bcf	b	-r (3 contigs)	new	1	8	0.23	.28	26912
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	8	0.35	.34	6856
+909844	p2	bcf	b	-r (3 contigs)	old	1	8	0.24	.31	29556
+909844	p2	bcf	b	-r (3 contigs)	bcftools	1	9	0.35	.35	6836
+909844	p2	bcf	b	-r (3 contigs)	old	1	9	0.24	.30	29736
+909844	p2	bcf	b	-r (3 contigs)	new	1	9	0.23	.27	27128
+912952	p100	vcf	v	none	old	1	1	1.66	1.47	6696
+912952	p100	vcf	v	none	new	1	1	0.85	.59	5560
+912952	p100	vcf	v	none	bcftools	1	1	1.05	1.04	3776
+912952	p100	vcf	v	none	new	1	2	0.57	.57	5568
+912952	p100	vcf	v	none	bcftools	1	2	1.04	1.03	3820
+912952	p100	vcf	v	none	old	1	2	1.38	1.37	6724
+912952	p100	vcf	v	none	bcftools	1	3	1.03	1.03	3648
+912952	p100	vcf	v	none	old	1	3	1.38	1.37	6696
+912952	p100	vcf	v	none	new	1	3	0.56	.56	5572
+912952	p100	vcf	v	none	old	1	4	1.38	1.37	6724
+912952	p100	vcf	v	none	new	1	4	0.57	.56	5584
+912952	p100	vcf	v	none	bcftools	1	4	1.04	1.04	3844
+912952	p100	vcf	v	none	new	1	5	0.56	.56	5620
+912952	p100	vcf	v	none	bcftools	1	5	1.04	1.03	3560
+912952	p100	vcf	v	none	old	1	5	1.38	1.38	6740
+912952	p100	vcf	v	none	bcftools	1	6	1.03	1.02	3556
+912952	p100	vcf	v	none	old	1	6	1.38	1.37	6872
+912952	p100	vcf	v	none	new	1	6	0.56	.56	5608
+912952	p100	vcf	v	none	old	1	7	1.38	1.37	6708
+912952	p100	vcf	v	none	new	1	7	0.56	.56	5588
+912952	p100	vcf	v	none	bcftools	1	7	1.03	1.02	3652
+912952	p100	vcf	v	none	new	1	8	0.57	.56	5568
+912952	p100	vcf	v	none	bcftools	1	8	1.03	1.02	3816
+912952	p100	vcf	v	none	old	1	8	1.37	1.37	6792
+912952	p100	vcf	v	none	bcftools	1	9	1.05	1.04	3776
+912952	p100	vcf	v	none	old	1	9	1.38	1.38	6868
+912952	p100	vcf	v	none	new	1	9	0.56	.56	5572
+912952	p100	vcf	z	-a	old	1	1	2.71	5.10	13532
+912952	p100	vcf	z	-a	new	1	1	1.74	3.18	17888
+912952	p100	vcf	z	-a	bcftools	1	1	4.36	4.36	4236
+912952	p100	vcf	z	-a	new	1	2	2.08	3.23	17904
+912952	p100	vcf	z	-a	bcftools	1	2	4.34	4.33	4228
+912952	p100	vcf	z	-a	old	1	2	2.69	5.05	13440
+912952	p100	vcf	z	-a	bcftools	1	3	4.33	4.32	4112
+912952	p100	vcf	z	-a	old	1	3	3.06	4.97	13388
+912952	p100	vcf	z	-a	new	1	3	2.04	3.18	17848
+912952	p100	vcf	z	-a	old	1	4	2.69	5.07	13420
+912952	p100	vcf	z	-a	new	1	4	2.07	3.21	17836
+912952	p100	vcf	z	-a	bcftools	1	4	4.31	4.31	4280
+912952	p100	vcf	z	-a	new	1	5	1.79	3.11	17900
+912952	p100	vcf	z	-a	bcftools	1	5	4.31	4.30	4164
+912952	p100	vcf	z	-a	old	1	5	2.68	5.03	13520
+912952	p100	vcf	z	-a	bcftools	1	6	4.30	4.29	4312
+912952	p100	vcf	z	-a	old	1	6	3.23	4.80	17716
+912952	p100	vcf	z	-a	new	1	6	1.77	3.16	18008
+912952	p100	vcf	z	-a	old	1	7	3.54	5.20	10912
+912952	p100	vcf	z	-a	new	1	7	2.04	3.19	17832
+912952	p100	vcf	z	-a	bcftools	1	7	8.93	6.79	4060
+912952	p100	vcf	z	-a	new	1	8	3.91	3.94	17900
+912952	p100	vcf	z	-a	bcftools	1	8	4.37	4.36	4156
+912952	p100	vcf	z	-a	old	1	8	2.88	5.16	13388
+912952	p100	vcf	z	-a	bcftools	1	9	4.37	4.37	3992
+912952	p100	vcf	z	-a	old	1	9	2.71	5.09	13528
+912952	p100	vcf	z	-a	new	1	9	2.06	3.20	17832
+912952	p100	vcf	b	-s (10)	old	1	1	1.03	1.30	10848
+912952	p100	vcf	b	-s (10)	new	1	1	1.08	1.33	10324
+912952	p100	vcf	b	-s (10)	bcftools	1	1	1.05	1.04	5024
+912952	p100	vcf	b	-s (10)	new	1	2	0.63	.88	10404
+912952	p100	vcf	b	-s (10)	bcftools	1	2	2.13	2.10	4968
+912952	p100	vcf	b	-s (10)	old	1	2	1.02	1.29	10776
+912952	p100	vcf	b	-s (10)	bcftools	1	3	2.15	2.12	5048
+912952	p100	vcf	b	-s (10)	old	1	3	1.02	1.28	10700
+912952	p100	vcf	b	-s (10)	new	1	3	0.65	.88	10300
+912952	p100	vcf	b	-s (10)	old	1	4	1.03	1.29	10864
+912952	p100	vcf	b	-s (10)	new	1	4	0.63	.88	10272
+912952	p100	vcf	b	-s (10)	bcftools	1	4	1.05	1.05	5048
+912952	p100	vcf	b	-s (10)	new	1	5	1.06	1.21	10700
+912952	p100	vcf	b	-s (10)	bcftools	1	5	2.13	2.11	5044
+912952	p100	vcf	b	-s (10)	old	1	5	2.05	2.38	10848
+912952	p100	vcf	b	-s (10)	bcftools	1	6	1.62	1.54	5052
+912952	p100	vcf	b	-s (10)	old	1	6	1.02	1.29	10776
+912952	p100	vcf	b	-s (10)	new	1	6	1.14	1.44	10736
+912952	p100	vcf	b	-s (10)	old	1	7	2.01	2.35	10700
+912952	p100	vcf	b	-s (10)	new	1	7	0.63	.88	10320
+912952	p100	vcf	b	-s (10)	bcftools	1	7	2.21	2.14	5048
+912952	p100	vcf	b	-s (10)	new	1	8	0.65	.90	10252
+912952	p100	vcf	b	-s (10)	bcftools	1	8	1.06	1.06	5020
+912952	p100	vcf	b	-s (10)	old	1	8	0.97	1.26	10556
+912952	p100	vcf	b	-s (10)	bcftools	1	9	1.05	1.04	4880
+912952	p100	vcf	b	-s (10)	old	1	9	0.95	1.26	10644
+912952	p100	vcf	b	-s (10)	new	1	9	1.18	1.50	10796
+912952	p100	vcf	b	-G	old	1	1	0.88	.97	10028
+912952	p100	vcf	b	-G	new	1	1	0.96	1.09	10028
+912952	p100	vcf	b	-G	bcftools	1	1	1.61	1.60	4936
+912952	p100	vcf	b	-G	new	1	2	0.45	.58	10056
+912952	p100	vcf	b	-G	bcftools	1	2	0.77	.76	4960
+912952	p100	vcf	b	-G	old	1	2	0.87	.97	10072
+912952	p100	vcf	b	-G	bcftools	1	3	0.75	.74	4956
+912952	p100	vcf	b	-G	old	1	3	0.88	.98	10100
+912952	p100	vcf	b	-G	new	1	3	0.95	1.01	10040
+912952	p100	vcf	b	-G	old	1	4	0.90	1.00	10012
+912952	p100	vcf	b	-G	new	1	4	0.45	.57	10012
+912952	p100	vcf	b	-G	bcftools	1	4	0.75	.75	4956
+912952	p100	vcf	b	-G	new	1	5	0.48	.58	10160
+912952	p100	vcf	b	-G	bcftools	1	5	0.75	.74	4892
+912952	p100	vcf	b	-G	old	1	5	1.46	1.52	10024
+912952	p100	vcf	b	-G	bcftools	1	6	1.62	1.61	4836
+912952	p100	vcf	b	-G	old	1	6	2.01	2.13	10048
+912952	p100	vcf	b	-G	new	1	6	0.48	.58	10072
+912952	p100	vcf	b	-G	old	1	7	0.89	.98	10040
+912952	p100	vcf	b	-G	new	1	7	0.48	.60	9992
+912952	p100	vcf	b	-G	bcftools	1	7	0.75	.74	4936
+912952	p100	vcf	b	-G	new	1	8	1.01	1.06	10032
+912952	p100	vcf	b	-G	bcftools	1	8	0.75	.74	4932
+912952	p100	vcf	b	-G	old	1	8	0.89	.98	10060
+912952	p100	vcf	b	-G	bcftools	1	9	1.63	1.62	4960
+912952	p100	vcf	b	-G	old	1	9	1.89	2.01	10444
+912952	p100	vcf	b	-G	new	1	9	0.44	.54	10020
+912952	p100	vcf.gz	z	-a	old	1	1	2.74	4.50	25464
+912952	p100	vcf.gz	z	-a	new	1	1	2.08	3.48	24932
+912952	p100	vcf.gz	z	-a	bcftools	1	1	7.99	7.88	6852
+912952	p100	vcf.gz	z	-a	new	1	2	2.42	3.96	24944
+912952	p100	vcf.gz	z	-a	bcftools	1	2	4.50	4.49	6896
+912952	p100	vcf.gz	z	-a	old	1	2	3.40	6.53	21228
+912952	p100	vcf.gz	z	-a	bcftools	1	3	8.05	7.78	6796
+912952	p100	vcf.gz	z	-a	old	1	3	2.98	5.19	21204
+912952	p100	vcf.gz	z	-a	new	1	3	2.94	3.43	24916
+912952	p100	vcf.gz	z	-a	old	1	4	2.73	4.78	25180
+912952	p100	vcf.gz	z	-a	new	1	4	1.88	3.21	24900
+912952	p100	vcf.gz	z	-a	bcftools	1	4	4.73	4.48	6824
+912952	p100	vcf.gz	z	-a	new	1	5	2.45	3.37	24916
+912952	p100	vcf.gz	z	-a	bcftools	1	5	7.88	7.87	6824
+912952	p100	vcf.gz	z	-a	old	1	5	2.32	4.15	21028
+912952	p100	vcf.gz	z	-a	bcftools	1	6	4.52	4.51	6824
+912952	p100	vcf.gz	z	-a	old	1	6	2.61	5.18	21060
+912952	p100	vcf.gz	z	-a	new	1	6	2.60	4.22	24916
+912952	p100	vcf.gz	z	-a	old	1	7	3.32	6.63	21324
+912952	p100	vcf.gz	z	-a	new	1	7	3.04	3.94	24908
+912952	p100	vcf.gz	z	-a	bcftools	1	7	4.51	4.50	6852
+912952	p100	vcf.gz	z	-a	new	1	8	2.51	3.60	24920
+912952	p100	vcf.gz	z	-a	bcftools	1	8	7.77	7.77	6896
+912952	p100	vcf.gz	z	-a	old	1	8	3.37	5.72	21268
+912952	p100	vcf.gz	z	-a	bcftools	1	9	7.54	7.53	6824
+912952	p100	vcf.gz	z	-a	old	1	9	2.63	5.24	21172
+912952	p100	vcf.gz	z	-a	new	1	9	2.10	3.46	24948
+912952	p100	vcf.gz	z	-c 1	old	1	1	2.61	5.23	21192
+912952	p100	vcf.gz	z	-c 1	new	1	1	3.00	4.24	24888
+912952	p100	vcf.gz	z	-c 1	bcftools	1	1	4.46	4.45	6784
+912952	p100	vcf.gz	z	-c 1	new	1	2	2.92	4.23	24884
+912952	p100	vcf.gz	z	-c 1	bcftools	1	2	7.74	7.23	6760
+912952	p100	vcf.gz	z	-c 1	old	1	2	3.07	4.59	21352
+912952	p100	vcf.gz	z	-c 1	bcftools	1	3	5.85	5.75	6748
+912952	p100	vcf.gz	z	-c 1	old	1	3	2.49	4.19	25380
+912952	p100	vcf.gz	z	-c 1	new	1	3	3.45	4.59	24948
+912952	p100	vcf.gz	z	-c 1	old	1	4	3.08	5.58	25380
+912952	p100	vcf.gz	z	-c 1	new	1	4	2.05	3.37	24956
+912952	p100	vcf.gz	z	-c 1	bcftools	1	4	7.65	7.64	6844
+912952	p100	vcf.gz	z	-c 1	new	1	5	2.44	3.91	24896
+912952	p100	vcf.gz	z	-c 1	bcftools	1	5	5.74	5.74	6748
+912952	p100	vcf.gz	z	-c 1	old	1	5	2.60	5.17	21288
+912952	p100	vcf.gz	z	-c 1	bcftools	1	6	4.92	4.91	6844
+912952	p100	vcf.gz	z	-c 1	old	1	6	3.21	6.15	21268
+912952	p100	vcf.gz	z	-c 1	new	1	6	2.60	3.72	24960
+912952	p100	vcf.gz	z	-c 1	old	1	7	2.45	4.12	25532
+912952	p100	vcf.gz	z	-c 1	new	1	7	2.36	3.87	25056
+912952	p100	vcf.gz	z	-c 1	bcftools	1	7	6.46	6.46	6928
+912952	p100	vcf.gz	z	-c 1	new	1	8	3.18	4.27	24912
+912952	p100	vcf.gz	z	-c 1	bcftools	1	8	4.56	4.55	6892
+912952	p100	vcf.gz	z	-c 1	old	1	8	2.64	5.19	21100
+912952	p100	vcf.gz	z	-c 1	bcftools	1	9	4.53	4.52	6948
+912952	p100	vcf.gz	z	-c 1	old	1	9	2.45	4.11	25416
+912952	p100	vcf.gz	z	-c 1	new	1	9	3.05	4.04	24920
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	1	0.40	.40	40232
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	1	0.25	.25	41516
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	1	0.17	.16	9956
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	2	0.24	.23	41520
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	2	0.36	.35	9904
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	2	0.21	.20	40252
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	3	0.22	.21	9944
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	3	0.27	.27	41292
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	3	0.26	.25	41624
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	4	0.19	.19	40204
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	4	0.26	.25	41584
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	4	0.34	.33	9780
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	5	0.14	.13	42424
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	5	0.35	.34	9884
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	5	0.19	.18	40252
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	6	0.17	.16	9976
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	6	0.40	.39	41284
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	6	0.13	.13	41520
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	7	0.26	.26	40164
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	7	0.27	.26	42660
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	7	0.16	.16	9932
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	8	0.24	.23	41624
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	8	0.16	.16	9932
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	8	0.28	.27	40176
+912952	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	9	0.17	.16	9948
+912952	p100	vcf.gz	u	-r (3 contigs)	old	1	9	0.19	.19	40248
+912952	p100	vcf.gz	u	-r (3 contigs)	new	1	9	0.25	.25	41580
+912952	p2	vcf	b	-v snps	old	1	1	2.71	3.37	11476
+912952	p2	vcf	b	-v snps	new	1	1	1.30	2.37	17864
+912952	p2	vcf	b	-v snps	bcftools	1	1	2.25	2.24	3884
+912952	p2	vcf	b	-v snps	new	1	2	1.39	2.52	13752
+912952	p2	vcf	b	-v snps	bcftools	1	2	2.22	2.22	3988
+912952	p2	vcf	b	-v snps	old	1	2	1.62	2.91	11464
+912952	p2	vcf	b	-v snps	bcftools	1	3	2.25	2.24	4060
+912952	p2	vcf	b	-v snps	old	1	3	1.74	3.04	18436
+912952	p2	vcf	b	-v snps	new	1	3	1.48	2.55	13688
+912952	p2	vcf	b	-v snps	old	1	4	1.62	2.92	11404
+912952	p2	vcf	b	-v snps	new	1	4	1.31	2.38	17828
+912952	p2	vcf	b	-v snps	bcftools	1	4	2.26	2.26	4104
+912952	p2	vcf	b	-v snps	new	1	5	1.39	2.24	10964
+912952	p2	vcf	b	-v snps	bcftools	1	5	3.99	3.99	4052
+912952	p2	vcf	b	-v snps	old	1	5	1.62	2.91	11444
+912952	p2	vcf	b	-v snps	bcftools	1	6	4.16	4.15	3976
+912952	p2	vcf	b	-v snps	old	1	6	1.26	2.24	18072
+912952	p2	vcf	b	-v snps	new	1	6	1.31	2.38	17868
+912952	p2	vcf	b	-v snps	old	1	7	2.19	3.48	13480
+912952	p2	vcf	b	-v snps	new	1	7	1.30	2.36	17860
+912952	p2	vcf	b	-v snps	bcftools	1	7	4.06	4.05	4072
+912952	p2	vcf	b	-v snps	new	1	8	1.33	1.93	17824
+912952	p2	vcf	b	-v snps	bcftools	1	8	4.10	4.08	4052
+912952	p2	vcf	b	-v snps	old	1	8	2.28	2.85	11576
+912952	p2	vcf	b	-v snps	bcftools	1	9	4.33	4.12	4056
+912952	p2	vcf	b	-v snps	old	1	9	2.24	3.73	14364
+912952	p2	vcf	b	-v snps	new	1	9	1.46	2.40	17980
+912952	p2	vcf	b	-c 1	old	1	1	2.55	4.76	13912
+912952	p2	vcf	b	-c 1	new	1	1	2.29	4.18	18140
+912952	p2	vcf	b	-c 1	bcftools	1	1	7.11	5.95	4220
+912952	p2	vcf	b	-c 1	new	1	2	2.59	2.91	14992
+912952	p2	vcf	b	-c 1	bcftools	1	2	7.07	5.97	4172
+912952	p2	vcf	b	-c 1	old	1	2	2.72	3.96	11108
+912952	p2	vcf	b	-c 1	bcftools	1	3	7.59	4.34	4200
+912952	p2	vcf	b	-c 1	old	1	3	3.36	4.26	11160
+912952	p2	vcf	b	-c 1	new	1	3	3.96	4.27	18088
+912952	p2	vcf	b	-c 1	old	1	4	3.61	4.02	10876
+912952	p2	vcf	b	-c 1	new	1	4	2.87	4.14	18156
+912952	p2	vcf	b	-c 1	bcftools	1	4	7.12	4.22	4192
+912952	p2	vcf	b	-c 1	new	1	5	3.26	3.46	16984
+912952	p2	vcf	b	-c 1	bcftools	1	5	5.89	5.77	4152
+912952	p2	vcf	b	-c 1	old	1	5	2.94	3.98	11164
+912952	p2	vcf	b	-c 1	bcftools	1	6	9.87	5.98	3824
+912952	p2	vcf	b	-c 1	old	1	6	2.58	3.99	11072
+912952	p2	vcf	b	-c 1	new	1	6	3.05	3.08	18124
+912952	p2	vcf	b	-c 1	old	1	7	2.81	4.82	11080
+912952	p2	vcf	b	-c 1	new	1	7	2.13	2.95	18140
+912952	p2	vcf	b	-c 1	bcftools	1	7	3.17	3.11	3976
+912952	p2	vcf	b	-c 1	new	1	8	2.27	4.06	18172
+912952	p2	vcf	b	-c 1	bcftools	1	8	5.73	5.71	4180
+912952	p2	vcf	b	-c 1	old	1	8	2.68	4.02	11076
+912952	p2	vcf	b	-c 1	bcftools	1	9	3.97	3.96	4196
+912952	p2	vcf	b	-c 1	old	1	9	2.81	4.00	11124
+912952	p2	vcf	b	-c 1	new	1	9	2.22	3.75	17984
+912952	p2	vcf.gz	b	-G	old	1	1	2.75	3.96	17496
+912952	p2	vcf.gz	b	-G	new	1	1	1.62	2.78	24800
+912952	p2	vcf.gz	b	-G	bcftools	1	1	4.29	4.14	7096
+912952	p2	vcf.gz	b	-G	new	1	2	1.34	2.07	24932
+912952	p2	vcf.gz	b	-G	bcftools	1	2	2.27	2.27	7100
+912952	p2	vcf.gz	b	-G	old	1	2	1.81	3.14	24280
+912952	p2	vcf.gz	b	-G	bcftools	1	3	4.19	4.18	6920
+912952	p2	vcf.gz	b	-G	old	1	3	1.79	3.45	22316
+912952	p2	vcf.gz	b	-G	new	1	3	1.75	2.65	24812
+912952	p2	vcf.gz	b	-G	old	1	4	1.66	3.22	22292
+912952	p2	vcf.gz	b	-G	new	1	4	1.56	2.90	24788
+912952	p2	vcf.gz	b	-G	bcftools	1	4	2.28	2.27	7028
+912952	p2	vcf.gz	b	-G	new	1	5	1.65	2.63	20264
+912952	p2	vcf.gz	b	-G	bcftools	1	5	4.62	4.21	7104
+912952	p2	vcf.gz	b	-G	old	1	5	2.15	3.19	17476
+912952	p2	vcf.gz	b	-G	bcftools	1	6	4.22	4.21	7024
+912952	p2	vcf.gz	b	-G	old	1	6	2.67	2.71	20344
+912952	p2	vcf.gz	b	-G	new	1	6	3.81	2.12	19584
+912952	p2	vcf.gz	b	-G	old	1	7	2.74	3.43	17456
+912952	p2	vcf.gz	b	-G	new	1	7	2.12	2.65	24532
+912952	p2	vcf.gz	b	-G	bcftools	1	7	2.64	2.32	7064
+912952	p2	vcf.gz	b	-G	new	1	8	2.12	2.54	24812
+912952	p2	vcf.gz	b	-G	bcftools	1	8	4.68	4.61	7100
+912952	p2	vcf.gz	b	-G	old	1	8	1.61	2.65	22320
+912952	p2	vcf.gz	b	-G	bcftools	1	9	5.61	4.38	7168
+912952	p2	vcf.gz	b	-G	old	1	9	2.12	2.62	22320
+912952	p2	vcf.gz	b	-G	new	1	9	1.72	2.45	24932
+912952	p2	vcf.gz	b	-a	old	1	1	2.36	4.36	17664
+912952	p2	vcf.gz	b	-a	new	1	1	1.76	3.20	23876
+912952	p2	vcf.gz	b	-a	bcftools	1	1	7.15	6.55	6508
+912952	p2	vcf.gz	b	-a	new	1	2	4.09	3.80	24680
+912952	p2	vcf.gz	b	-a	bcftools	1	2	5.67	5.36	6624
+912952	p2	vcf.gz	b	-a	old	1	2	3.40	3.91	17660
+912952	p2	vcf.gz	b	-a	bcftools	1	3	6.01	4.77	6472
+912952	p2	vcf.gz	b	-a	old	1	3	3.87	5.19	17588
+912952	p2	vcf.gz	b	-a	new	1	3	2.38	3.49	24060
+912952	p2	vcf.gz	b	-a	old	1	4	2.53	4.43	17588
+912952	p2	vcf.gz	b	-a	new	1	4	1.80	2.95	20968
+912952	p2	vcf.gz	b	-a	bcftools	1	4	7.43	6.49	6676
+912952	p2	vcf.gz	b	-a	new	1	5	2.40	3.90	20560
+912952	p2	vcf.gz	b	-a	bcftools	1	5	6.16	5.67	6688
+912952	p2	vcf.gz	b	-a	old	1	5	2.72	4.27	24168
+912952	p2	vcf.gz	b	-a	bcftools	1	6	3.83	3.59	6736
+912952	p2	vcf.gz	b	-a	old	1	6	3.06	4.24	20072
+912952	p2	vcf.gz	b	-a	new	1	6	2.03	3.23	20964
+912952	p2	vcf.gz	b	-a	old	1	7	4.40	4.99	17292
+912952	p2	vcf.gz	b	-a	new	1	7	2.17	3.72	20060
+912952	p2	vcf.gz	b	-a	bcftools	1	7	4.82	4.65	6468
+912952	p2	vcf.gz	b	-a	new	1	8	2.22	3.69	24172
+912952	p2	vcf.gz	b	-a	bcftools	1	8	6.68	6.58	6584
+912952	p2	vcf.gz	b	-a	old	1	8	3.49	4.68	17584
+912952	p2	vcf.gz	b	-a	bcftools	1	9	5.18	5.10	6780
+912952	p2	vcf.gz	b	-a	old	1	9	3.31	4.72	17604
+912952	p2	vcf.gz	b	-a	new	1	9	2.39	4.10	20992
+913382	p100	vcf.gz	z	-c 1	old	1	1	2.86	4.24	25368
+913382	p100	vcf.gz	z	-c 1	new	1	1	2.37	2.48	24980
+913382	p100	vcf.gz	z	-c 1	bcftools	1	1	4.71	4.52	6984
+913382	p100	vcf.gz	z	-c 1	new	1	2	1.67	2.59	24932
+913382	p100	vcf.gz	z	-c 1	bcftools	1	2	4.51	4.50	6936
+913382	p100	vcf.gz	z	-c 1	old	1	2	1.63	3.20	25444
+913382	p100	vcf.gz	z	-c 1	bcftools	1	3	4.54	4.54	6956
+913382	p100	vcf.gz	z	-c 1	old	1	3	1.92	3.48	25524
+913382	p100	vcf.gz	z	-c 1	new	1	3	1.64	2.46	24904
+913382	p100	vcf.gz	z	-c 1	old	1	4	1.64	3.27	25348
+913382	p100	vcf.gz	z	-c 1	new	1	4	1.72	2.63	24912
+913382	p100	vcf.gz	z	-c 1	bcftools	1	4	4.44	4.43	6868
+913382	p100	vcf.gz	z	-c 1	new	1	5	1.66	2.51	24896
+913382	p100	vcf.gz	z	-c 1	bcftools	1	5	4.56	4.56	6784
+913382	p100	vcf.gz	z	-c 1	old	1	5	1.79	3.45	25388
+913382	p100	vcf.gz	z	-c 1	bcftools	1	6	4.52	4.51	6956
+913382	p100	vcf.gz	z	-c 1	old	1	6	1.67	3.31	25360
+913382	p100	vcf.gz	z	-c 1	new	1	6	1.66	2.47	24932
+913382	p100	vcf.gz	z	-c 1	old	1	7	1.70	3.29	25376
+913382	p100	vcf.gz	z	-c 1	new	1	7	1.68	2.52	24900
+913382	p100	vcf.gz	z	-c 1	bcftools	1	7	4.47	4.46	6936
+913382	p100	vcf.gz	z	-c 1	new	1	8	1.76	2.59	24904
+913382	p100	vcf.gz	z	-c 1	bcftools	1	8	4.52	4.51	6964
+913382	p100	vcf.gz	z	-c 1	old	1	8	1.75	3.37	25368
+913382	p100	vcf.gz	z	-c 1	bcftools	1	9	4.53	4.52	6968
+913382	p100	vcf.gz	z	-c 1	old	1	9	1.67	3.29	25416
+913382	p100	vcf.gz	z	-c 1	new	1	9	1.64	2.48	24928
+913382	p100	vcf.gz	z	-c 1	old	1	10	1.89	3.50	25296
+913382	p100	vcf.gz	z	-c 1	new	1	10	1.67	2.45	24908
+913382	p100	vcf.gz	z	-c 1	bcftools	1	10	4.48	4.47	6936
+913382	p100	vcf.gz	z	-c 1	new	1	11	1.71	2.54	24956
+913382	p100	vcf.gz	z	-c 1	bcftools	1	11	4.45	4.44	6840
+913382	p100	vcf.gz	z	-c 1	old	1	11	1.78	3.38	25448
+913382	p100	vcf.gz	z	-c 1	bcftools	1	12	4.46	4.45	6932
+913382	p100	vcf.gz	z	-c 1	old	1	12	1.64	3.23	25352
+913382	p100	vcf.gz	z	-c 1	new	1	12	1.69	2.53	24944
+913382	p100	vcf.gz	z	-c 1	old	1	13	1.71	3.30	25360
+913382	p100	vcf.gz	z	-c 1	new	1	13	1.66	2.45	24892
+913382	p100	vcf.gz	z	-c 1	bcftools	1	13	4.51	4.51	6840
+913382	p100	vcf.gz	z	-c 1	new	1	14	1.71	2.54	24932
+913382	p100	vcf.gz	z	-c 1	bcftools	1	14	4.48	4.48	6936
+913382	p100	vcf.gz	z	-c 1	old	1	14	1.71	3.31	25396
+913382	p100	vcf.gz	z	-c 1	bcftools	1	15	4.46	4.45	6912
+913382	p100	vcf.gz	z	-c 1	old	1	15	1.71	3.28	25368
+913382	p100	vcf.gz	z	-c 1	new	1	15	1.74	2.64	24956
+913382	p100	vcf.gz	z	-c 1	old	1	16	1.70	3.31	25392
+913382	p100	vcf.gz	z	-c 1	new	1	16	1.68	2.54	24964
+913382	p100	vcf.gz	z	-c 1	bcftools	1	16	4.43	4.42	6968
+913382	p100	vcf.gz	z	-c 1	new	1	17	1.61	2.47	24920
+913382	p100	vcf.gz	z	-c 1	bcftools	1	17	4.47	4.46	6788
+913382	p100	vcf.gz	z	-c 1	old	1	17	1.74	3.35	25444
+913382	p100	vcf.gz	z	-c 1	bcftools	1	18	4.50	4.49	6788
+913382	p100	vcf.gz	z	-c 1	old	1	18	1.74	3.37	25368
+913382	p100	vcf.gz	z	-c 1	new	1	18	1.72	2.54	24892
+913382	p100	vcf.gz	z	-c 1	old	1	19	1.69	3.24	25364
+913382	p100	vcf.gz	z	-c 1	new	1	19	1.69	2.85	24908
+913382	p100	vcf.gz	z	-c 1	bcftools	1	19	4.46	4.45	6952
+913382	p100	vcf.gz	z	-c 1	new	1	20	1.71	2.58	25004
+913382	p100	vcf.gz	z	-c 1	bcftools	1	20	4.47	4.46	6896
+913382	p100	vcf.gz	z	-c 1	old	1	20	1.68	3.29	25404
+913382	p100	vcf.gz	z	-c 1	bcftools	1	21	4.56	4.55	6952
+913382	p100	vcf.gz	z	-c 1	old	1	21	1.76	3.40	25384
+913382	p100	vcf.gz	z	-c 1	new	1	21	1.68	2.53	24908
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	1	0.18	.18	40132
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	1	0.12	.11	41524
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	1	0.16	.16	9984
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	2	0.12	.12	41520
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	2	0.16	.16	9712
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	2	0.18	.18	40224
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	3	0.16	.16	9948
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	3	0.19	.18	40072
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	3	0.12	.12	41600
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	4	0.19	.18	40132
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	4	0.13	.12	41440
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	4	0.16	.15	9792
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	5	0.12	.11	41532
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	5	0.16	.16	9804
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	5	0.18	.18	40128
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	6	0.16	.16	9976
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	6	0.18	.18	40072
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	6	0.12	.12	41384
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	7	0.18	.17	40224
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	7	0.12	.12	41556
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	7	0.16	.16	9948
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	8	0.12	.12	41560
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	8	0.16	.16	9908
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	8	0.18	.18	40204
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	9	0.16	.15	9980
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	9	0.18	.18	40288
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	9	0.12	.12	41460
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	10	0.18	.18	40072
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	10	0.12	.12	41552
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	10	0.16	.16	9752
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	11	0.12	.12	41556
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	11	0.16	.15	9980
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	11	0.18	.18	40208
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	12	0.16	.15	9828
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	12	0.18	.18	40128
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	12	0.12	.12	41600
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	13	0.19	.18	43308
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	13	0.13	.12	41544
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	13	0.16	.16	9976
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	14	0.12	.11	41536
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	14	0.16	.15	9712
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	14	0.18	.18	40240
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	15	0.16	.16	9828
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	15	0.18	.18	40240
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	15	0.12	.12	41624
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	16	0.18	.18	40072
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	16	0.12	.11	41536
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	16	0.16	.16	9932
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	17	0.12	.12	41520
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	17	0.16	.16	9828
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	17	0.18	.18	40132
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	18	0.16	.16	9932
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	18	0.18	.18	40236
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	18	0.12	.12	41544
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	19	0.18	.17	40304
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	19	0.13	.12	41564
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	19	0.16	.15	9788
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	20	0.12	.12	41552
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	20	0.16	.15	9980
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	20	0.18	.18	40240
+913382	p100	vcf.gz	u	-r (3 contigs)	bcftools	1	21	0.16	.16	9752
+913382	p100	vcf.gz	u	-r (3 contigs)	old	1	21	0.18	.18	40200
+913382	p100	vcf.gz	u	-r (3 contigs)	new	1	21	0.12	.11	41536
+913382	p100	bcf	u	-r (3 contigs)	old	1	1	0.43	.06	23376
+913382	p100	bcf	u	-r (3 contigs)	new	1	1	0.04	.03	21236
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	1	0.03	.03	6816
+913382	p100	bcf	u	-r (3 contigs)	new	1	2	0.04	.03	21140
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	2	0.03	.02	6812
+913382	p100	bcf	u	-r (3 contigs)	old	1	2	0.05	.04	23408
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	3	0.03	.03	6824
+913382	p100	bcf	u	-r (3 contigs)	old	1	3	0.04	.04	23392
+913382	p100	bcf	u	-r (3 contigs)	new	1	3	0.04	.04	21216
+913382	p100	bcf	u	-r (3 contigs)	old	1	4	0.04	.04	23388
+913382	p100	bcf	u	-r (3 contigs)	new	1	4	0.04	.04	21124
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	4	0.03	.03	6780
+913382	p100	bcf	u	-r (3 contigs)	new	1	5	0.04	.03	21212
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	5	0.03	.03	6716
+913382	p100	bcf	u	-r (3 contigs)	old	1	5	0.04	.04	23400
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	6	0.03	.03	6624
+913382	p100	bcf	u	-r (3 contigs)	old	1	6	0.04	.04	23392
+913382	p100	bcf	u	-r (3 contigs)	new	1	6	0.04	.04	21212
+913382	p100	bcf	u	-r (3 contigs)	old	1	7	0.04	.04	23368
+913382	p100	bcf	u	-r (3 contigs)	new	1	7	0.04	.03	21228
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	7	0.03	.03	6664
+913382	p100	bcf	u	-r (3 contigs)	new	1	8	0.04	.03	21200
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	8	0.03	.02	6912
+913382	p100	bcf	u	-r (3 contigs)	old	1	8	0.05	.05	23372
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	9	0.03	.03	6824
+913382	p100	bcf	u	-r (3 contigs)	old	1	9	0.05	.04	23404
+913382	p100	bcf	u	-r (3 contigs)	new	1	9	0.04	.04	21060
+913382	p100	bcf	u	-r (3 contigs)	old	1	10	0.04	.04	23388
+913382	p100	bcf	u	-r (3 contigs)	new	1	10	0.04	.04	21136
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	10	0.03	.03	6828
+913382	p100	bcf	u	-r (3 contigs)	new	1	11	0.04	.03	21192
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	11	0.03	.03	6624
+913382	p100	bcf	u	-r (3 contigs)	old	1	11	0.04	.04	23392
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	12	0.03	.03	6624
+913382	p100	bcf	u	-r (3 contigs)	old	1	12	0.05	.04	23408
+913382	p100	bcf	u	-r (3 contigs)	new	1	12	0.04	.04	21200
+913382	p100	bcf	u	-r (3 contigs)	old	1	13	0.04	.04	23296
+913382	p100	bcf	u	-r (3 contigs)	new	1	13	0.04	.04	21220
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	13	0.03	.02	6740
+913382	p100	bcf	u	-r (3 contigs)	new	1	14	0.04	.04	21116
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	14	0.03	.03	6828
+913382	p100	bcf	u	-r (3 contigs)	old	1	14	0.05	.04	23396
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	15	0.03	.03	6912
+913382	p100	bcf	u	-r (3 contigs)	old	1	15	0.05	.05	23372
+913382	p100	bcf	u	-r (3 contigs)	new	1	15	0.04	.03	21216
+913382	p100	bcf	u	-r (3 contigs)	old	1	16	0.04	.04	23300
+913382	p100	bcf	u	-r (3 contigs)	new	1	16	0.04	.04	21220
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	16	0.03	.03	6716
+913382	p100	bcf	u	-r (3 contigs)	new	1	17	0.04	.03	21200
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	17	0.03	.03	6832
+913382	p100	bcf	u	-r (3 contigs)	old	1	17	0.05	.04	23400
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	18	0.03	.02	6820
+913382	p100	bcf	u	-r (3 contigs)	old	1	18	0.04	.04	23300
+913382	p100	bcf	u	-r (3 contigs)	new	1	18	0.04	.04	21196
+913382	p100	bcf	u	-r (3 contigs)	old	1	19	0.05	.04	23392
+913382	p100	bcf	u	-r (3 contigs)	new	1	19	0.04	.03	21224
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	19	0.03	.03	6772
+913382	p100	bcf	u	-r (3 contigs)	new	1	20	0.04	.04	21196
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	20	0.03	.03	6820
+913382	p100	bcf	u	-r (3 contigs)	old	1	20	0.04	.04	23296
+913382	p100	bcf	u	-r (3 contigs)	bcftools	1	21	0.03	.02	6836
+913382	p100	bcf	u	-r (3 contigs)	old	1	21	0.04	.04	23296
+913382	p100	bcf	u	-r (3 contigs)	new	1	21	0.04	.03	21060
