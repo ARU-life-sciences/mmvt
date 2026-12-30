@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import shutil
 import tempfile
 
 FUNCS = re.compile(r"%(N_PASS|SUM|MAX|MIN|AVG|MEAN|MEDIAN|STDEV|ABS|COUNT|STRLEN|BINOM|PHRED|SMPL_\w+|s(MAX|MIN|AVG|MEAN|MEDIAN|STDEV|SUM|COUNT))\(", re.I)
@@ -107,6 +108,7 @@ def main():
                 last = (m[2].strip().splitlines() or [""])[-1]
                 blast = (b[2].strip().splitlines() or [""])[-1]
                 print(f"DIFF exit bcftools {b[0]}, mmvt {m[0]}: {what}: b: {blast} | m: {last}")
+    shutil.rmtree(w, ignore_errors=True)
     print(f"{n} cases ({len(cases)} in test.pl, VCF and BCF), {same} same, {both} both failed, "
           f"{other} other option not supported, {refused} refused (bcftools reads unset memory), {bad} differ")
     sys.exit(1 if bad else 0)
