@@ -51,6 +51,7 @@
 pub mod bcf;
 pub mod header;
 pub mod norm;
+pub mod normops;
 pub mod num;
 mod par;
 pub mod reader;
@@ -62,6 +63,7 @@ pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
+pub use normops::{Collapse, Multiallelics, NormOps, RmDup, normalise_ops};
 pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
 pub use run::{NormOpts, convert_file, normalise_file};

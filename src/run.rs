@@ -83,7 +83,7 @@ enum Input {
 
 /// Which of END, SVLEN (INFO) and LEN (FORMAT) a BCF header declares as
 /// integers.
-fn bcf_facts(h: &BcfHeader) -> Facts {
+pub(crate) fn bcf_facts(h: &BcfHeader) -> Facts {
     let int = |name: &[u8], info: bool| {
         h.tag_id(name)
             .and_then(|i| if info { h.info(i) } else { h.format(i) })
@@ -349,7 +349,7 @@ fn at_bcf(rec: &BcfRecord, hdr: &BcfHeader) -> String {
 
 /// The record `rec` changed as normalisation changed its VCF line (`old`
 /// into `new`), appended to `out` as bcftools writes it.
-fn patch(
+pub(crate) fn patch(
     rec: &BcfRecord,
     hdr: &BcfHeader,
     old: &[u8],
@@ -377,7 +377,11 @@ fn patch(
     if pos0 >= i32::MAX as i64 {
         bail!("POS {} is past what BCF can hold", pos0 + 1);
     }
-    let rlen_pos = realigned.then(|| if end.is_some() { pos0 } else { rec.pos() });
+    // bcftools sets END again whenever it realigns a record with an integer
+    // END of one value, so the length is END - new POS even when END keeps
+    // its value; without one, bcf_update_alleles took it at the old POS
+    let end_set = end.is_some() || (new_end.is_some_and(|v| parse_i64(v).is_some()) && bcf_facts(hdr).end_int);
+    let rlen_pos = realigned.then(|| if end_set { pos0 } else { rec.pos() });
     patch_record(rec, hdr, &Patch { pos0, alleles: &alleles, end, rlen_pos }, out);
     Ok(())
 }

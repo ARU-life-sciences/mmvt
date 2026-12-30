@@ -80,3 +80,6 @@ pub use record::{
 pub(crate) use record::{INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, dec_size, dec_typed_int1, shift};
 pub use write::{header_bytes, htslib_level, is_bcf_name};
 pub(crate) use write::sink;
+// for normops (records built as htslib's bcf_update_* builds them)
+pub(crate) use encode::{enc_int1, enc_size, enc_vchar, enc_vint, put_fixed};
+pub(crate) use record::{INT32_MISSING, get_rlen};

@@ -1,0 +1,67 @@
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=q10,Description="Quality below 10">
+##contig=<ID=1,length=176>
+##contig=<ID=2,length=97>
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Allele number">
+##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequency">
+##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+##INFO=<ID=IR,Number=R,Type=Integer,Description="Per allele">
+##INFO=<ID=IG,Number=G,Type=Integer,Description="Per genotype">
+##INFO=<ID=SA,Number=A,Type=String,Description="Per ALT string">
+##INFO=<ID=SR,Number=R,Type=String,Description="Per allele string">
+##INFO=<ID=FL,Number=0,Type=Flag,Description="Flag">
+##INFO=<ID=SVLEN,Number=A,Type=Integer,Description="SV length">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Phred likelihoods">
+##FORMAT=<ID=GL,Number=G,Type=Float,Description="Likelihoods">
+##FORMAT=<ID=FA,Number=A,Type=Float,Description="Per ALT">
+##FORMAT=<ID=XA,Number=A,Type=String,Description="Per ALT string">
+##FORMAT=<ID=XR,Number=R,Type=String,Description="Per allele string">
+##FORMAT=<ID=XG,Number=G,Type=String,Description="Per genotype string">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	A	B	C
+1	5	rs5	C	A	99	PASS	AC=1;AN=5;AF=0.1;IR=10,1;IG=1,2,3;SA=a;SR=r,a;FL	GT:AD:DP:PL:GL:FA:XA:XR:XG	0/1:5,3:9:0,1,2:-1,-2,-3:0.5:x:r,a:p0,p1,p2	0|0:0,1:10:9,8,7:.:0.1:x:r,.:q0,q1,q2	0:1,0:5:9,8:-0.5,-1.5:.:.:.,a:h0,h1
+1	5	rs5	C	G	99	PASS	AC=2;AN=5;AF=0.2;IR=10,2;IG=1,4,6;SA=b;SR=r,b;FL	GT:AD:DP:PL:GL:FA:XA:XR:XG	0/0:5,0:9:0,3,5:-1,-4,-6:0.25:y:r,b:p0,p3,p5	1|0:0,4:10:9,6,4:.:.:.:r,b:q0,q3,q5	0:1,0:5:9,7:-0.5,-2.5:.:.:.,.:h0,h2
+1	5	rs5	C	T	99	PASS	AC=1;AN=5;AF=0.3;IR=10,3;IG=1,7,10;SA=c;SR=r,c;FL	GT:AD:DP:PL:GL:FA:XA:XR:XG	0/0:5,1:9:0,6,9:-1,-7,-10:0.125:z:r,c:p0,p6,p9	0|1:0,5:10:9,3,0:.:0.3:z:r,c:q0,q6,q9	1:1,4:5:9,6:-0.5,-3.5:1:.:.,c:h0,h3
+1	22	.	C	T	30	PASS	DP=3	GT:DP	0/1:3	0|0:4	1:2
+1	25	.	CC	C	40.5	PASS	AC=1;AN=6;IR=5,4;SA=d	GT:AD:PL	1/0:0,3:20,10,0	0|0:4,0:0,30,40	0:0,0:30,20
+1	25	.	CC	CCC	40.5	PASS	AC=1;AN=6;IR=5,3;SA=i	GT:AD:PL	0/1:0,4:20,15,25	0|0:4,0:0,30,50	1:0,7:30,0
+1	25	.	CC	GC	40.5	PASS	AC=1;AN=6;IR=5,2;SA=s	GT:AD:PL	0/0:0,0:20,30,30	0|1:4,3:0,1,4	0:0,0:30,40
+1	49	rs49;x49	G	GCAG	30	PASS	AC=1;AN=6;AF=0.25;SR=g,i	GT:AD:XA:XR:XG	0/1:3,3:i:ra,rb:g0,g1,g2	1|0:0,2:i:.,b:.,.,.	0:0,0:.:r,.:h0,h1
+1	49	rs49;x49	G	T	30	PASS	AC=1;AN=6;AF=.;SR=g,t	GT:AD:XA:XR:XG	0/0:3,0:.:ra,rc:g0,g3,g5	0|1:0,2:t:.,c:.,.,.	1:0,9:t:r,t:h0,h2
+1	60	rs1	G	A	50	PASS	AC=1;AN=6;AF=0.5;IR=1,2;SA=s1;IG=1,2,3	GT:AD:PL:XG	0/1:3,4:1,2,3:a,b,c	0|0:5,0:0,5,9:d,e,f	1:0,7:9,0:h,i
+1	60	rs2	G	C	.	q10	AC=2;AN=6;IR=3,4;SR=x,y;DP=7	GT:AD:PL:XG	1/1:0,6:9,6,0:j,k,l	./.:.:.:.,.,.	0:5,0:0,9:m,n
+1	60	.	G	GT	12	PASS	DP=10;IR=8,9	GT:AD:PL	0|1:2,2:5,0,5	1/1:0,4:40,4,0	1:0,3:30,0
+1	60	.	GA	TT	8	q10	DP=2;FL	GT:PL	0/1:3,0,3	0/0:0,3,30	.:.
+1	60	.	G	.	.	PASS	DP=99	GT	0/0	0|0	0
+1	70	d1	A	T	30	PASS	DP=1	GT	0/1	0|1	1
+1	70	d2	A	T	30	PASS	DP=2	GT	1/1	0|0	0
+1	70	d3	a	t	30	PASS	DP=3	GT	0/1	1|1	.
+1	70	d4	A	T	30	PASS	DP=4	GT	1/0	0|1	0
+1	70	d4	A	C	30	PASS	DP=4	GT	0/1	0|0	1
+1	70	d5	A	C	30	PASS	DP=5	GT	0/1	0|0	1
+1	70	d5	A	T	30	PASS	DP=5	GT	1/0	0|1	0
+1	70	d6	AT	A	30	PASS	DP=6	GT	0/1	0|0	1
+1	85	sv1	T	<DEL>	30	PASS	SVLEN=-5;END=90	GT	0/1	0|0	1
+1	85	sv2	T	<DEL>	30	PASS	SVLEN=-5;END=90	GT	1/1	0|1	0
+1	85	sv3	T	<DEL>	30	PASS	SVLEN=-6;END=91	GT	0/1	1|0	1
+1	85	sv4	T	<DUP>	30	PASS	SVLEN=4;END=89	GT	0/1	0|0	0
+1	95	.	A	C	30	PASS	AC=1;AN=6;IR=1,2	GT:AD	1/0:0,3	0|1:3,3	0:0,0
+1	95	.	A	*	30	PASS	AC=1;AN=6;IR=1,3	GT:AD	0/1:0,3	0|0:3,0	1:0,4
+1	100	.	G	A	30	PASS	SVLEN=.;END=102;AC=1	GT:AD:XA	0/1:3,3:a	0|0:3,0:.	1:0,4:c
+1	100	.	G	<DEL>	30	PASS	SVLEN=-3;END=102;AC=1	GT:AD:XA	0/0:3,0:.	0|1:3,3:b	0:0,0:d
+1	135	rs135	TT	T	30	PASS	AC=1;AN=6;IG=0,1,2	GT:PL:GL	1/0:9,0,9:.	0|0:0,9,9:-1,-2,-3	.:5,6:-1,-1
+1	135	rs135	TT	TTT	30	PASS	AC=1;AN=6;IG=0,3,5	GT:PL:GL	0/0:9,9,9:.	0|1:0,1,9:-1,-4,-6	.:5,7:-1,-1
+1	135	rs135	TT	At	30	PASS	AC=1;AN=6;IG=0,6,9	GT:PL:GL	0/1:9,1,1:.	0|0:0,2,9:-1,-7,-10	.:5,0:-1,-1
+1	150	.	T	A	30	PASS	AC=1;AN=6	GT:AD	0/1:3,3	./.:.	1:0,5
+1	150	.	T	G	30	PASS	AC=1;AN=6	GT:AD	0/0:6,0	1|1:0,5	.:.
+2	30	j1	A	G	30	PASS	AC=1;AN=6;SA=g	GT:AD:XA	0/1:3,3:g1	0|0:6,0:.	1:0,2:g3
+2	30	j2	A	C	30	PASS	AC=1;AN=6;SA=c	GT:AD:XA	0/0:6,0:c1	0|1:3,3:c2	0:2,0:.
+2	31	.	CA	C	30	PASS	DP=5	GT	0/1	0|0	1
+2	90	.	A	T	30	PASS	AC=1;AN=6;SR=a,b	GT:AD:FA	1/0:0,3:.	0|0:3,0:3	1:0,4:1
+2	90	.	A	G	30	PASS	AC=1;AN=6;SR=a,c	GT:AD:FA	0/1:0,3:1	0|0:3,0:2	0:0,0:.
+2	90	.	A	C	30	PASS	AC=1;AN=6;SR=a,d	GT:AD:FA	0/0:0,0:2	0|1:3,3:1	0:0,0:.

@@ -1,0 +1,111 @@
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="test">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="test">
+##INFO=<ID=DP,Number=1,Type=Integer,Description="test">
+##INFO=<ID=AF,Number=A,Type=Float,Description="test">
+##INFO=<ID=IR,Number=R,Type=Integer,Description="test">
+##INFO=<ID=IG,Number=G,Type=Integer,Description="test">
+##INFO=<ID=FR,Number=R,Type=Float,Description="test">
+##INFO=<ID=SA,Number=A,Type=String,Description="test">
+##INFO=<ID=SR,Number=R,Type=String,Description="test">
+##INFO=<ID=SG,Number=G,Type=String,Description="test">
+##INFO=<ID=S1,Number=1,Type=String,Description="test">
+##INFO=<ID=IV,Number=.,Type=Integer,Description="test">
+##INFO=<ID=FL,Number=0,Type=Flag,Description="test">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End">
+##INFO=<ID=SVLEN,Number=A,Type=Integer,Description="SV length">
+##FILTER=<ID=q10,Description="low">
+##FILTER=<ID=s50,Description="few">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="test">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="test">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="test">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="test">
+##FORMAT=<ID=GL,Number=G,Type=Float,Description="test">
+##FORMAT=<ID=FA,Number=A,Type=Float,Description="test">
+##FORMAT=<ID=XA,Number=A,Type=String,Description="test">
+##FORMAT=<ID=XR,Number=R,Type=String,Description="test">
+##FORMAT=<ID=XG,Number=G,Type=String,Description="test">
+##FORMAT=<ID=PS,Number=1,Type=Integer,Description="test">
+##contig=<ID=chr1,length=5428>
+##contig=<ID=chr2,length=5089>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	s0	s1
+chr1	13	.	C	Cctg	.	PASS	IG=42,-7,-13;AF=6.123;AN=41;FL;IR=7,21;FR=398.3,81.1;SG=__x_,y_,cc	GT:PL	0/.:10,45,.	0/0:23,26,35
+chr1	14	.	CGGCT	C,CTGGCT	4.685	s50	IG=12,52,56,.,.,.;SG=bb_,c,c,cxy,.,byb;FL;FR=4.416,6.769,.	GT:GL	0/0:9054,93.2	2/2:8704,12.8,8.956,9.727,.,6040
+chr1	35	.	t	tGCG	2.722	.	IG=10,.,58;IV=58,40,16;AN=52;SR=bzy,__;S1=y;FR=6617,6.439;IR=20,-13	GT:XA:AD:FA:PL	0/0:x:.:8.691:53,39,19	0/0:_c:14,5:203:29,22,19
+chr1	60	.	A	ATAAG,T	9.229	q10	AC=59,20;SG=a,y_x,cz__,_y,_x,y;AF=359.8,9448	GT:PL:XA	0/.:13,27,36,47,20,-16:b_,by_c	.:1,53,19,13,5,16:y,_bzz
+chr1	80	.	G	T,AGTG,<DEL>,a,tat,GTGA,C,AAAA	9.231	s50;q10	IV=18;AF=.,9.418,.,.,.,.,.,.;IG=9,32,17,5,16,30,45,.,.,.,29,.,.,.,42,21,.,.,.,.,54,40,.,.,.,.,.,4,-11,.,.,.,.,9,42,14,.,.,.,.,.,-10,30,54,0;AN=4;DP=57;FR=5094,1.325,8.256,198,184.1,.,.,.,.	GT:XR:XG:AD:GL:PL:GQ:DP	7/1:b_yz,a,zb_,.,bc,.,.,.,.:xb,aa,azya,xaz,xzy,yca,x,.,.,.,a,.,.,.,.,axyy,.,.,.,.,b,cz,.,.,.,.,azx,acb,_,.,.,.,.,x,xa,c,ya,.,.,.,.,cab,__,c,zxa:54,35,.,22,30,34,34,7,3:9.845,1374,3.011,1506,2.734,9366,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:9,2,37,43,38,14,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:25:22	3|4:_cc,z_b,czy,.,_xcz,.,.,.,.:cby,ycza,a__,yc,x_cb,c_yc,aa,.,.,.,_,.,.,.,x,c_ya,.,.,.,.,_y_b,a_,.,.,.,.,zyc,xycb,x,.,.,.,.,ayz,.,xz,a_,.,.,.,.,.,.,zb,.:29,33,6,44,57,43,5,29,30:891.7,935.9,464.8,0.803,5.49,4.526,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:33,41,29,36,-9,39,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:51:0
+chr1	104	.	TCcca	tcca,t	3.98	PASS	AF=7435,4370;S1=b_;SR=cabx,xaaz,cz_y;AC=33,26	GT:GQ:DP	1|0:46:59	0|1:31:15
+chr1	125	.	a	TGAC,aCC	819	.	AC=26,24;SG=.,.,by,.,xa_a,c__b;AF=3943,4.034;SR=bz,bzba,cby;IG=33,24,29,48,52,7	GT:AD:PL:XR	0/0:.,10,40:7,6,35,15,58,7:xc_,y_z,xzzc	0/2:34,30,33:15,45,.,5,.,8:ccy,_xyb,ba_a
+chr1	141	.	A	T,G	3.6	q10;s50	SG=__ya,baz_,c,cb,_y_x,bx;SR=y,xxb,_z;DP=6;AF=8.068,.;IG=29,29,30,6,58,50;AC=5,45	GT:XA:DP:AD:FA:XG:PS	2:.,__c:52:17,10,16:.,7129:xxzz,cbyb,_yb:1	2/2:_cyb,.:.:1,25,50:487.9,2.519:b_,z,_ca_,zc,zb_,bab:.
+chr1	149	rs14;x0	TAGG	*,T,AAAGG,AGAGG,GAAGG	239.4	PASS	AC=0,2,0,0,1;FR=972.4,.,8.885,1822,2.368,.;SA=cby,_x,x_,z_z,xy;DP=11;IG=59,56,54,11,10,-28,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.	GT:PL:XA:FA:AD	2/2:23,54,27,26,6,20,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:_,czx,.,.,.:200.2,6714,4.259,886.8,642.6:30,20,58,16,7,15	5:14,46,2:a,acy,.,.,.:900.9,3035,9322,.,.:11,57
+chr1	153	.	A	ATCG,C,TGG,G,TT	.	q10;s50	SG=_y,cyz,.,.,xc,b,.,bxc,cy,_,.,.,.,.,.,.,.,.,.,.,.;DP=43;SA=zayy,zxzx,y,bz,aaa;AN=4;IR=-18,31,42,17,.,.	GT:PL:GL:FA:GQ:AD	5/4:-29,3,22,2,.,3,23,33,10,41,.,.,.,.,14,.,.,.,.,.,.:2501,9002,4.514,3.868,1945,694.3,927.9,412.9,.,970.6,.,.,.,.,.,.,.,.,.,.,.:.,0.17,5.024,.,.:4:33,7,30,44,.,12	5/5:8,51,33,48:2.57,5046,5304,9565:228.5,3002,246,.,.:53:49,59,52,41,.,27
+chr1	155	.	C	CAAA	.	PASS	AF=8628;AC=9;FL;S1=y;SA=cyc_;SR=z,x	GT:DP:FA	0:5:3862	0:6:1409
+chr1	161	.	C	CT,A,CCT,*	4917	PASS	FL;IV=.,5,.;IG=25,18,51,19,.,38,38,.,0,47,14,.,9,32,8;FR=9.9,1019,1009,6.615,9996	GT:GL:PS:DP:FA	1|4:158.5,909.2,1.436,4.735,.,1128,3.913,.,9864,787,4.003,.,2825,4.692,333.3:54:14:736.7,.,.,.	0/4:3.701,4819,8.093,5491,.,8614,406,.,485.3,533,38.3,.,6.887,1231,1.989:31:27:215.4,.,.,.
+chr1	185	.	A	.	.	PASS	IR=8;DP=3;S1=bz_	GT:GQ:AD:FA	0|0:12:19:4.339	0/0:29:20:2712
+chr1	207	.	CA	GA,CTTA,C,aa	.	s50	AC=48,10,3,24;S1=z;IG=19,0,57,34,52,38,29,-16,1,7,52,.,3,56,17;FR=6.336,879,4529,.,159.3;SR=z,x,x,_xx_,_cb;IV=21,17,56	GT:XG:PS:XR	2/4:.,_,b,z,ca,x,zyby,c_b_,xaa,_,bxz,.,z,bzx,zc:51:b_xy,xzac,byx,xcbb,x	0|0:xb_a,.,z,c,.,cxx_,.,bbb,czx_,y_cz,.,acza,_,y,zc_:16:c,_zxx,ya,z,ca
+chr1	215	.	G	a	797.6	q10	SA=z_;IV=-21;IR=46,24;S1=a_zb;SR=xycx,a__	GT:AD:PS:DP:XG	.:.,57:50:15:.,.,.	1/0:57,44:.:59:.,xbxz,zz
+chr1	240	.	T	GCCG,GAAC,A	2590	q10	SA=_b,x,ay;FL;IG=.,36,24,51,30,31,52,25,40,50;IR=25,57,9,7;AC=21,17,6;SG=bza,.,.,b,cb,a,__cb,b,yx_b,y_	GT:AD:FA:GQ	0/.:27,5,43,56:1.667,359,608.3:0	1/.:23,47,22,13:542,9536,9140:21
+chr1	248	.	C	CCG	2991	PASS	FR=4524,4.772;AC=40;S1=xz;DP=18;FL;IG=12,-17,27;IV=58,51,53;SG=zx,y,yzx	GT:XR	1/0:c__,bbc	1/0:.,c_ax
+chr1	261	rs27	g	CTT,atcc,*,CG	4.821	q10	SA=caa,ybab,.,by;IR=.,31,.,.,.;FR=7802,4333,.,.,.;SR=za,zx_b,.,.,.;S1=zb_z;FL;AN=4	GT:XG:FA:XR:DP	0/1:zbca,.,b,.,.,.,.,.,.,.,.,.,.,.,.:912.6,.,.,.:z,xac,azcc,yz__,yzc:58	1/1:_,cb,ay,.,.,.,.,.,.,.,.,.,.,.,.:8.75,.,.,.:z_,a,.,ycy,xxc:17
+chr1	278	.	T	G,AC,*	543.3	PASS	SR=zzcb,cxx,x,.;IG=26,21,35,6,6,6,55,33,59,11;S1=ax;IV=38;IR=10,-17,11,31;AC=15,37,32;AN=59	GT:XR:FA:PS:AD:XG:GQ	./2:cbby,_,zy,a:374.4,3891,114.2:.:5,7,5,9:xca,b,x,y,_y,.,cbyx,xby,axb,xz:41	3|0:yxyc,.,ccz,bzz:9.614,0.192,5.662:-23:17,53,30,-26:c,ab,_c,bc,cbx,y,y_aa,ccx_,zcby,__:21
+chr1	292	.	CA	TTTA,C	553.2	q10;s50	FL;IR=14,27,.;SG=ax,.,xx,ab,.,c;AN=4;IV=39,38,24;IG=34,52,37,.,.,.;AC=1,1;FR=6438,3781,.	GT:PS:GQ:DP:FA	2/0:17:.:42:8686,.	0/1:.:25:.:4.619,.
+chr1	306	.	A	C,ca	7.564	.	SR=bbbc,_c,ab_y;AC=15,4;IR=16,-25,31	GT:GL:DP:PS:XA:PL	1/0:9908,.,460.3,533.7,9.988,7.336:47:.:xb,z_b:23,41,5,-8,9,12	0/2:8.024,571.8,559.1,2.28,.,370.8:54:.:a,_b:.,44,59,-14,20,8
+chr1	323	rs37;x2	A	ATC,T	633	s50	FL;SR=bb_c,ybx,aby;FR=804,2985,.;AF=308.8,.;IR=35,57,2	GT:XG:PS:AD:XR	1/1:y,_bzx,aaz_,.,.,.:50:11,45,52:cc,y__c,.	1|1:b,yyxx,zyz,.,.,.:-20:.,56,-19:_,ca,.
+chr1	334	rs38;x3	A	T	107.6	q10;s50	IR=52,.;SG=_x,by,z_y;AN=5;AC=26;SA=_;FL;IV=25;FR=.,8.948	GT:PL:XA:XG:XR	0|0:53,43,10:ba_:c_c,c,xx_:c_c,_b	1/0:.:x:z,cx,xcy_:xyxy,c_xy
+chr1	350	rs39;x4	G	CTGG,<DUP>	870.6	PASS	FR=9234,327.3,697;AC=17,25;AN=59;SVLEN=-13,-13;SR=y,_z,zcz;DP=43;IG=34,2,39,20,32,28	GT:DP:XR	1/0:11:baz,c,xy_a	1/0:58:zcy_,b,yc
+chr1	357	.	CACA	AAAC,GACA	4.209	PASS	S1=xc;IV=26,18,.;SR=c__,c,ycyz;SA=_yz,cc;IR=57,27,48;SG=z,__c,c_,cab,y,a;DP=54;AF=.,361.7;AC=.,28	GT:GQ:DP:XG:XR	2/2:.:3:xb,y_,y_y,_xc,y,a:.,z,axzz	0/0:11:1:xy,ay,bxa,z,_zyb,zbxa:ca,.,zac
+chr1	378	.	A	At	.	s50	AC=9;IV=46;SR=yb,cb;AN=40;DP=47	GT:GQ:PS:DP:PL:FA	0/1:9:2:2:12,26,56:2361	0/1:11:9:-24:51,4,56:5401
+chr1	381	rs42	TCT	TTC,CAGTCT	.	s50	AF=825.8,6.149;DP=17;SG=.,xbzz,axxc,bbx_,ca,x_x;SA=b_,zcx;IG=31,2,0,50,41,15;AN=.	GT:DP:FA:AD:GQ:XA:PL:PS	2|1:24:67,420.2:27,20,22:30:b_,axbb:52,8,5,.,45,51:46	1/0:50:48.9,4843:44,35,20:.:cc,czx:.,6,16,13,10,1:2
+chr1	403	.	C	ctcgt	4995	q10;s50	FL;SR=_c,x;DP=37;AC=-3;AF=349.9;IR=34,56;IG=13,-29,31;IV=39;SA=xaaa;S1=zyzy	GT:FA:GQ:XR:AD	0:860.3:.:_y_a,yy:.,48	0/1:.:17:b,zbzy:23,59
+chr1	417	.	g	*,gAGAT,c	0.189	q10;s50	AF=.,9.551,8579;AC=52,24,.;SA=_c,ac,_c;FR=7578,5729,.,3.623;SG=yb__,cxc,ab,_,zy,y,_,zx,.,_cc;IV=44,.;IR=24,-23,4,57;SR=zyyb,yb,aaxy,z;IG=37,51,10,9,13,24,56,.,3,6	GT:XG:AD	0/0:_axb,.,y_za,acx,c,xzy,za_,b_,z_yy,a:59,50,54,0	0/3:cxb_,ayb,.,cxx_,c,_yzy,_,a_yx,bxc,a:34,9,44,.
+chr1	440	rs45	T	A	6.973	s50	FR=8279,9837;AF=.;S1=a;AN=11;IR=29,1;FL	GT:XA:GL:DP:AD	0|.:yca:1202,158.8,123.6:59:28,-29	1|1:ycyz:426.2,4199,0.803:41:2,8
+chr1	456	rs49;x0	CG	C,CGCG,AG,CTG,CATGGG	9684	q10;s50	SA=z,zyy,yy,ybyy,__yz;FR=2.378,808.1,3930,4.067,1710,8603;IR=12,17,34,-4,20,3;SR=ccz,a,ax,xa,z_ba,zc;IG=.,55,14,22,.,22,8,.,-2,24,.,.,12,31,52,0,.,0,42,59,16;AF=313.3,8514,9.351,6490,5089;SG=z_b,aby,xx,y,.,abb,ccb,.,ybxb,b,aaz,.,cc_z,_a,zz,y,.,bz_,czzy,xayb,z_zz	GT:DP:PL:XR	4/4:24:35,-2:ac,c,xbx,aaba,cy,bzb	2/1:36:48,11,24,-14,.,36,37,.,19,38,44,.,51,54,.,24,.,35,17,52,36:_a,.,abz_,c,xc,a
+chr1	465	rs50;x1	G	gacc,A,GT,GC,C,T	8.9	PASS	AF=1.457,984.6,716,1847,129.2,2.158;AC=2,1,0,0,1,0	GT:DP:GQ	1/5:51:9	2/1:56:53
+chr1	488	.	A	.	32.3	PASS	SR=.;IG=47;IV=46,44	GT	0/0	0
+chr1	500	.	TT	GT,CG	4.6	q10;s50	SR=zbb,ca_,ay;FL;AN=33;SA=z,b;DP=52;AF=3.539,2.185	GT:GQ:PL	0|0:18:48,48,9,26,5,29	0:33:14,22,46
+chr1	520	.	taact	caa	.	q10;s50	IG=40,45,3;AF=9.35;SG=ba,.,x;AN=33;DP=4;AC=-18	GT:FA	0/.:9711	0/0:136.5
+chr1	539	rs58	TGc	GGc,*,tCCGGc,GgA,tAc	596.2	q10;s50	FR=3102,6762,1.387,.,6334,8458;IG=47,10,8,31,16,49,.,.,.,.,-14,.,.,.,50,18,.,.,.,26,59;SA=.,ya_z,_,.,.;FL;IV=.,42;DP=20;SG=bb,ayax,_b_c,zzy,cz,ax_,.,.,.,.,xa,.,.,.,aacy,_ab,.,.,.,.,z;IR=11,15,13,36,.,.	GT:PS:XA:GL	3/1:5:axb,ac_z,.,.,.:6.693,6314,520.6,.,7.735,3057,3.879,.,.,3791,7239,.,.,.,8.112,.,.,.,.,7.567,512.3	.|1:22:z,bcx_,.,.,.:.,3288,.,712
+chr1	554	rs60	G	Gt,Gttga	.	.	S1=cza;DP=1;FR=142.6,4.368,412.4;FL;IV=33,13,57	GT:GL:PL:AD:XR	0:.,8.131,7201:.,19,50:1,47,57:y__,a,xb_	0/1:867.5,.,.,6869,784.8,1962:43,23,-30,35,-26,23:59,39,26:.
+chr2	19	rs61;x5	A	TTT	.	PASS	AF=517;IG=25,4,-24;S1=cc;FR=6002,936.6;AC=59	GT:FA:XR:XA:DP	0|1:39.8:__a,_ba_:b_y:12	.:2924:ba_c,azy:zc:32
+chr2	20	.	A	*,TAA,AGTG,t	.	s50	IV=33;AN=4;AF=.,29.2,435.1,9.174;IR=5,31,7,8,5;IG=45,32,44,7,6,3,32,-18,9,.,2,10,44,59,42;S1=y;DP=52;AC=27,0,37,51;SA=cx,y,xxb,yzy;SG=b_z_,cba,y,bx,a,zz_x,a,ab,axa,bzb,zyzb,bx,bxzz,c,abyc	GT:XG:XA:FA:PS:DP:AD	2/0:x_a,a_b,x,zx,cy,c,_,bxc,.,zbxz,xza_,ba__,bxa,bzxz,a_c:xb,xz,aza,yz:3.726,276.5,0.341,45.5:.:57:27,9,11,10,33	.:x_,ya_,cc,c,z:.,b,z_cx,b:.,7.556,3.6,3783:51:.:.
+chr2	27	.	G	A	2.822	q10;s50	SG=c_c,az,bz;S1=c;FL;AC=31;IV=21	GT:GQ:AD:DP	0/0:.:31,19:25	1/0:42:16,57:7
+chr2	32	rs64;x1	T	TTG	114.7	s50	AC=39;FL;IG=12,16,55;IR=56,37	GT:GL:XG:AD:PL:DP	0/0:3.287,4.487,3041:z,yx,xz:35,35:21,10,27:22	0|0:.,3678,3301:_,a_,yy:2,37:.:.
+chr2	54	rs65	T	A	3.691	.	FL;S1=ycb_;AN=18;IV=56;SR=a,cax;AF=2.288;DP=5	GT:AD:XA:DP:PL:PS:FA	0:37,52:cyx:49:-25,45:38:743	0/0:35,24:cxa:22:10,11,5:43:6.047
+chr2	63	.	A	aacc,AGTGC	.	PASS	IR=2,28,37;SA=xcax,z_c;AC=30,46;AN=.;IG=1,26,18,24,57,23;S1=_ccz;FL	GT:PS:DP:XR:GL:PL:XG	1/0:13:19:b_,cyb,czy:428.6,1482,5.643,3583,.,4305:29,35,28,10,8,35:.,caa,yzax,aa_,x_,.	0|0:9:26:xyc_,byx,x:8.239,3552,273.7,.,227.7,1.658:54,5,24,20,1,.:abbc,cx_c,a,cza,a,ca
+chr2	83	rs67	C	G	1987	.	DP=35;IV=29,14;AC=57;FR=5.598,0.158;SA=ca;IG=1,6,21;S1=_	GT:PL:PS:XG:GQ	1/0:.,18,29:26:_,czb,_:51	1/.:37,.,-6:5:zayc,yyc,_:38
+chr2	93	.	AC	A	.	s50	IV=.,37;AC=0;FL;SG=_byc,czz,c;S1=b_c	GT:XR:PL:AD:GL:FA:GQ:PS	1|0:x,.:36,56,16:.:8873,9.916,98:0.149:37:34	0:xcya,x:.:55,29:3.949,979.9:.:41:59
+chr2	98	.	ACAGT	*,AGT,CTCA,ACAGC	.	PASS	AC=-6,45,3,18;S1=bya;SR=.,c,bx,xx,a;AF=41.9,.,850.8,.;FR=4.809,3.654,2816,135.2,8.663	GT:AD:XA:FA	0/0:45,.,37,4,.:x_,ay_,yx,z:6.329,4599,8930,6.588	4/0:34,2,.,21,5:za,.,y_x,_:357.8,.,5.752,181.2
+chr2	118	.	ATCT	TTCT,ACTCT,ATGTCT,AT,*,AATTGTCT	9.211	.	SR=a,baba,a__x,.,.,.,.;AF=8.913,.,.,.,.,.;DP=.;SG=czbz,b,bcy_,azx,.,yy,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.;AC=0,0,0,0,0,0	GT:PS:XA:GL:DP	0:56:_ybz,x,.,xzy,xbcc,y:6.674,3177,.,305.7,1316,9030,9036:15	0/0:58:axb,.,.,.,.,.:2274,4966,3.762,996.6,889.9,6247,949,.,.,8.511,5488,.,.,4.57,0.471,632.2,.,.,364.1,8.469,6.508,1767,.,.,221.6,260.1,3659,.:22
+chr2	135	rs72;x2;rs74;rs75	t	tT,AAGA,*,AGGC	3994	q10	SA=.,c,ayc,.;IV=26;SR=xby,bb,baxy,zax,_x;AC=1,1,1,1;AF=0.216,9.289,5934,424.5	GT:GL:XR:AD:DP:PS	3/1:6.51,458.7,0.562,2868,34.3,308.1,7.829,227.2,1132,112.2,.,5147,1.683,439.5,0.049:x,y,y_x,_,.:32,47,37,28,1:10:19	4/2:5095,.,3322,4.198,414.4,261,626.2,2123,9537,2857,1974,6.449,637,870.3,.:.,xz,cz,xzz,yay:1,58,44,40,57:33:12
+chr2	152	.	GGG	GGgggct,G	4493	q10	AN=56;FL	GT:GQ:PS:FA:XA:GL:XR:PL	.:1:19:4762,19.9:bbcx,y:6.352,731.8,2.258,2399,7791,5.327:_zz,cy,xby:26,14,53,5,22,25	1/0:58:11:71.7,1479:.:8067,6328,1724,1.066,5.697,2755:cyb,a,aca:.
+chr2	159	rs77;x0;rs78	G	T,CAG,C,GCT,AAC,*	9828	q10	AN=4;SA=_ba,zc_z,ybaz,.,.,.;FR=6127,717.1,9837,907.5,.,.,.;S1=z;IV=3,.,7	GT:XR:AD:DP:PL:GL:FA	6/2:cy,b_ca,az,y_y_,.,.,.:57,8,42,25,.,.,.:53:.,52,48,17:261.4,451,681.7,5727:3190,921.8,5.762,.,.,.	2/0:a,_b,zz,xx,.,.,.:49,6,59,45,.,.,.:.:49,3,44,50,16,45,22,58,30,55,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:.,4571,4238:.,2703,92.6,.,.,.
+chr2	174	.	t	tACTA	1.676	PASS	FL;DP=-1;AC=2	GT:XA:PL:GL:PS:XG	0/.:y:.,1,58:465.6,7.207,7.608:24:zz_c,xz_c,.	0:.:19,40:4.835,9055:35:_bay,z
+chr2	182	rs81	A	CTC,ATCA,ATC	707.7	q10;s50	AC=58,3,-28;AN=12;IR=0,49,1,50;FL;SR=cxca,ac,_cxc,b_	GT:XR:GQ:XG:FA	./3:_c,zx,ayx,yay:-8:bba,czbb,_b,c_a,.,_,bx_z,.,xcba,azba:.,346.7,2.237	2/0:zaz,ca,zax,.:39:cbz,___,x_,_az,az_,ab,ybz,zxcb,zyyc,.:493.7,792,7185
+chr2	202	.	G	A,gg,C	5.45	PASS	AN=4;AC=3,0,1;SR=zbz,b,.,b;IV=49,46,-21;SA=a,b,xycx;DP=5;FR=2.571,442.7,9795,.	GT:XR:FA:XA:PL	3/1:xz,x,y_aa,ax_:5.19,7197,222:ccx,a,zz:34,36,37,37,41,53,19,51,30,16	1/1:___b,_c_,.,_:0.258,4.437,7170:axzz,xax,aax_:58,5,14,47,.,52,.,10,48,47
+chr2	224	.	A	AGAG	7.966	.	FL;SR=z,xxcy;AC=0;SA=a_	GT:GQ:PL:XR	0:42:8,42:zz,zzy	0:57:59,9:zzy,.
+chr2	225	rs84	GTT	gcattt,G,GCATT,gt	.	q10;s50	IV=34,50,48;DP=50;AF=5.64,6.356,1.42,886.5;S1=by;AN=45;SA=.,x,yz,xb	GT:GL:GQ:AD:XA:PS	0|2:4125,96.7,2.741,532.9,9.24,4794,8045,8.361,3.6,.,7.918,5991,1.073,4712,6897:20:23,37,.,.,16:yby,_y,z,y:8	0:.:33:28,56,14,9,49:ya,a,xycx,x:.
+chr2	235	.	A	CG,T,<INS>,AG,<DEL>	249	s50;q10	SR=x,yac,.,.,.,.;FR=153.5,3335,.,.,.,.;IR=53,32,23,42,18,17;DP=48;AN=4;SG=byyy,.,zz,_xxz,.,b,.,.,.,cay,.,.,.,ax,azbz,_c,.,.,zbzx,x,xxz_;FL;SA=ay,zy,.,.,.;IV=43,.;S1=y_b;IG=21,44,9,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.	GT:GL:XA:PL	5/4:785.2,692.2,526.4,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:ay,.,b,x,_a:.,50,31,.,.,.,47,.,.,51,42,.,.,.,28,4,.,.,28,46,17	0/0:5.689,.,42.2,1.712,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:c,.,.,.,y__:.,52,39
+chr2	236	.	G	A	.	PASS	AF=416.9;IG=4,.,-2;AC=4;SR=bab,czc_;SG=y_,yz,az;DP=.	GT:XR:PL:FA	0/0:cz,xac_:32,34,34:.	1|0:.:34,51,12:0.878
+chr2	250	rs90	C	t	.	PASS	AN=0;IR=27,-12;SG=ycaz,a,.;IV=31,26;SA=.;AF=1755	GT:PS:PL:GQ:GL	0/.:55:9,47,30:4:584.7,19.9,191.7	1/0:26:8,37,37:11:1.466,24.2,8.258
+chr2	256	rs91;x0	AC	A	0.92	q10	SG=zay,yx,.;FL;IR=55,0;AC=12;AN=9	GT:XG:GL:XA:PS	1|1:.,xz,xb_x:.,1337,5206:xyz_:20	1/0:z_,.,.:1.345,7.036,980.1:_za:12
+chr2	262	.	g	gGCCT	2.311	q10	AF=765.9;AC=56;SG=_c,x_,a_c_;IV=18,4;S1=ybz;AN=-15;SR=yxba,zx;IR=13,26;IG=52,4,57	GT:XG:DP:GQ:XA	0/.:_,z,bbx:49:1:xba	0/0:byza,x,yy:40:.:b_ac
+chr2	263	.	G	gcg,A	3.155	PASS	FR=260.3,9376,5399;AF=256.4,.;IV=15,20,37;AC=29,39	GT:XR:PS	2/1:ybay,cbxc,y:47	0|2:xxba,xxz,xz_:21
+chr2	275	rs94;x3	G	GTCA,GGC,A,C	1.333	PASS	SR=_ay,y,_,_,bc;SG=xa,z_bx,x,zx_,xaxa,_z,c,b,_,_ca,ay,_z,yzya,cyzy,b;AF=6.436,9865,7.822,598.9;S1=x;IR=31,17,37,7,14	GT:GQ:XR:GL:FA:XA	0/.:20:bzab,yyyx,zc,_,xyza:8.627,2933,9271,3.127,7.651,6.554,.,.,8.245,847.9,68,2.75,962.9,635.6,9411:8.69,8862,5.724,635.1:cz,_za,bb,cb	0|0:6:_a,axza,cxa,az,z:259.6,335.5,372.8,0.181,.,4.274,5.724,689.6,5111,6925,3220,8.309,450.3,370.7,2850:.,6125,3725,2508:bxya,y,baxz,zby
+chr2	287	rs95;x4	A	C	1055	PASS	SR=cbcc,zcy_;SG=a,c,ya;FR=7865,.;IR=.,6;SA=z;IV=0,26,47;AF=3088;AN=.	GT:PL:GL	1|1:13,32,10:620.7,1.64,478.3	1:28,47:4.213,6780
+chr2	311	rs97;x6	AC	accC,A	9139	PASS	AF=9.111,.;DP=32;AC=0,0;SG=_b,azcc,a,.,.,.;IG=43,.,0,13,.,38;FR=21.4,8999,.	GT:XA:XG:PS:PL	0/0:xc,.:az,b,z,.,.,.:2:9,1,31,.,.,.	0/0:bzyz,.:b_c,.,zy,.,.,.:23:47,-27,49,.,.,.
+chr2	312	.	C	<DUP>,A,CAGGA,T,CC	492.9	q10	AF=7447,936,8.909,8032,8794;S1=yx;FL;IG=2,32,49,14,30,45,20,54,27,36,34,.,.,.,8,33,.,.,.,39,16;FR=5273,2.676,1563,675.5,.,.;SR=xx,b,ac,bcac,zzca,.	GT:PS:DP:XR	0|0:58:12:cbcx,_,bc_a,a,_by,xzx	2:2:.:a_ya,c_,.,by,cc,y
+chr2	313	rs100;x2;rs102	CTgcc	CGgcT,GCTACTgcc,CTCcc,tTgcc,ATgcc,Cgcc,CCgcc	9519	s50	S1=a;DP=43;FL;AN=4;SG=bc_y,bc_a,xzaz,abba,z,y_,yay,_azy,_,z,.,.,.,.,.,.,.,.,.,.,.,bbz,.,.,.,.,.,c,ycy,.,.,.,.,.,b,ccx	GT:XG:XR:PS:FA	3/6:.,cb,bcz,.,z_x,ayy,bxa,_ax,zbx_,cz,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:az,a,.,xaya,.,.,x_x,xbz:.:3774,128.8,4430,.,.,.,8938	4/4:ccx_,zcb,aaxc,cxx,.,.,.,.:zya,cx_a,ab,_x,.,.,z,_:48:5.783,215,287.4,7320,9552,183.4,221
+chr2	324	.	AAACG	agtcaaacg,acg,TTGT	7.307	q10	IR=12,38,52,43;AF=26.4,102.4,0.854;DP=10;SA=z_,a_b,.;SG=xyay,xz,ab,zyc,c,xz,c_ya,__zy,c,xyc;IG=0,30,0,37,36,9,36,51,13,13;S1=xbb	GT:DP:GL:XR:AD:XG:FA:XA:GQ	.:52:4015,290.4,.,936.9,5055,665.9,.,454.3,545.3,7198:_ax,z_z,y,azc:46,0,27,18:c,yzxz,cbx,.,x,_y,.,cxyb,cz_,bbx:8.152,4394,292.9:abzc,a,xbxa:42	2/0:55:.,9598,5943,579.3,6397,3846,993,2437,889.8,4855:a,x,xy__,yx:45,.,16,14:yz_,.,zy_b,_a_y,bxac,abc,.,ccc,xc_,yxx:8.9,521.5,251:ca,.,ya:54
+chr2	348	rs105;x0;rs107;x2	T	*,AGAC,CG,TTA,G,TCATC,ca,C	8241	q10;s50	SA=yzxy,bc_y,y,_,a,a,_,zy;IV=56,56,15;SG=czb_,z,zycb,_bba,z,xx_a,by_,a__y,cxy,_y,cxyy,.,by__,zxcz,_bz,xyz,.,.,.,.,xc,zy,.,.,.,.,a_zb,zyby,az_x,.,.,.,.,b,c,yy,zc,.,.,.,.,ac,xxxz,y,ca;DP=51;IR=14,54,30,40,31,9,0,36,.;FL;AC=0,0,1,2,0,0,0,1	GT:GL:XG:DP:GQ:PL:XR:FA	4/3:413.8,106.4,1.039,3834,9.621,4.933,3937,.,3.996,4329,0.107,274.5,124.1,5.484,387.9,242.1,.,.,.,.,524.1,103.3,.,.,.,.,625.1,659.6,8282,.,.,.,.,.,498.3,567.4,243.4,.,.,.,.,724.3,3036,282.9,1247:b_bx,a_ac,zx,_xx,z,bx,_xxa,y_z,xab,aza,xc_x,b,x_,byx,_a,y,.,.,.,.,_,y,.,.,.,.,ca,z,ycbx,.,.,.,.,zzzz,zx_x,a,aay,.,.,.,.,yy,yb,.,xay:42:30:-24,42,1,19,19,41,53,36,8,31,0,-2,23,52,59,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:z,bzx,byx,_,zaz,.,.,.,.:.,4818,0.965,9.359,.,.,.,.	4/8:862.8,3.329,3.591,0.666,3.733,10.7,7005,6913,1.186,89.4,.,5724,939.1,118.7,6.367,389,.,.,.,.,911.2,4667,.,.,.,.,5484,205.5,.,.,.,.,.,279.5,8.438,4336,976.2,.,.,.,.,24.3,3312,5.324,2205:b_z,acz_,bc,y,a,czb,_b,y,_,b,aczx,zy_,__y,aba,bcy,a,.,.,.,.,a,.,.,.,.,.,bxb,acz,yxx,.,.,.,.,yz,a_,c,x,.,.,.,.,ayaa,yc,zyxa,xzc_:1:14:40,47,45,39,.,-29,13,35,15,15,44,21,18,29,13,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.:b,zbzb,_,_c,z,.,.,.,.:6117,1243,7.996,6.891,.,.,.,.
+chr2	367	.	T	G	.	q10	FL;IV=.,23;AF=7.612;FR=8.569,468.1;DP=57;IG=31,32,50	GT:XA:XR:PS:DP:XG:FA	0:.:.:48:25:b_a,cby:749.2	1:.:.,z:59:49:ycz_,_:5408
+chr2	368	.	C	<DEL>	120.4	q10;s50	FL;END=386;SA=bz;DP=37;AC=1;SR=x_cz,bxxc;IG=31,38,32	GT:PS:XG:PL:GQ:GL:DP:XR:AD	0/0:.:ayy,.,a:19,0,40:.:464.1,5.474,775.7:24:a,ac__:23,13	1|0:.:aby_,xyy,zzba:58,-24,6:52:601.8,403.1,7.024:21:c,b:35,0
+chr2	371	.	T	G	992.1	PASS	FR=4.498,9.033;AN=34;FL	GT:AD:XR:GQ:PS	.:23,57:xxay,ya__:35:-19	.|0:30,-6:y_,xc__:-24:21
+chr2	394	.	T	TA	872.4	.	AN=15;SG=xbc_,bc,.;DP=28;IG=13,56,0;AC=13;AF=9.642;S1=zyay	GT:GQ:PS:XR:DP:XA:PL	0/0:-3:31:_,yya:57:_c:57,45,21	1|0:21:-17:zxxz,yzy:.:zy_:13,-13,57
+chr2	404	rs113;x1;rs114;x2	A	G,AG,C,CGG,TGAC,GC,tat	3530	q10;s50	SG=bc,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.,.;IR=15,24,29,26,1,4,-20,19;AN=4;FL;SR=c_y,bcza,aa,.,_z,.,.,.	GT:XG:PS:AD:GQ	6/3:_x,.,.,.,.,.,.,.:22:18,.,.,.,.,.,.,.:58	2/6:yzb,.,.,.,.,.,.,.:6:-12,.,.,.,.,.,.,.:13
+chr2	415	rs117	G	a	5.716	PASS	AC=.;FL;IR=59,.;IG=5,19,37	GT:AD:XA:PS:XR:DP	0/0:32,28:.:13:y,ya:11	0:40,10:z_:41:z,.:.
+chr2	422	rs118;x6	GAG	*,gg,ATAT	419.7	PASS	SA=z,z_,.;SG=xcc,czcb,acxc,abz_,b_,yxb,zyx,azcb,a,cbyz;DP=35	GT:GQ:XA:PL:XG:GL:PS:DP	3/.:-6:.,czyb,c_:34,29,43,28,5,18,35,41,23,.:bazc,yzc,zayb,zyzx,aby,y,c,.,caay,ybxz:7615,380.6,6.692,416.2,6.243,9.112,436.3,157.3,838.6,6.874:55:34	.:10:c,cy,cbab:11,19,14,5,23,44,-11,47,6,.:.,aa,y,c,yca,y,y,xxzx,bz,x:700.5,9159,581,3.972,6348,8304,5.278,3.961,428.1,6.673:27:17
+chr2	423	.	A	C	4.933	.	SR=cc,_cz_;IR=1,0;FL;AF=686.4;AC=24	GT:FA:XG:AD:XR:GQ	0:4.978:_,x_x:3,33:bz,zzcc:9	0/0:3892:za,bxx,b_y:1,8:xba,z:19
+chr2	441	.	A	GTG,C,GTT	9575	.	IR=39,13,6,57;AF=450.6,3.64,7029;AC=32,5,39;AN=19;IG=50,32,8,19,34,48,18,5,45,40	GT:FA:DP:PL:XR:AD	0/0:9141,125,1.734:.:3,56,.,6,41,35,24,57,36,12:z,azy,_za,_:19,55,10,14	./1:.:5:33,-25,-25,30,28,16,45,.,20,39:yxya,axab,zbcx,aa_:35,43,.,14
+chr2	443	.	A	g	5.722	q10;s50	SR=x_,yx;AC=.;IG=53,59,21;SA=byz;S1=y;FL;SG=yx_,c_b,a	GT:PL:GQ:AD	0:28,12:55:0,3	0|1:12,34,31:28:.,42

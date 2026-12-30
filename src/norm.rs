@@ -171,6 +171,12 @@ pub struct Stats {
     /// records whose alleles changed letter case under `-c c` or `-c C`
     /// (bcftools' "Records with case changed")
     pub case_changed: u64,
+    /// multiallelic records split (`-m -`; bcftools' "split")
+    pub split: u64,
+    /// records written that were joined from several (`-m +`; "joined")
+    pub joined: u64,
+    /// records dropped as duplicates (`-d`; "dup_removed")
+    pub dup_removed: u64,
 }
 
 impl std::ops::AddAssign for Stats {
@@ -185,6 +191,9 @@ impl std::ops::AddAssign for Stats {
         self.spanning += o.spanning;
         self.unsized_sv += o.unsized_sv;
         self.case_changed += o.case_changed;
+        self.split += o.split;
+        self.joined += o.joined;
+        self.dup_removed += o.dup_removed;
     }
 }
 
@@ -217,6 +226,9 @@ pub struct Normaliser {
     rlen_hint: Option<i64>,
     /// whether realign() changed the last line (not just its letter case)
     pub(crate) realigned: bool,
+    /// whether ALTs are checked for letters other than ACGTN (bcftools
+    /// skips that for records a split made)
+    pub(crate) check_alt: bool,
 }
 
 /// How many warnings of each run are kept in [`Normaliser::warnings`].
@@ -243,6 +255,7 @@ impl Normaliser {
             warnings: Vec::new(),
             rlen_hint: None,
             realigned: false,
+            check_alt: true,
         })
     }
 
@@ -321,6 +334,15 @@ impl Normaliser {
             }
         }
         Ok(step)
+    }
+
+    /// [`Normaliser::apply_case`] with the case `case`, for a record the
+    /// caller sets the case of itself (a line, its record at `pos0`).
+    pub(crate) fn case_line(&mut self, case: AlleleCase, buf: &mut [u8], pos0: i64) -> Result<bool> {
+        let keep = std::mem::replace(&mut self.case, case);
+        let r = self.apply_case(buf, pos0);
+        self.case = keep;
+        r
     }
 
     /// bcftools 1.25's `set_allele_case`: the letter case `-c c` or `-c C`
@@ -512,7 +534,7 @@ impl Normaliser {
                 self.stats.spanning += 1;
                 return Ok(unchanged);
             }
-            if has_non_acgtn(a) {
+            if (i == 0 || self.check_alt) && has_non_acgtn(a) {
                 self.stats.non_acgtn += 1;
                 let what = format!("ALT {} holds other than A, C, G, T or N", String::from_utf8_lossy(a));
                 return self.bad(c, pos0, what);
@@ -776,7 +798,7 @@ fn is_sequence_allele(a: &[u8]) -> bool {
 /// bcftools 1.25's `set_sequence_case`: every letter lower- or uppercase,
 /// except in a symbolic allele and in a breakend's mate name (between `[` or
 /// `]`). True if one changed.
-fn set_sequence_case(s: &mut [u8], lower: bool) -> bool {
+pub(crate) fn set_sequence_case(s: &mut [u8], lower: bool) -> bool {
     if s.first() == Some(&b'<') {
         return false;
     }
@@ -799,7 +821,7 @@ fn set_sequence_case(s: &mut [u8], lower: bool) -> bool {
 }
 
 /// [`set_sequence_case`] on each allele of an ALT column.
-fn set_alt_case(alt: &mut [u8], lower: bool) -> bool {
+pub(crate) fn set_alt_case(alt: &mut [u8], lower: bool) -> bool {
     let mut changed = false;
     for a in alt.split_mut(|&b| b == b',') {
         changed |= set_sequence_case(a, lower);
@@ -820,7 +842,7 @@ const VCF_DEL: u32 = 128;
 
 /// htslib 1.25's `bcf_set_variant_type`: the type of ALT `a` against REF
 /// `r`. Used here for breakends (single ones, `.A` and `A.`, too) and `*`.
-fn variant_type(r: &[u8], a: &[u8]) -> u32 {
+pub(crate) fn variant_type(r: &[u8], a: &[u8]) -> u32 {
     let g = |s: &[u8], i: usize| s.get(i).copied().unwrap_or(0);
     let up = |c: u8| c.to_ascii_uppercase();
     if g(a, 1) == 0 {
