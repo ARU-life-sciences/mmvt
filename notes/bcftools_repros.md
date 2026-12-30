@@ -843,7 +843,9 @@ with `copy_string_field()` (`vcfmerge.c:1222`), and asserts that the pointer did
 (`:647`). Nothing checks that the value fits. A sample whose value is shorter than the field's
 width, such as `.` or one value where Number=R wants two, can need more: up to one byte more and the
 value runs into the next sample's bytes (which that sample then writes over), so each value comes
-out cut short, `.,` for `.,.`; more than that and `ks_resize()` (htslib `kstring.h:164`) calls
+out cut short, `.,` for `.,.`, and in the last sample that byte is past the end of the buffer
+(valgrind: "Invalid write of size 1" in `copy_string_field`, from `abuf.c:645`), which can crash a
+later step (`-a -m -` aborts with "free(): invalid pointer" on such records); more than that and `ks_resize()` (htslib `kstring.h:164`) calls
 `realloc()` on the pointer into the buffer. For the first sample that pointer is the buffer's
 start, so glibc shrinks the buffer in place and the run goes on with the heap's bookkeeping wrong;
 for any other sample glibc aborts. A Number=R String FORMAT field with a missing or short value in
@@ -951,8 +953,14 @@ holds five values per sample and the loop writes four bytes per sample past its 
 ALT is an SNV next to an insertion (`A>CGTC` gives `A>C` and `A>AGTC`, which overlap, so each gets
 `*`) is enough; with one sample the four bytes usually land in malloc's slack, with two the heap
 is corrupted and glibc aborts before anything is written.
-Suggested fix: size the buffer for `3*(1+star_allele)` values per sample (`nval1+4` would do for
-the haploid case).
+INFO fields have the same gap: `_split_table_set_info()` makes its output buffer as large as the
+values fetched (`:370-375`), and with `*` writes one value more, at `:403` for Number=A and `:437`
+for Number=R. Buffers are reused and only grow, so this shows only while they are small, at the
+first records of a run: valgrind reports "Invalid write of size 4" at `abuf.c:403` for the record
+below with `AF=0.5` (Number=A Float) as its only INFO field, and the two bcftools crashes of the
+odd set at seeds 587 and 637 of `dev/golden/norm_a.sh` show both kinds of write.
+Suggested fix: size both buffers for the values with `*` (`3*(1+star_allele)` per sample for
+Number=G, one more value for INFO).
 
 ```bash
 d=$(mktemp -d); cd "$d"
@@ -987,8 +995,8 @@ Aborted
 Expected: the two records of the first run with S2's `1:20,0,.` added. mmvt writes that
 (docs/norm_ops.md).
 
-Reproduced: **yes** (1.25). Upstream: none. Unchanged on develop (552ac1d5, `abuf.c:654` and
-`:755`; read, not run).
+Reproduced: **yes** (1.25; the INFO case under valgrind only). Upstream: none. Unchanged on
+develop (552ac1d5, `abuf.c:654` and `:755`; read, not run).
 
 ---
 

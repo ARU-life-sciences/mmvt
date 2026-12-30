@@ -134,15 +134,37 @@ stop mmvt with an error. Every other option of bcftools 1.25's `norm` is taken.
 - `tests/normops.rs`: hand-made records (tests/data/normops: Number=A, R and G fields of every type,
   a haploid sample, phased and missing GTs, indels in repeats, groups to join, duplicates of every
   kind, symbolic and `*` alleles) and seed 7 of `examples/gen_multi` (tests/data/normops-gen7),
-  against bcftools' output, at 1 and 3 threads. `tests/cli_normops.rs` runs the CLI.
+  against bcftools' output, at 1 and 3 threads; 22 hand-made records for `-a` and `-c s`
+  (tests/data/atomize: MNPs, an SNV next to an indel, ALTs equal to REF or to each other, symbolic
+  alleles, lowercase, ploidy 1 to 3, REF bases to set or swap, N, IUPAC codes) under 9 option sets,
+  VCF and BCF, with regions and targets. `tests/cli_normops.rs` runs the CLI.
+- bcftools 1.25's own norm tests (`test/norm.*.vcf` and their options in `test/test.pl`, 57 cases
+  with `-a` in 21, `--atom-overlaps` in 6, `-c s` and its combinations in 25, `-N` in 9, `-S lex`
+  in 5, and `-r` or `-t` in 7): the same output as bcftools at 1 and 4 threads, VCF and BCF in and
+  out.
 - `dev/golden/norm_m.sh`: per seed, three generated sets (`gen_multi`, `gen_multi --odd` with wrong
   counts, triploid samples and bad REF bases, and `gen_vcf`) under 43 option sets (9 for gen_vcf:
   -m, -d, --old-rec-tag, --force, -s, --no-update, -f with -c and -w), VCF and BCF in; VCF at 1 and
   4 threads, uncompressed BCF, the summary counts, the exit status, and the record named when both
   stop. Seeds 1 to 800: 622,858 checks, 0 differ (152,000 runs; 45,714 stop in both tools, at the
   same record).
+  The same harness, rerun with `-a` and the rest in place (seeds 1 to 400, job 907615): 311,774
+  checks, 0 differ (22,742 option sets stop in both tools, at the same record).
+- `dev/golden/norm_a.sh`: per seed, two sets from `gen_multi --atom` (MNPs, complex alleles, ALTs
+  sharing changes, `*`, N, REF bases to fix, AD and QS to sum, Number=A/R/G/1/2/. fields, ploidy 1
+  to 4), one of them `--odd`, under 58 option sets: `-a` alone and with `--atom-overlaps .`, `-m`,
+  `-d`, `-f` and every `-c` mode, `--old-rec-tag`, `-w`, `-S lex`; `-c s`, `ws`, `xs`, `sc`, `sC`
+  and `es` with and without `-a`; `-N` and `-N3`; and 10 with `-r`, `-R`, `-t` and `-T` (each
+  overlap mode, `^`), VCF and BCF in (indexed for regions). Checked: the exit status, the record
+  named when both stop, VCF at 1 and 8 threads, uncompressed BCF and the summary counts. Seeds 1
+  to 1000 (job 907614, 232,000 runs): 980,246 checks, 0 differ; 59,742 option sets stop in both
+  tools at the same record; in 76 runs bcftools was killed by its own heap corruption where mmvt
+  ran (18 in the clean set at one seed, BCF-65's one byte past the buffer in the last sample,
+  followed by `-m -`; 58 in the odd set at six seeds, BCF-67's writes past abuf's buffers for
+  records given `*`; each rerun under valgrind).
 - `examples/fuzz_normops.rs`: corrupt VCF and BCF input with random options. 3,280,000 inputs, no
-  panic or hang.
+  panic or hang; with `-a`, `--atom-overlaps`, `-c s`, `-N`, `-S lex` and targets added, 400,000
+  more (8 seeds, job 907615), no panic or hang, 95,997 of them run to the end.
 
 ## Speed
 
@@ -159,3 +181,16 @@ Every output was the same as bcftools'. Joining and dropping run on the thread t
 back in order, so `-m +` and `-d` gain less from more threads than splitting does. Peak RSS for
 mmvt `-m -any -f` was 541 MB at `-j 1`, which counts the memory-mapped reference (555 MB); without
 a reference mmvt took 12 to 15 MB at `-j 1` and 128 to 210 MB at `-j 8`, bcftools 9 MB.
+
+Atomizing the same 10.0M records (`dev/bench/norm_atom.sh`, job 907618, one 8-core node, medians
+of 3 runs, seconds; 10.2M records out, every output the same as bcftools'):
+
+| run | bcftools 1.25 | mmvt -j 1 | mmvt -j 8 |
+|-----|--------------:|----------:|----------:|
+| `-a` | 32.4 | 32.3 | 8.0 |
+| `-a -f` | 36.1 | 35.7 | 9.9 |
+
+At one thread mmvt atomizes no faster than bcftools: every record of A, C, G, T and N is turned
+into BCF, cut, and written again, as bcftools does, even when its one atom is the record itself
+(bcftools' rewriting can change such a record, BCF-65, so it is not passed through). Peak RSS was
+15 MB at `-j 1` and 182 MB at `-j 8` for `-a` (531 and 639 MB with the reference), bcftools 9 MB.
