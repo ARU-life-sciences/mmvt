@@ -91,7 +91,7 @@ provenance, formatting of input htslib would rewrite) apply here too.
   4 threads, uncompressed BCF, the summary counts, the exit status, and the record named when both
   stop. Seeds 1 to 800: 622,858 checks, 0 differ (152,000 runs; 45,714 stop in both tools, at the
   same record).
-- `examples/fuzz_normops.rs`: corrupt VCF and BCF input with random options. 1,680,000 inputs, no
+- `examples/fuzz_normops.rs`: corrupt VCF and BCF input with random options. 3,280,000 inputs, no
   panic or hang.
 
 ## Speed

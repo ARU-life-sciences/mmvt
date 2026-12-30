@@ -139,8 +139,9 @@ target/fuzz/examples/fuzz_normops --seed 1 --iters 200000   # inputs: tests/data
 
 Corrupt VCF records and header lines and corrupt BCF bytes, run through `normalise_ops` with random
 `-m`, `-d`, `--old-rec-tag`, `-c` and thread settings; it reports panics by location, keeps the
-input of each, and exits 3 on a hang. Seeds 1 to 8 (10,000 each) and 101 to 108 (200,000 each):
-1,680,000 inputs, 0 panics, 0 hangs; about 31% run to the end, the rest stop with an error.
+input of each, and exits 3 on a hang. Seeds 1 to 8 (10,000 each), 101 to 108 and 201 to 208
+(200,000 each): 3,280,000 inputs, 0 panics, 0 hangs; 31% to 36% run to the end, the rest stop with
+an error. About 1,000 inputs a second on node-local disk.
 
 ## bench/norm_ops.sh: norm -m and -d timings
 
