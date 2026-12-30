@@ -12,11 +12,13 @@
 //! use mmvt::bcf::{BcfHeader, BcfRecord, Encoder};
 //! use mmvt::expr::Filter;
 //!
-//! let hdr = BcfHeader::parse(
-//!     b"##fileformat=VCFv4.2\n##contig=<ID=1>\n\
-//!       ##INFO=<ID=DP,Number=1,Type=Integer,Description=\"d\">\n\
-//!       #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n",
-//! )?;
+//! let text = [
+//!     "##fileformat=VCFv4.2",
+//!     "##contig=<ID=1>",
+//!     "##INFO=<ID=DP,Number=1,Type=Integer,Description=\"d\">",
+//!     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n",
+//! ];
+//! let hdr = BcfHeader::parse(text.join("\n").as_bytes())?;
 //! let flt = Filter::new(&hdr, "DP>10 && TYPE='snp'")?;
 //! let mut st = flt.state();
 //! let mut enc = Encoder::new();
