@@ -1,0 +1,54 @@
+bcftools -m 4G, BGZF VCF in and out	1	44.52	886372	42.51	1.90
+bcftools -m 4G, BGZF VCF in and out	2	44.13	886436	42.09	1.95
+bcftools -m 4G, BGZF VCF in and out	3	44.64	886640	42.80	1.74
+bcftools --threads 8 -m 4G, BGZF VCF in and out	1	28.99	886508	49.57	2.00
+bcftools --threads 8 -m 4G, BGZF VCF in and out	2	28.84	886604	49.75	2.10
+bcftools --threads 8 -m 4G, BGZF VCF in and out	3	27.30	886628	48.43	2.06
+mmvt -j 1 -m 4G, BGZF VCF in and out	1	24.06	1035852	32.99	2.27
+mmvt -j 1 -m 4G, BGZF VCF in and out	2	24.36	1036012	32.10	2.77
+mmvt -j 1 -m 4G, BGZF VCF in and out	3	23.76	1035848	31.13	2.75
+mmvt -j 8 -m 4G, BGZF VCF in and out	1	5.83	1205696	39.91	1.81
+mmvt -j 8 -m 4G, BGZF VCF in and out	2	6.16	1199416	41.02	1.79
+mmvt -j 8 -m 4G, BGZF VCF in and out	3	6.26	1203864	40.21	1.97
+bcftools -m 100M, BGZF VCF in and out	1	42.97	110216	41.66	1.13
+bcftools -m 100M, BGZF VCF in and out	2	43.11	110512	41.58	1.38
+bcftools -m 100M, BGZF VCF in and out	3	43.44	110476	41.96	1.32
+bcftools --threads 8 -m 100M, BGZF VCF in and out	1	27.35	110500	48.76	1.29
+bcftools --threads 8 -m 100M, BGZF VCF in and out	2	27.97	110252	49.20	1.58
+bcftools --threads 8 -m 100M, BGZF VCF in and out	3	27.52	110472	47.51	1.41
+mmvt -j 1 -m 100M, BGZF VCF in and out	1	25.03	142160	30.45	2.05
+mmvt -j 1 -m 100M, BGZF VCF in and out	2	28.14	141996	35.17	1.95
+mmvt -j 1 -m 100M, BGZF VCF in and out	3	24.84	142084	30.15	1.87
+mmvt -j 8 -m 100M, BGZF VCF in and out	1	7.63	439764	46.92	2.26
+mmvt -j 8 -m 100M, BGZF VCF in and out	2	8.15	466428	47.80	2.34
+mmvt -j 8 -m 100M, BGZF VCF in and out	3	8.07	444844	48.32	2.21
+bcftools -m 20M, BGZF VCF in and out	1	48.70	27652	46.88	1.58
+bcftools -m 20M, BGZF VCF in and out	2	48.65	27812	46.75	1.68
+bcftools -m 20M, BGZF VCF in and out	3	48.85	27608	47.04	1.58
+bcftools --threads 8 -m 20M, BGZF VCF in and out	1	34.20	28288	55.90	1.84
+bcftools --threads 8 -m 20M, BGZF VCF in and out	2	34.04	28832	55.48	1.93
+bcftools --threads 8 -m 20M, BGZF VCF in and out	3	34.30	28048	54.28	1.93
+mmvt -j 1 -m 20M, BGZF VCF in and out	1	32.89	61200	42.44	1.83
+mmvt -j 1 -m 20M, BGZF VCF in and out	2	31.55	61284	40.97	1.89
+mmvt -j 1 -m 20M, BGZF VCF in and out	3	28.71	61216	34.49	1.83
+mmvt -j 8 -m 20M, BGZF VCF in and out	1	11.61	299616	54.12	2.18
+mmvt -j 8 -m 20M, BGZF VCF in and out	2	12.41	331048	55.14	2.33
+mmvt -j 8 -m 20M, BGZF VCF in and out	3	12.92	303032	55.42	2.40
+bcftools -m 4G, BCF in and out	1	34.26	886340	32.24	1.91
+bcftools -m 4G, BCF in and out	2	34.75	886508	32.76	1.86
+bcftools -m 4G, BCF in and out	3	34.68	886340	32.70	1.85
+mmvt -j 1 -m 4G, BCF in and out	1	17.30	1040024	19.64	1.70
+mmvt -j 1 -m 4G, BCF in and out	2	17.10	1039864	18.51	1.78
+mmvt -j 1 -m 4G, BCF in and out	3	17.29	1039996	19.31	1.70
+mmvt -j 8 -m 4G, BCF in and out	1	4.39	1204556	26.30	2.05
+mmvt -j 8 -m 4G, BCF in and out	2	4.64	1197124	26.67	2.26
+mmvt -j 8 -m 4G, BCF in and out	3	5.10	1198208	26.56	2.46
+bcftools -m 100M, BCF in and out	1	32.59	110456	31.27	1.17
+bcftools -m 100M, BCF in and out	2	32.54	110272	31.16	1.20
+bcftools -m 100M, BCF in and out	3	32.73	110412	31.18	1.39
+mmvt -j 1 -m 100M, BCF in and out	1	20.44	148308	22.52	1.77
+mmvt -j 1 -m 100M, BCF in and out	2	20.25	148312	22.20	1.89
+mmvt -j 1 -m 100M, BCF in and out	3	21.38	148412	23.95	1.89
+mmvt -j 8 -m 100M, BCF in and out	1	6.33	494332	32.34	2.55
+mmvt -j 8 -m 100M, BCF in and out	2	6.93	501304	32.31	2.52
+mmvt -j 8 -m 100M, BCF in and out	3	6.80	498524	32.79	2.39

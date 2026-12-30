@@ -1,10 +1,12 @@
 # bcftools norm bug reproductions
 
-Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-07). BCF-01 and BCF-02
-are written so that they can be pasted into a comment on
-https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on 2026-12-29, while
-porting htslib's BCF reading and writing and checking mmvt's reader against `bcftools view` and
-`bcftools query`. None of them has been posted upstream; this file is the record.
+Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-07) and for three
+`bcftools concat` bugs (BCF-40 to BCF-42). BCF-01 and BCF-02 are written so that they can be pasted
+into a comment on https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on
+2026-12-29, while porting htslib's BCF reading and writing and checking mmvt's reader against
+`bcftools view` and `bcftools query`. BCF-40 to BCF-42 were found on 2026-12-29 and 2026-12-30,
+while porting `bcftools concat` (`mmvt concat`). None of them has been posted upstream; this file is
+the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -40,6 +42,17 @@ is unchanged on develop: bcftools 552ac1d5 (2026-12-27: `convert.c` still calls 
 and still drops a sample whose handler adds nothing) and htslib 0ce6f9fc (2026-12-14: `bcf_copy`
 copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). Read, not run.
 
+**Upstream check, BCF-40 to BCF-42** (issues and PRs of samtools/bcftools, open and closed,
+searched 2026-12-30 with `gh search issues` for "concat not sorted", "concat \"not sorted\"",
+"concat unsorted", "concat prev_pos", "concat order check", "concat bcf output vcf", "concat -o
+bcf", "concat output type", "concat wrong format", "concat \"BCF read error\"", "concat silently",
+"concat silently truncated", "concat truncated", "concat missing records", "concat \"Could not
+parse\"", "concat exit status 0 error"). None of the three is reported. On develop (bcftools
+552ac1d5, 2026-12-27; `vcfconcat.c` read, not run) the code behind BCF-40 and BCF-42 is unchanged
+(the order checks moved to `check_vcf_line()` and `check_bcf_rec()`, which still never set
+`prev_pos`), and BCF-41 is fixed: both read loops are now followed by `if ( ret < -1 )
+error("Failed to read ...")`.
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
@@ -51,6 +64,9 @@ copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). R
 | BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | yes (low), with BCF-04 | related: bcftools#2574 |
 | BCF-06 | `query` drops a whole sample from `[...]` when a FORMAT String of it is empty | yes | yes (low) | none |
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase | yes | yes (low) | none |
+| BCF-40 | `concat` of VCF to a `.bcf` name without `-O b` writes VCF lines in a BCF file, exit 0 | yes | yes | none |
+| BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
+| BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
 
 ---
 
@@ -406,3 +422,183 @@ s1=A/G s2=A|G
 Expected: `s1=|0/1` and `s1=|A/G`, as `bcftools view` writes `|0/1`.
 
 Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-40: `concat` of VCF to a `.bcf` name writes VCF lines in a BCF file
+
+**Suggested title:** concat -o out.bcf (no -O) on VCF input writes VCF text after a BCF header, exit 0
+
+`main_vcfconcat()` starts with `args->output_type = FT_VCF` (`vcfconcat.c:1008` at 1.25), and only
+`-O` changes it. The output is opened with `set_wmode()`, which goes by the name, so `out.bcf` is
+opened as compressed BCF and gets a BCF header. But the loop that copies VCF lines without parsing
+them is chosen with `!fp->is_bin && args->output_type&FT_VCF && !args->out_fh->idx`
+(`vcfconcat.c:646`), which is still true, so `vcf_write_line()` writes the VCF lines into the BGZF
+stream after the BCF header. concat exits 0; reading the file fails. `-O z` or `-O v` with a `.bcf`
+name does the same. Suggested fix: decide the raw path from the opened file's format
+(`args->out_fh->format.format == vcf`), or set `output_type` from the name as `set_wmode()` does.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\n'
+} > a.vcf
+{ grep '^#' a.vcf; printf 'chr1\t9\t.\tC\tT\t.\tPASS\t.\n'; } > b.vcf
+bcftools --version | head -1
+bcftools concat -v 0 --no-version a.vcf b.vcf -o out.bcf; echo "exit $?"
+gzip -dc out.bcf | head -c 5 | od -An -c
+gzip -dc out.bcf | grep -a -o 'chr1.[0-9]*.\..[ACGT].[ACGT]'
+bcftools view -H out.bcf; echo "exit $?"
+bcftools concat -v 0 --no-version -Ob a.vcf b.vcf -o ok.bcf; echo "exit $?"
+bcftools view -H ok.bcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+exit 0
+   B   C   F 002 002
+chr1	5	.	A	G
+chr1	9	.	C	T
+Error: BCF read error
+exit 9
+exit 0
+chr1	5	.	A	G	.	PASS	.
+chr1	9	.	C	T	.	PASS	.
+exit 0
+```
+
+Expected: a BCF file, as with `-O b` (the last two commands).
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt writes BCF here (`docs/divergences.md`).
+
+---
+
+## BCF-41: `concat` drops the rest of a file at a record it can't read
+
+**Suggested title:** concat exits 0 having dropped the rest of a file at a VCF record it can't parse
+
+Where `bcftools concat` reads records (BCF output, or BCF input), it loops `while (
+bcf_read(fp, hdr, line)==0 )` (`vcfconcat.c:696` at 1.25) and doesn't look at why the loop ended,
+so a record `vcf_parse()` refuses (here a POS of `2O`), or a damaged BGZF block, ends that file as
+if it were the end: htslib prints its error, concat goes on to the next file and exits 0 without
+the rest of this one. VCF to VCF the line is copied (POS is read by `strtol` and only checked for
+digits), so the two paths disagree too. bcftools sort writes GT values of `-65` that this loop
+then can't read (BCF-04), so it is easy to meet. Fixed on develop (see the upstream check).
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\n'
+} > a.vcf
+{
+grep '^#' a.vcf
+printf 'chr1\t10\t.\tC\tT\t.\tPASS\t.\n'
+printf 'chr1\t2O\t.\tC\tT\t.\tPASS\t.\n'
+printf 'chr1\t30\t.\tG\tA\t.\tPASS\t.\n'
+} > b.vcf
+bcftools --version | head -1
+bcftools concat -v 0 --no-version -Ou a.vcf b.vcf -o out.bcf; echo "exit $?"
+bcftools view -H out.bcf; echo "exit $?"
+bcftools concat -v 0 --no-version -Ov a.vcf b.vcf -o out.vcf; echo "exit $?"
+grep -v '^#' out.vcf
+# a BCF cut short (its last BGZF block damaged) loses that block in silence too
+{ grep '^#' a.vcf; printf 'chr1\t%s\t.\tC\tT\t.\tPASS\t.\n' 10 20 30; } > c.vcf
+bcftools view --no-version -Ou c.vcf -o c.bcf
+head -c $(( $(stat -c %s c.bcf) - 28 - 5 )) c.bcf > cut.bcf
+bcftools concat -v 0 --no-version a.vcf cut.bcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+[E::vcf_parse] Could not parse the position '2O'
+exit 0
+chr1	5	.	A	G	.	PASS	.
+chr1	10	.	C	T	.	PASS	.
+exit 0
+exit 0
+chr1	5	.	A	G	.	PASS	.
+chr1	10	.	C	T	.	PASS	.
+chr1	2O	.	C	T	.	PASS	.
+chr1	30	.	G	A	.	PASS	.
+[E::bgzf_read_block] Failed to read BGZF block data at offset 196 expected 130 bytes; hread returned 125
+[E::bgzf_read] Read block operation failed with error 4 after 0 of 32 bytes
+##fileformat=VCFv4.3
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=1000>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+chr1	5	.	A	G	.	PASS	.
+exit 0
+```
+
+Expected: an error and a non-zero exit status, as `bcftools view` gives for the same input.
+
+Reproduced: **yes** (1.25). Upstream: none (fixed on develop). mmvt refuses such a record
+(`docs/divergences.md`).
+
+---
+
+## BCF-42: `concat` never refuses records out of order within a contig
+
+**Suggested title:** concat's "chromosome block is not sorted" check never fires: prev_pos is never updated
+
+Both copy loops check `if ( prev_pos > pos ) error("The chromosome block %s is not sorted, ...")`
+(`vcfconcat.c:684` and `707` at 1.25), but `prev_pos` is only ever set to -1, when the contig
+changes; nothing stores the last position. So the check compares every position with -1, records
+out of order within a contig (in one file or across files) pass, and only a negative POS on the
+VCF to VCF path is refused (the last command). Suggested fix: `prev_pos = pos` (or `line->pos`)
+next to `prev_chr_id = chr_id`. The fix makes concat refuse input it now accepts, so it may want a
+warning first.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\n'
+} > a.vcf
+{
+grep '^#' a.vcf
+printf 'chr1\t30\t.\tC\tT\t.\tPASS\t.\n'
+printf 'chr1\t20\t.\tG\tA\t.\tPASS\t.\n'
+} > b.vcf
+bcftools --version | head -1
+bcftools concat -v 0 --no-version a.vcf b.vcf | grep -v '^#'; echo "exit ${PIPESTATUS[0]}"
+bcftools concat -v 0 --no-version b.vcf a.vcf | grep -v '^#'; echo "exit ${PIPESTATUS[0]}"
+bcftools concat -v 0 --no-version -Ou a.vcf b.vcf | bcftools view -H; echo "exit ${PIPESTATUS[0]}"
+{ grep '^#' a.vcf; printf 'chr1\t-3\t.\tC\tT\t.\tPASS\t.\n'; } > neg.vcf
+bcftools concat -v 0 --no-version a.vcf neg.vcf > /dev/null; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+chr1	5	.	A	G	.	PASS	.
+chr1	30	.	C	T	.	PASS	.
+chr1	20	.	G	A	.	PASS	.
+exit 0
+chr1	30	.	C	T	.	PASS	.
+chr1	20	.	G	A	.	PASS	.
+chr1	5	.	A	G	.	PASS	.
+exit 0
+chr1	5	.	A	G	.	PASS	.
+chr1	30	.	C	T	.	PASS	.
+chr1	20	.	G	A	.	PASS	.
+exit 0
+
+The chromosome block chr1 is not sorted, consider running with -a.
+exit 255
+```
+
+Expected: "The chromosome block chr1 is not sorted, consider running with -a." for the first three.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt copies this to stay byte-identical, and warns
+(`docs/divergences.md`).

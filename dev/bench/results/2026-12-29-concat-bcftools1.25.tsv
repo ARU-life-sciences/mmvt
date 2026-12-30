@@ -1,0 +1,21 @@
+# job 860523, node-14-09 (EPYC 7713, 8 of 256 cores), 2026-12-29; bcftools 1.25 (htslib 1.25, release tarball, system libdeflate), mmvt 0.1.1 with sort and concat (branch worktree-agent-a4bd8b25d183c2392); dev/bench/concat.sh
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 145 sequences, 548,639,645 bp
+# input: examples/bench_vcf --records 10000000: 10,014,197 records, 2 samples, cut into 8 parts in order (each with the whole header); 240,515,288 bytes BGZF VCF, 255,188,036 bytes BCF
+# medians of 3 runs; peak RSS from /usr/bin/time; every output equal to bcftools' after decompression
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+bcftools, BGZF VCF in and out	21.41	21.37	5
+bcftools --threads 8, BGZF VCF in and out	4.07	29.21	15
+mmvt -j 1, BGZF VCF in and out	10.78	14.46	32
+mmvt -j 8, BGZF VCF in and out	2.88	20.22	229
+bcftools, BCF in and out	22.34	22.26	5
+bcftools --threads 8, BCF in and out	4.33	30.93	15
+mmvt -j 1, BCF in and out	12.52	16.85	37
+mmvt -j 8, BCF in and out	3.52	25.11	244
+bcftools, BCF in, BGZF VCF out	25.20	25.17	5
+bcftools --threads 8, BCF in, BGZF VCF out	8.54	34.74	14
+mmvt -j 1, BCF in, BGZF VCF out	10.45	18.83	36
+mmvt -j 8, BCF in, BGZF VCF out	4.00	28.54	268
+bcftools -n, BGZF VCF	0.59	0.54	4
+mmvt -n, BGZF VCF	0.58	0.59	17
+bcftools -n, BCF	0.59	0.53	4
+mmvt -n, BCF	0.64	0.64	18

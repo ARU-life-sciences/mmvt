@@ -127,3 +127,78 @@ dev/bench/bcf.sh GENOME.fa.gz WORKDIR 10000000   # in a 16-core job, BCFTOOLS se
 BCF in and VCF out, VCF in and BCF out, BCF in and out (`-O b`, `-O u`) and `view` both ways, for
 bcftools with and without `--threads 8` and mmvt at `-j 1` and `-j 8`: medians of 3 runs, peak
 anonymous memory, every output compared with bcftools'. Results: `bench/results/`.
+
+## golden/sort.sh: mmvt sort against bcftools sort
+
+```sh
+cargo build --release --bin mmvt --example gen_vcf
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/sort.sh 1 10   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes six sets (plain, `--bad`, `--rich`, `--rich --bad`, and the rich ones as VCFv4.4)
+and adds a fifth of the records again with REF lowercased, ALT case swapped, another ID or a
+breakend ALT, shuffled (`sort_input.py`), so ties are common. It sorts each at `-m` 768M, a third
+and a 45th of the input size, 5k and 0 (`ZERO=0` leaves out 0, which is slow on Lustre): VCF and
+BCF in and out, BGZF VCF, stdin, 1 to 3 threads, `-T` as a directory and as a prefix, header-only
+input, refused records and BCF cut short, and checks no temporary files are left. It prints `N
+checks, M differ (K compressed checks, L differ; S sets skipped)`. Ten seeds take 2 to 5 minutes on
+node-local disk. Seeds 1 to 160 (16 jobs of 10): 48,960 checks, 0 differ; seeds 161 to 240 on the
+final build: 24,480 checks, 0 differ.
+
+## bench/sort.sh: sort timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/sort.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOOLS set
+```
+
+`bench_vcf` records shuffled (seeded), sorted at `-m` 4G (in memory), 100M and 20M (temporary
+files, partial merges at 20M) by bcftools with and without `--threads 8` and mmvt at `-j 1` and
+`-j 8`, BGZF VCF and BCF in and out: medians of 3 runs, every output compared with bcftools' after
+decompression. Results: `bench/results/`.
+
+## golden/concat.sh: mmvt concat against bcftools concat
+
+```sh
+cargo build --release --bin mmvt --example gen_vcf
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/concat.sh 1 12   # KEEP=1, EDGE=0
+```
+
+First 209 hand-made checks at the edges (POS as strtol reads it, empty lines, CRLF, header-only
+files, contigs and samples that don't match, naive mode's checks, and BCF-40 to BCF-42 checked both
+ways: that bcftools still goes wrong, and that mmvt doesn't, or copies it). Then each seed makes
+four sets, sorts each with bcftools and cuts it into 2 to 6 parts (`concat_parts.py`) with the same
+header, headers of their own, two parts swapped, or another sample, and compares VCF, BCF and mixed
+parts to VCF and BCF, `-f`, `-n` and `--naive-force`. Parts bcftools can't read back (bcftools sort
+writes GT values of -65, BCF-04) get the BCF-41 check instead where records are read. It prints `N
+checks, M differ (K compressed checks, L differ; ...)`. Twelve seeds take about a minute on
+node-local disk. Seeds 1 to 192 (16 jobs of 12) on the final build: 57,206 checks, 0 differ; of
+9,565 compressed checks 788 differ, where a block is compressed again (the libdeflate versions).
+
+## bench/concat.sh: concat timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/concat.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOOLS set
+```
+
+`bench_vcf` records cut into 8 parts in order, joined by bcftools (with and without `--threads 8`)
+and mmvt (`-j 1`, `-j 8`): BGZF VCF in and out, BCF in and out, BCF in and BGZF VCF out, and `-n`
+on both: medians of 3 runs, every output compared with bcftools' after decompression. Results:
+`bench/results/`.
+
+## golden/fuzz_sort_concat.py: robustness of sort and concat
+
+```sh
+cargo build --profile fuzz --bin mmvt && cargo build --release --example gen_vcf
+python3 -I dev/golden/fuzz_sort_concat.py SEED ITERS target/fuzz/mmvt target/release/examples/gen_vcf WORKDIR
+```
+
+Damaged BGZF VCF, BCF and uncompressed BCF (bytes flipped, cut short, block sizes and the BCF
+header length changed, blocks repeated or dropped, another file's header block) through `sort` and
+`concat` (plain, `-n`, `--naive-force`). Errors are fine; panics, signals, hangs and temporary
+directories left behind are reported, with the inputs kept; each run gets 2 GiB of address space,
+so a huge allocation aborts. The first array (16 seeds of 400, job 861350) went over its memory
+limit in every task: `-n` allocated the size a damaged block's footer gave (fixed, test
+`naive_refuses_a_bgzf_block_that_claims_more_than_64_kib`). After the fix (job 866249): 25,600
+damaged inputs, 153,600 runs, 0 panics, hangs, signals or temporary directories left.

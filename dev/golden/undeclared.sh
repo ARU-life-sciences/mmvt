@@ -82,7 +82,7 @@ for seed in $(seq "$first" "$last"); do
         bcftools view --no-version u.vcf >b.vcf 2>/dev/null
         bs=$?
         for j in 1 3; do
-            mmvt view -q --no-provenance -j $j --chunk-bytes 4096 u.vcf >m.vcf 2>m.err
+            mmvt view --quiet --no-provenance -j $j --chunk-bytes 4096 u.vcf >m.vcf 2>m.err
             ms=$?
             check "$mode view VCF out -j $j exit status (bcftools $bs, mmvt $ms)" both $bs $ms
             [ $bs -eq 0 ] && [ $ms -eq 0 ] && check "$mode view VCF out -j $j" same b.vcf m.vcf
@@ -110,7 +110,7 @@ for seed in $(seq "$first" "$last"); do
         fi
         bcftools norm -f ref.fa --no-version -c $cw $ndecl >bnv.vcf 2>/dev/null
         bnvs=$?
-        mmvt norm -q -f ref.fa --no-provenance -c $cw -j 2 --chunk-bytes 4096 $nin >mn.vcf 2>/dev/null
+        mmvt norm --quiet -f ref.fa --no-provenance -c $cw -j 2 --chunk-bytes 4096 $nin >mn.vcf 2>/dev/null
         mns=$?
         # htslib can't read back some VCF it writes from the rich sets (GT
         # -65, BCF-04), which mmvt norm copies as text: compare those only
@@ -129,14 +129,14 @@ for seed in $(seq "$first" "$last"); do
         bcftools view --no-version -Ou decl.vcf -o bd.u.bcf 2>/dev/null
         bcftools view --no-version -Ob decl.vcf -o bd.b.bcf 2>/dev/null
         for j in 1 3; do
-            mmvt view -q --no-provenance -Ou -j $j --chunk-bytes 4096 u.vcf -o m.u.bcf 2>/dev/null
+            mmvt view --quiet --no-provenance -Ou -j $j --chunk-bytes 4096 u.vcf -o m.u.bcf 2>/dev/null
             check "$mode view -O u file -j $j" same bd.u.bcf m.u.bcf
-            mmvt view -q --no-provenance -Ou -j $j u.vcf >ms.u.bcf 2>/dev/null
+            mmvt view --quiet --no-provenance -Ou -j $j u.vcf >ms.u.bcf 2>/dev/null
             check "$mode view -O u stdout -j $j" same bd.u.bcf ms.u.bcf
         done
-        mmvt view -q --no-provenance -Ob -j 3 --chunk-bytes 4096 u.vcf -o m.b.bcf 2>/dev/null
+        mmvt view --quiet --no-provenance -Ob -j 3 --chunk-bytes 4096 u.vcf -o m.b.bcf 2>/dev/null
         check "$mode view -O b file (gzip -dc)" samez bd.b.bcf m.b.bcf
-        mmvt view -q --no-provenance -Ob -j 2 u.vcf >ms.b.bcf 2>/dev/null
+        mmvt view --quiet --no-provenance -Ob -j 2 u.vcf >ms.b.bcf 2>/dev/null
         check "$mode view -O b stdout (gzip -dc)" samez bd.b.bcf ms.b.bcf
         # bcftools reads mmvt's BCF as it reads its own (bd.u.bcf), and that
         # gives the records bcftools writes from u.vcf, except where bcftools'
@@ -157,12 +157,12 @@ for seed in $(seq "$first" "$last"); do
         if [ $bns -eq 0 ]; then
             bcftools norm -f ref.fa --no-version -c $cw -Ou decl.vcf -o bdn.u.bcf 2>/dev/null
             for j in 1 3; do
-                mmvt norm -q -f ref.fa --no-provenance -c $cw -Ou -j $j --chunk-bytes 4096 u.vcf -o mn.u.bcf 2>/dev/null
+                mmvt norm --quiet -f ref.fa --no-provenance -c $cw -Ou -j $j --chunk-bytes 4096 u.vcf -o mn.u.bcf 2>/dev/null
                 check "$mode norm -O u file -j $j" same bdn.u.bcf mn.u.bcf
-                mmvt norm -q -f ref.fa --no-provenance -c $cw -Ou -j $j u.vcf >mns.u.bcf 2>/dev/null
+                mmvt norm --quiet -f ref.fa --no-provenance -c $cw -Ou -j $j u.vcf >mns.u.bcf 2>/dev/null
                 check "$mode norm -O u stdout -j $j" same bdn.u.bcf mns.u.bcf
             done
-            mmvt norm -q -f ref.fa --no-provenance -c $cw -Ob -j 3 u.vcf -o mn.b.bcf 2>/dev/null
+            mmvt norm --quiet -f ref.fa --no-provenance -c $cw -Ob -j 3 u.vcf -o mn.b.bcf 2>/dev/null
             bcftools norm -f ref.fa --no-version -c $cw -Ob decl.vcf -o bdn.b.bcf 2>/dev/null
             check "$mode norm -O b file (gzip -dc)" samez bdn.b.bcf mn.b.bcf
             grep -av '^#' bn.vcf >bn.rec
@@ -176,19 +176,19 @@ for seed in $(seq "$first" "$last"); do
             fi
             # records left out (-c x) add no lines; compare records only
             bcftools norm -f ref.fa --no-version -c wx -Ou decl.vcf 2>/dev/null | bcftools view --no-version -H >bx.rec 2>/dev/null
-            mmvt norm -q -f ref.fa --no-provenance -c wx -Ou -j 2 --chunk-bytes 4096 u.vcf -o mx.u.bcf 2>/dev/null
+            mmvt norm --quiet -f ref.fa --no-provenance -c wx -Ou -j 2 --chunk-bytes 4096 u.vcf -o mx.u.bcf 2>/dev/null
             records mx.u.bcf >mx.rec
             check "$mode bcftools reads norm -c wx's BCF: same records" same bx.rec mx.rec
 
             # BCF in: the BCF mmvt wrote
             bcftools view --no-version m.u.bcf >bv.vcf 2>/dev/null
-            mmvt view -q --no-provenance -j 3 --chunk-bytes 4096 m.u.bcf >mv.vcf 2>/dev/null
+            mmvt view --quiet --no-provenance -j 3 --chunk-bytes 4096 m.u.bcf >mv.vcf 2>/dev/null
             check "$mode view BCF in" same bv.vcf mv.vcf
             bcftools norm -f ref.fa --no-version -c $cw m.u.bcf >bnb.vcf 2>/dev/null
-            mmvt norm -q -f ref.fa --no-provenance -c $cw -j 3 --chunk-bytes 4096 m.u.bcf >mnb.vcf 2>/dev/null
+            mmvt norm --quiet -f ref.fa --no-provenance -c $cw -j 3 --chunk-bytes 4096 m.u.bcf >mnb.vcf 2>/dev/null
             check "$mode norm BCF in, VCF out" same bnb.vcf mnb.vcf
             bcftools norm -f ref.fa --no-version -c $cw -Ou m.u.bcf -o bnb.u.bcf 2>/dev/null
-            mmvt norm -q -f ref.fa --no-provenance -c $cw -Ou -j 3 m.u.bcf -o mnb.u.bcf 2>/dev/null
+            mmvt norm --quiet -f ref.fa --no-provenance -c $cw -Ou -j 3 m.u.bcf -o mnb.u.bcf 2>/dev/null
             check "$mode norm BCF in, BCF out" same bnb.u.bcf mnb.u.bcf
         fi
         cd "$w" || exit 2

@@ -75,3 +75,35 @@ counts such records (`Stats::unsized_sv`) and warns. Give these records an SVLEN
 normalising them. The case is in `tests/data/edge` (`del_unsized_to_pos1`), with bcftools' output.
 bcftools 1.24 also moved a `<DUP>` with `SVLEN=.`; 1.25 leaves it (`dup_svlen_missing_kept`). The
 report for upstream is in `ISSUES.md`.
+
+## mmvt sort and bcftools sort
+
+`mmvt sort --no-provenance` writes what `bcftools sort` 1.25 writes, ties in the same order at
+every `-m` (docs/sort.md). It differs in:
+
+- **Provenance.** bcftools sort writes no version line; mmvt adds its `##mm=` line to files.
+- **`-T`.** An existing directory gets `mmvt-sort.XXXXXX` made inside it; bcftools takes `-T` as a
+  prefix whatever it is (`-T /scratch` makes `/scratchXXXXXX`). Anything else is a prefix in both.
+  An empty `TMPDIR` counts as unset (bcftools makes `/bcftools.XXXXXX`).
+- **Memory.** Nothing is allocated up front, input that fits in `-m` is never written to temporary
+  files, and with more than one thread up to two blocks are in memory.
+- **Errors** exit 1 naming the record (bcftools 255), and leave no output and no temporary files.
+  Tested in `tests/sort.rs` (`records_bcftools_sort_refuses_leave_no_temporary_files`).
+
+## mmvt concat and bcftools concat
+
+`mmvt concat --no-provenance` writes what `bcftools concat` 1.25 writes for files joined in order
+(docs/concat.md), with two bcftools bugs not copied and one copied:
+
+- **BCF-40, not copied.** VCF files written to a `.bcf` name without `-O b` or `-O u` give BCF;
+  bcftools writes VCF lines after a BCF header (exit 0), which nothing can read. Test:
+  `bcf_40_vcf_written_to_a_bcf_name_is_bcf`.
+- **BCF-41, not copied.** Where bcftools reads records (BCF out or BCF in), a record it can't read
+  ends that file in silence and bcftools exits 0 without the rest of it; mmvt refuses the record.
+  Test: `bcf_41_a_record_that_cannot_be_read_is_an_error`.
+- **BCF-42, copied.** bcftools never refuses records out of order within a contig (its check
+  compares with the contig's start, -1). mmvt writes them too, so that the output matches, and
+  warns with their number. Test: `bcf_42_records_out_of_order_pass_as_in_bcftools`.
+- **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
+  the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
+  differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
