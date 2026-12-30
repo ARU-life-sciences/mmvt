@@ -800,6 +800,11 @@ fn binary(p: &Prog, cx: &Ctx, st: &mut State, i: usize, ia: usize, ib: usize) ->
     res
 }
 
+/// Whether a per-sample token reads sample `s` (its `usmpl`).
+fn uses(t: &Tok, s: usize) -> bool {
+    t.usmpl.as_ref().is_some_and(|u| u.get(s).is_some_and(|&x| x != 0))
+}
+
 /// VECTOR_ARITHMETICS.
 fn arith(t: &Tok, a: &Val, ta: &Tok, b: &Val, tb: &Tok, r: &mut Val) -> Result<()> {
     if ta.is_str_eval() || tb.is_str_eval() {
@@ -855,6 +860,19 @@ fn arith(t: &Tok, a: &Val, ta: &Tok, b: &Val, tb: &Tok, r: &mut Val) -> Result<(
             if a.nval1 != b.nval1 && a.nval1 != 1 && b.nval1 != 1 {
                 return Err(len_err(a.nval1, b.nval1));
             }
+            // filter.c computes every sample, from values it has set only
+            // for the samples each operand uses
+            if (0..t.nsamples).any(|s| uses(ta, s) != uses(tb, s)) {
+                bail!(
+                    "arithmetic between FORMAT values of different samples (different sample subscripts) \
+                     is not supported (bcftools 1.25 computes it from values it has not set)"
+                );
+            }
+            if (0..t.nsamples).any(|s| !uses(ta, s)) {
+                // the samples left out hold numbers bcftools never set, which
+                // are not its missing value: they count as values
+                has = true;
+            }
             for s in 0..t.nsamples {
                 for ir in 0..r.nval1 {
                     let x = a.at(s * a.nval1 + if a.nval1 > 1 { ir } else { 0 });
@@ -881,6 +899,11 @@ fn arith(t: &Tok, a: &Val, ta: &Tok, b: &Val, tb: &Tok, r: &mut Val) -> Result<(
             }
             let y = site.values[0];
             if !mv(y) {
+                let st = if ans > 0 { ta } else { tb };
+                if (0..st.nsamples).any(|s| !uses(st, s)) {
+                    // as above: the samples left out count as values
+                    has = true;
+                }
                 for k in 0..smp.nvalues {
                     let x = smp.at(k);
                     if mv(x) {
@@ -969,6 +992,17 @@ fn cmp_vectors(a: &Val, ta: &Tok, b: &Val, tb: &Tok, r: &mut Val, tr: &Tok, ml: 
                 }
             }
         } else {
+            // filter.c loops over the samples either operand covers (until a
+            // record where both have values narrows that, for good): those
+            // a sample subscript leaves out hold values it never set
+            if let Some(i) = (0..tt.nsamples).find(|&i| (uses(ta, i) || uses(tb, i)) && !uses(tt, i)) {
+                bail!(
+                    "comparing {} with an empty per-sample value is not supported: sample {} is left out by the \
+                     subscript (bcftools 1.25 reads values it has not set, or not, depending on earlier records)",
+                    tt.tag.as_deref().map(String::from_utf8_lossy).unwrap_or_default(),
+                    i + 1
+                );
+            }
             for i in 0..tt.nsamples {
                 if !used(i) {
                     continue;
@@ -1731,8 +1765,16 @@ fn set(p: &Prog, cx: &Ctx, st: &mut State, t: &Tok, v: &mut Val, s: Setter) -> R
             }
             let gt = cx.hdr.tag_id(b"GT").map_or(-1, |i| i as i32);
             let Some(f) = cx.format(gt) else {
-                v.nvalues = 0;
-                return Ok(());
+                // filter.c leaves the token per-sample (with no values) at
+                // such a record until one with GT has been read, and the
+                // tokens computed from it then stay per-sample, with no
+                // sample passing, to the end of the input (BCF-57). Which
+                // depends on the records before, so mmvt does not guess.
+                bail!(
+                    "{} at a record without FORMAT/GT is not supported (bcftools 1.25's answer depends on \
+                     whether an earlier record had GT)",
+                    t.tag.as_deref().map(String::from_utf8_lossy).unwrap_or_default()
+                );
             };
             let end = match f.type_code() {
                 BT_INT8 => INT8_END as i32,
@@ -2538,7 +2580,20 @@ fn binom(p: &Prog, cx: &Ctx, st: &mut State, t: &Tok, r: &mut Val, nargs: usize)
                 if x == usize::MAX {
                     return Err(bad_allele(p, cx, k));
                 }
+                // filter.c reads vals[idx] past the sample's own values when
+                // the field has fewer values than the GT's allele: the next
+                // sample's (copied), and past the last sample's, memory it
+                // has not set for this record
                 let o = a.nval1 * k;
+                if o + x.max(y) >= a.nvalues {
+                    bail!(
+                        "binom(): sample {}'s genotype names allele {}, beyond the values of {} \
+                         (bcftools 1.25 reads memory it has not set for this record)",
+                        String::from_utf8_lossy(&p.names[k]),
+                        x.max(y),
+                        toks[ia].tag.as_deref().map(String::from_utf8_lossy).unwrap_or_default()
+                    );
+                }
                 r.values[k] = calc(a.at(o + x), a.at(o + y));
             }
         }

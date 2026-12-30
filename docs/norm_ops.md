@@ -80,8 +80,8 @@ provenance, formatting of input htslib would rewrite) apply here too.
 ## Not supported
 
 `-a` and `--atom-overlaps` (atomize), `-c s` (fix REF from the reference), regions and targets
-(`-r`, `-R`, `-t`, `-T`), filters (`-i`, `-e`) and the other bcftools norm options not in
-`mmvt norm -h`.
+(`-r`, `-R`, `-t`, `-T`) and the other bcftools norm options not in `mmvt norm -h`. Filters (`-i`,
+`-e`) are supported: records that don't pass are written as they are (docs/expressions.md).
 
 ## How it was checked
 

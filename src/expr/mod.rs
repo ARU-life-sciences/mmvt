@@ -43,6 +43,14 @@ use anyhow::Result;
 /// holds a comma.
 pub const COMMA_WARNING: &str = "Warning: comma is interpreted as a separator and OR logic is used in string comparisons.\n         (Search the manual for \"Comma in strings\" to learn more.)";
 
+/// mmvt's warning when a filter that counts alleles
+/// ([`Filter::counts_alleles`]) does not see every record: `view` with
+/// `-m`, `-M`, `-k`, `-n`, `-v` or `-V`, and `query`'s `%N_PASS()` and
+/// functions with `-i`/`-e`. bcftools 1.25 can then use an earlier
+/// record's counts (BCF-58); mmvt does not copy that.
+pub const COUNTS_WARNING: &str = "bcftools 1.25 can give a filter that does not see every record the AC, AN, AF, \
+     MAC or MAF of an earlier record; mmvt counts each record's own (see docs/expressions.md)";
+
 /// A compiled expression.
 #[derive(Debug)]
 pub struct Filter {
@@ -52,6 +60,7 @@ pub struct Filter {
     unpack: u8,
     names: Vec<Vec<u8>>,
     comma_warning: bool,
+    counts: bool,
 }
 
 /// A thread's working state for [`Filter::test`], and the result of the
@@ -81,6 +90,7 @@ impl Filter {
             unpack: p.unpack,
             names: hdr.samples().to_vec(),
             comma_warning: p.comma_warning,
+            counts: p.counts,
         })
     }
 
@@ -101,6 +111,16 @@ impl Filter {
     /// those. bcftools reads that much of each record.
     pub fn max_unpack(&self) -> u8 {
         self.unpack
+    }
+
+    /// Whether the expression reads AC, AN, AF, MAC or MAF as bcftools
+    /// counts them (from the genotypes, or from INFO/AC and INFO/AN), not
+    /// an INFO tag of that name. bcftools 1.25 keeps those counts by the
+    /// record's address in memory, so a filter that does not see every
+    /// record can be given an earlier record's (BCF-58); mmvt counts each
+    /// record's own.
+    pub fn counts_alleles(&self) -> bool {
+        self.counts
     }
 
     /// [`COMMA_WARNING`] if it applies to this expression (bcftools prints

@@ -108,6 +108,13 @@ impl Filters {
         })
     }
 
+    /// Whether `%N_PASS()` or a function counts alleles
+    /// ([`Filter::counts_alleles`](crate::expr::Filter::counts_alleles))
+    /// while `-i`/`-e` keeps them from seeing every record.
+    pub fn counts_alleles_unfiltered(&self) -> bool {
+        self.main && self.text.flt[1..].iter().any(|f| f.counts_alleles())
+    }
+
     /// The warning about commas in strings, if an expression has it.
     pub fn comma_warning(&self) -> Option<&'static str> {
         self.text.flt.iter().find_map(|f| f.comma_warning())

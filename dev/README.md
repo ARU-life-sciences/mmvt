@@ -321,3 +321,36 @@ dev/bench/query.sh GENOME.fa.gz WORKDIR   # in an 8-core job, BCFTOOLS set
 records with 2 samples, 1M with 100; BGZF and BCF), with the GT-only format and every field:
 medians of 3 runs, and each output's md5 against bcftools'. Results:
 `bench/results/*query*.tsv`.
+
+## expr/: filter expressions against bcftools
+
+```sh
+cargo build --release --bin mmvt --example expr_gen
+# copy mmvt, expr_gen and bcftools 1.25 into BIN, then as an LSF array:
+bq -a 1-16 -m 2G -t 4h -J ediff -- "$PWD/dev/expr/fuzz_diff.sh BIN '\$((LSB_JOBINDEX*1000))' 100"
+dev/expr/bcftools_suite.py BCFTOOLS_SRC BCFTOOLS target/release/mmvt
+```
+
+`fuzz_diff.sh`: each seed is a random VCF from `examples/expr_gen.rs` (0 to 5 samples, random
+INFO and FORMAT fields, absent and missing values, haploid and diploid GTs; BCF from bcftools on
+odd seeds) whose first record has every tag, 40 random expressions, each through `view -i` and
+`view -e`, and 10 random query formats with functions, `%N_PASS`, `-i/-e`, `-s`, `-F` and `-H`,
+through bcftools and mmvt at `-j 1` and at `-j 3` with small chunks. Outputs must match byte for
+byte; where both fail, mmvt must stop at the record bcftools names; mmvt's refusals ("bcftools
+1.25 ..." in its message) and bcftools' crashes are counted apart. It prints `N cases, ... M
+differ` per task; `KEEP=1` keeps the inputs that differ. `bcftools_suite.py` runs the `-i`, `-e`
+and function cases of bcftools' `test/test.pl` (from the 1.25 source, with its `test/` inputs) on
+each case's VCF and BCF.
+
+## bench/expr.sh: filter expression timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/expr.sh GENOME.fa.gz WORKDIR   # in an 8-core job, BCFTOOLS set
+```
+
+bcftools against `mmvt -j 1` and `-j 8` on 2M random records with 2 samples and 200k with 100
+(BGZF and BCF): `view -i` of a site expression and a per-sample one, `query -i` printing the
+samples that pass, query's functions and `%N_PASS`, and `norm -m- -i`. Medians of 3 runs, and each
+output's md5 against bcftools'. Results: `bench/results/*expr*.tsv`.
+

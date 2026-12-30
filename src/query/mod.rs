@@ -627,6 +627,9 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
     if let Some(w) = q.fl.as_ref().and_then(|f| f.comma_warning()) {
         mmio::log::warn!("{w}");
     }
+    if q.fl.as_ref().is_some_and(|f| f.counts_alleles_unfiltered()) {
+        mmio::log::warn!("{}", crate::expr::COUNTS_WARNING);
+    }
     // warnings bcftools prints once: each state gives each kind once, and
     // chunks come in file order
     let mut once = std::collections::HashSet::new();

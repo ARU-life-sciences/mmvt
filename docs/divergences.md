@@ -19,7 +19,8 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
 - **Warnings.** mmvt counts what bcftools passes over in silence: records moved further than `-w`
   (written out of order), and the unsized `<DEL>` records below.
 - **Not supported.** `-c s`, `-a` (`--atom-overlaps`), and the other bcftools norm options not in
-  `mmvt norm -h`. `-m`, `-d`, `-D` and `--old-rec-tag` are supported (docs/norm_ops.md).
+  `mmvt norm -h`. `-m`, `-d`, `-D` and `--old-rec-tag` are supported (docs/norm_ops.md), and so are
+  `-i` and `-e` (docs/expressions.md).
 - **Joining records (`-m +`) where bcftools 1.25 corrupts its memory.** A record without FORMAT/GT
   among 1 to 3 samples stops mmvt with an error (BCF-12); a haploid sample's Number=G field of one
   value is joined as missing where bcftools reads past it (BCF-13); `-m + -f --old-rec-tag` joins
@@ -114,8 +115,9 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **A targets file with an index beside it** is refused (bcftools reads it through the index).
 - **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these
   options; bcftools reads it with a dummy header line, as plain `mmvt view` and `view -r` do.
-- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
+- **Not supported:** `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
+  `-i` and `-e` differ only as the next section says.
 
 ## mmvt sort and bcftools sort
 
@@ -148,6 +150,38 @@ every `-m` (docs/sort.md). It differs in:
 - **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
   the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
   differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
+
+## Filter expressions (`-i`, `-e`, query's functions)
+
+In `view`, `query` and `norm`, and in query's `%N_PASS(...)` and functions, mmvt evaluates bcftools
+1.25's expressions as it does, except here (docs/expressions.md has the details; each case has a
+reproduction in `notes/bcftools_repros.md` and a test of its name in `tests/expr.rs`):
+
+- **A tag absent from the record has no values.** bcftools uses the last record's values for the
+  per-sample functions and `COUNT` of a FORMAT field the record lacks (BCF-51), in `-i`/`-e` and in
+  query's functions, and the last record's string for `INFO/TAG=@file` when the tag is absent,
+  crashing if no record before had it (BCF-52). mmvt can't copy this and stay independent of `-j`.
+- **Per-sample or not is fixed when the expression is compiled.** bcftools makes a value computed
+  from FORMAT fields per-sample at the first record where its operands have values, and compares
+  it as a site value before that (BCF-57). mmvt treats it as bcftools does from that record on.
+- **AC, AN, AF, MAC and MAF counted on the fly are each record's own.** bcftools can give a filter
+  that doesn't see every record (`view -v snps -i 'MAF>0.05'`, query's `%N_PASS()` and functions
+  with `-i`/`-e`) an earlier record's counts (BCF-58). mmvt warns in those cases.
+- **mmvt stops with an error where bcftools crashes, aborts or reads memory it has not set:**
+  `%N_PASS` of an expression without FORMAT fields (BCF-53), `AC`/`AN`/`AF`/`MAC`/`MAF` with neither
+  INFO/AC and AN nor samples (BCF-54), two FORMAT strings compared (BCF-55), negative indexes
+  (BCF-56), arithmetic and functions on strings, a String tag holding numbers, an undefined `%`,
+  `fisher()` without arguments, a query function whose number of values changes between records,
+  arithmetic between FORMAT values of different samples, a subscripted FORMAT value read at
+  samples its subscript leaves out, `binom()` of an allele past the last sample's values, and
+  `N_MISSING`/`F_MISSING` at a record without GT (BCF-57). The message ends with what bcftools
+  1.25 does there.
+- **Copied:** `ID!~"x"` is not negated and selects what `ID~"x"` selects (BCF-50); an allele
+  subscript on `AC`/`AF` counted from the genotypes is ignored (bcftools issue #2623, a 1.25
+  regression).
+- **Errors** have mmvt's prefix and exit status 1; bcftools exits 255. Where bcftools stops at a
+  record (for example "Incompatible number of per-sample values in comparison"), mmvt stops at the
+  same record, but bcftools loses the output it had buffered and mmvt has written it.
 
 ## mmvt query
 

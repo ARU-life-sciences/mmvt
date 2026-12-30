@@ -577,6 +577,16 @@ fn plan(mut hdr: BcfHeader, o: &ViewOpts, warnings: &mut Vec<String>) -> Result<
     if let Some(w) = filter.as_ref().and_then(|(f, _)| f.comma_warning()) {
         warnings.push(w.to_string());
     }
+    // records these skip are never tested, which bcftools' counts can miss
+    let skips = o.min_alleles > 0
+        || o.max_alleles > 0
+        || o.known
+        || o.novel
+        || o.include_types.is_some()
+        || o.exclude_types.is_some();
+    if skips && filter.as_ref().is_some_and(|(f, _)| f.counts_alleles()) {
+        warnings.push(crate::expr::COUNTS_WARNING.to_string());
+    }
     let mut p = Plan::new(hdr);
     p.filter = filter;
     p.sub = sub;

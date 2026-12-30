@@ -14,6 +14,8 @@
 #   - on success, VCF out byte for byte at 1 and 4 threads (4 KiB chunks),
 #     BCF out (-O u) byte for byte after gzip -dc, and the counts of
 #     records, realigned, split, joined and duplicates removed.
+# Some option sets add -i/-e (expressions without spaces, as the sets are
+# split at spaces): those records are passed over, as bcftools does.
 # Left out because bcftools 1.25 crashes or reads memory it should not
 # (notes/bcftools_repros.md): -m+ with -f and --old-rec-tag (BCF-14); the
 # generator avoids records with no GT among 1 to 3 samples (BCF-12) and
@@ -50,9 +52,11 @@ MULTI='-m-|-m-snps|-m-indels|-m-any|-m+|-m+snps|-m+indels|-m+any|-d exact|-d all
 |-m+ -f ref.fa -c w|-m+any -f ref.fa -c w -w 0|-m+snps -f ref.fa -c wc|-m+any -f ref.fa -c wx -d exact
 |-m-both -m+both -f ref.fa -c w|-d exact -f ref.fa -c w|-d both -f ref.fa -c wC|-d all -f ref.fa -c w -w 3
 |-m-any -f ref.fa -c w --old-rec-tag OR|--old-rec-tag OR -f ref.fa -c w|-m+ --old-rec-tag OR
-|-m- -c C -f ref.fa -c w|-m- --force|-m-any --force -f ref.fa -c w|-m-snps --force --keep-sum AD'
+|-m- -c C -f ref.fa -c w|-m- --force|-m-any --force -f ref.fa -c w|-m-snps --force --keep-sum AD
+|-m- -i TYPE="snp"|-m+ -e N_ALT>1|-d exact -i QUAL>20|-m-any -f ref.fa -c w -e TYPE="indel"
+|-m+any -f ref.fa -c w -i GT="het"|-m+ -c C -e POS>500|-m- --old-rec-tag OR -i ALT~"T"'
 PLAIN='-m-|-m+|-m+any|-d exact|-d all|-m-any -f ref.fa -c w|-m+any -f ref.fa -c w|-d both -f ref.fa -c w
-|-m- -f ref.fa -c x --old-rec-tag OR'
+|-m- -f ref.fa -c x --old-rec-tag OR|-f ref.fa -c w -e TYPE="indel"|-f ref.fa -c x -i QUAL>30|-m+any -f ref.fa -c w -i N_ALT=1'
 
 n=0
 bad=0
@@ -70,18 +74,19 @@ check() { # NAME COMMAND...: the check passes when COMMAND succeeds
 same() { cmp -s "$1" "$2"; }
 samez() { cmp -s <(gzip -dc "$1") <(gzip -dc "$2"); }
 both() { [ $(($1 == 0)) -eq $(($2 == 0)) ]; }
-# counts: records realigned split joined dup_removed
-bcounts() { sed -n 's/^Lines .*:\t\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/[0-9]*\/\([0-9]*\)\/.*/\1 \4 \2 \3 \5/p' "$1"; }
+# counts: records realigned split joined dup_removed skipped (by -i/-e)
+bcounts() { sed -n 's/^Lines .*:\t\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/[0-9]*\/\([0-9]*\)\/\([0-9]*\)$/\1 \4 \2 \3 \5 \6/p' "$1"; }
 mcounts() {
     local l
     l=$(grep ' records, ' "$1" | tr -d ,)
-    local t r s j d
+    local t r s j d k
     t=$(sed -n 's/.* \([0-9]*\) records .*/\1/p' <<<"$l")
     r=$(sed -n 's/.* \([0-9]*\) realigned.*/\1/p' <<<"$l")
     s=$(sed -n 's/.* \([0-9]*\) split.*/\1/p' <<<"$l")
     j=$(sed -n 's/.* \([0-9]*\) joined.*/\1/p' <<<"$l")
     d=$(sed -n 's/.* \([0-9]*\) duplicates removed.*/\1/p' <<<"$l")
-    echo "$t ${r:-0} ${s:-0} ${j:-0} ${d:-0}"
+    k=$(sed -n 's/.* \([0-9]*\) left as they are by -i.*/\1/p' <<<"$l")
+    echo "$t ${r:-0} ${s:-0} ${j:-0} ${d:-0} ${k:-0}"
 }
 
 run_set() { # NAME OPTION-SETS: in the current directory (raw.vcf, ref.fa)

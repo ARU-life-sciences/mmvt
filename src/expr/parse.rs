@@ -363,6 +363,9 @@ pub(crate) struct Parsed {
     pub unpack: u8,
     /// the warning about commas in strings, if it applies
     pub comma_warning: bool,
+    /// whether it reads AC, AN, AF, MAC or MAF that filter.c counts
+    /// (`filters_cache_AC_stats`), not an INFO tag of that name
+    pub counts: bool,
 }
 
 /// `filters_next_token`: the type of the token at `*p` (moving `*p` past
@@ -1279,7 +1282,10 @@ pub(crate) fn parse(hdr: &BcfHeader, expr: &[u8]) -> Result<Parsed> {
     }
     shapes(&mut out);
     let unpack = 1 | if init.flt { 2 } else { 0 } | if init.info { 4 } else { 0 } | if init.fmt { 8 } else { 0 };
-    Ok(Parsed { toks: out, fmt: init.fmt, unpack, comma_warning })
+    let counts = out.iter().any(|t| {
+        matches!(t.setter, Some(Setter::Ac | Setter::An | Setter::Af | Setter::Mac | Setter::Maf))
+    });
+    Ok(Parsed { toks: out, fmt: init.fmt, unpack, comma_warning, counts })
 }
 
 /// The pass after the shunting-yard loop. Returns whether the warning

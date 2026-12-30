@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- bcftools 1.25's filter expressions, with the same output byte for byte: `mmvt view -i/-e`,
+  `mmvt query -i/-e` (records, and the samples `[...]` prints), `mmvt norm -i/-e` (the records
+  that fail are written as they are), and query's `%N_PASS(EXPR)` and functions (`%SUM(FMT/AD)`,
+  `%sMAX(FMT/DP)`, `%SMPL_MEAN(...)`, ...). Comparisons of CHROM, POS, ID, REF, ALT, QUAL, FILTER,
+  INFO and FORMAT values, `&&`, `||`, `&`, `|` and parentheses, arithmetic, missing values,
+  sample and value subscripts, TYPE, N_ALT, N_SAMPLES, ILEN, AC, AN, AF, MAC, MAF, N_MISSING,
+  F_MISSING, GT classes, `~`/`!~` regexes, `@file` lists and the functions, as filter.c computes
+  them. `perl:` expressions stop with an error. In the library, `mmvt::expr::Filter`. See
+  docs/expressions.md.
+- Nine bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md (BCF-50 to BCF-58).
+  `ID!~` selecting what `ID~` selects is copied (BCF-50); where bcftools crashes, aborts or reads
+  memory it has not set, mmvt stops with an error (BCF-53 to BCF-56). Not copied: values of an
+  earlier record used where a tag is absent (BCF-51, BCF-52), a value's per-sample state set by
+  the first record where it has values (BCF-57), and AC/AF/MAF counted on the fly taken from an
+  earlier record when the filter skips records, as in `view -v snps -i 'MAF>0.05'` (BCF-58; mmvt
+  warns). See docs/divergences.md.
+
 ## 0.2.0 (Microchloa)
 
 - Region queries, as `bcftools view -r/-R` (bcftools 1.25) makes them, byte for byte: `mmvt view -r
