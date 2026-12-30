@@ -2,11 +2,49 @@
 
 ## Unreleased
 
+- Every command reads records that use a contig, FILTER, INFO or FORMAT name missing from the
+  header as htslib does, and writes what bcftools 1.25 writes: `norm` with `-m`, `-d`, `-D` and
+  `--old-rec-tag`, and `view` with its filtering and subsetting options, no longer refuse them.
+  `view` stops where bcftools stops when it subsets samples. A record `norm -m` splits or joins
+  loses the INFO and FORMAT fields whose names are missing from the header, as in bcftools (BCF-60,
+  new in notes/bcftools_repros.md; mmvt warns with a count). BCF output's header now has only the
+  lines htslib assumed for names that the records written use, so it is bcftools' header when they
+  use none. See docs/undeclared.md.
+- `norm` stops at a NUL byte in the FORMAT column or the sample columns of a VCF line, as htslib
+  does, also when it copies the line (VCF to VCF).
+- An error opening a file names it once ("cannot open x.vcf: No such file or directory", not
+  "cannot open x.vcf: cannot open x.vcf: ...").
+- `mmvt query` reads regions and several files as `bcftools query` 1.25 does, byte for byte:
+  `-r/-R` through the index and `-t/-T` streamed, with `--regions-overlap` and
+  `--targets-overlap`; several indexed files read together through a port of htslib's synced
+  reader (the records of one position paired as `bcf_sr_sort.c` pairs them), the first file's
+  records printed; `-v LIST`; `-a TAGS`. New format fields `%VKX` (variantkey) and `%TBCSQ`
+  (`bcftools csq` consequences per haplotype, `{0}`, `{1}`, `{*}`). See docs/query.md.
+- `mmvt concat -a` joins overlapping indexed files as `bcftools concat -a` does, with `-d
+  snps|indels|both|all|exact|none` and `-D`, and `-r/-R` with `--regions-overlap`; `-G` drops
+  the samples, with or without `-a`. `--ligate` is not ported. See docs/concat.md.
+- A record at POS 0 is now in every `-t`/`-T` target on its sequence in `mmvt view`, as htslib
+  finds it (BCF-73).
+- Six bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-70 (`query -v`
+  ignores the overlap options; copied), BCF-71 (`concat --regions-overlap` defaults to 0, not
+  the documented 1; copied), BCF-72 (`query --disable-automatic-newline` takes a value; not
+  copied), BCF-73 (POS 0 in every target; copied), BCF-74 (`%TBCSQ` reads missing values as
+  bits, and past its list; the first copied), BCF-75 (an assertion in `bcf_sr_sort.c` when
+  targets drop one record of a pair; mmvt reports an error).
+- Library: `mmvt::query_files` (several files) and `mmvt::query_list` (`-v`); `QueryOpts` gains
+  `regions` and `targets`, and `ConcatOpts` gains `allow_overlaps`, `rm_dups`, `regions` and
+  `drop_genotypes` (code that builds either struct field by field, without
+  `..Default::default()`, needs the new fields).
+- dev/region/synced_diff.sh compares `query` with regions, targets and several files, and
+  `concat -a`, with bcftools on random overlapping files.
 - `mmvt norm -a` (`--atomize`) splits MNPs and complex alleles into SNVs and indels as `bcftools
   norm` 1.25 does, byte for byte, with `--atom-overlaps '*'|.`: INFO and FORMAT fields of Number A,
   R and G cut to each atom, AD and QS summed where atoms of several ALTs are one record, GT carried
   with its phase, and the records sorted back into place. It combines with `-m`, `-d`, `-f` (records
   are realigned, then atomized), `--old-rec-tag`, `-w` and every `-c` mode, in bcftools' order.
+  `-a`, `-c s`, `-N` and `-t`/`-T` read records that use names missing from the header too; atoms
+  keep those fields, as bcftools atomizes through the header htslib adds the lines to (unlike `-m
+  -`, BCF-60).
 - `-c s` sets REF from the reference (an ALT equal to the reference's base swaps with REF, GT and
   AC follow), alone or with `w`, `x`, `c` and `C`, with bcftools' `REF/ALT total/modified/added`
   counts; ALTs equal to REF are dropped.

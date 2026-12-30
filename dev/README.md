@@ -106,6 +106,27 @@ records it writes as VCF; VCF out must be `bcftools view`'s, and `norm`'s record
 writes from the declared VCF. It prints `N checks, M differ; K header lines assumed; S checks
 skipped` (skipped: where bcftools can't read back its own output, BCF-04 and BCF-05).
 
+## golden/undeclared_ops.sh: every command on names missing from the header
+
+```sh
+BCFTOOLS=/path/to/bcftools-1.25/bcftools MMVT=target/release/mmvt GEN=target/release/examples/gen_multi \
+    dev/golden/undeclared_ops.sh 1 100   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes a set with `gen_multi --undeclared` (INFO, FORMAT and FILTER names and a contig
+missing from the header, each first used part way through the file, in records to split, join and
+drop) and runs 28 `norm` cases (`-m`, `-d`, `--old-rec-tag`, `-f` with `-c w`, `wx` and `s`, `-a`
+alone and with `-m`, `-d`, `--atom-overlaps .` and `--old-rec-tag`, `-t`), plain
+`view` and 22 `view` filter and subset cases, `sort`, `concat` and two `query` formats on it, VCF
+and BCF out. Where bcftools succeeds, VCF out must be its bytes and BCF out its records byte for
+byte, with its header plus the lines htslib assumes for the names the records written use
+(`undeclared.py bcfcmp`). Where bcftools fails, mmvt must fail too, except norm to VCF and view to
+BCF, which write; then bcftools must read mmvt's BCF back to mmvt's VCF. `-j 1` and `-j 3` with 4
+KiB chunks, and BCF to a file and to stdout, must agree. A bcftools crash (killed by a signal)
+where mmvt succeeds is a `CRASH` line, counted apart. `ATOM=1` adds `--atom` to the generator (more
+MNPs and complex alleles, ALTs equal to REF, REF unlike the reference, AD and QS), for `-a` and
+`-c s`. It prints `N checks, M differ; ...`.
+
 ## Fuzzing the BCF reader and encoder
 
 ```sh

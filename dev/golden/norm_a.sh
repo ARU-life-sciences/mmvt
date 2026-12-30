@@ -117,7 +117,7 @@ run_set() { # NAME OPTION-SETS: in the current directory (raw.vcf, ref.fa)
             # shellcheck disable=SC2086
             mmvt norm --no-provenance -j 1 $o "$f" -o m.vcf 2>m.err
             ms=$?
-            if [ $bs -gt 128 ] && [ $ms -eq 0 ]; then
+            if [ $bs -gt 128 ] && [ $bs -lt 255 ] && [ $ms -eq 0 ]; then
                 ncrash=$((ncrash + 1))
                 echo "CRASH seed=$seed $set $f [$o] (bcftools $bs: $(tail -1 b.err))"
                 continue

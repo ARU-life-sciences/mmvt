@@ -3,7 +3,7 @@
 //! dev/golden/norm_a.sh):
 //!
 //! ```text
-//! gen_multi --seed 7 --out DIR [--records 300] [--odd] [--atom]
+//! gen_multi --seed 7 --out DIR [--records 300] [--odd] [--atom] [--undeclared]
 //! ```
 //!
 //! Writes DIR/ref.fa and DIR/raw.vcf: multiallelic records whose ALTs are
@@ -19,7 +19,11 @@
 //! sharing or overlapping changes), N in alleles, now and then an ALT equal
 //! to REF, triploid and tetraploid GT, REF bases that differ from the
 //! reference (for `-c s`), and INFO/AD, INFO/QS, FORMAT/QS (summed by
-//! bcftools), Number=2 fields.
+//! bcftools), Number=2 fields. `--undeclared` uses names the header lacks
+//! now and then, each first part way through the file
+//! (dev/golden/undeclared_ops.sh): INFO `UI0` to `UI2` and `GQ` (a FORMAT
+//! tag), FORMAT `UG0` and `UG1`, FILTER `uf0` and `uf1`, and the contig
+//! `chrU` (in ref.fa, not in the header). The two combine.
 
 use anyhow::{Context, Result, bail};
 use std::fmt::Write as _;
@@ -83,6 +87,7 @@ struct Gen {
     odd: bool,
     atom: bool,
     nsamples: usize,
+    undeclared: bool,
 }
 
 /// More fields for `--atom`: those bcftools sums when it atomizes (AD and
@@ -251,6 +256,21 @@ impl Gen {
             self.vector(c, ty, &mut v);
             info.push(format!("{id}={v}"));
         }
+        // names the header lacks (values of any text: htslib reads them as
+        // Number=1 Strings)
+        if self.undeclared && self.r.chance(0.08) {
+            let k = self.r.below(4);
+            let mut v = String::new();
+            match self.r.below(3) {
+                0 => self.int(&mut v),
+                1 => self.word(&mut v),
+                _ => {
+                    let c = 1 + self.r.below(3);
+                    self.vector(c, "Integer", &mut v);
+                }
+            }
+            info.push(if k == 3 { format!("GQ={v}") } else { format!("UI{k}={v}") });
+        }
         // a random order, as callers write
         for i in (1..info.len()).rev() {
             let j = self.r.below(i + 1);
@@ -283,6 +303,11 @@ impl Gen {
         if names.is_empty() {
             names.push("DP");
             keys.push(&FORMAT[1]);
+        }
+        let ug = if self.undeclared && self.r.chance(0.08) { Some(self.r.below(2)) } else { None };
+        let ug_name = ug.map(|k| format!("UG{k}"));
+        if let Some(n) = &ug_name {
+            names.push(n);
         }
         o.push_str(&names.join(":"));
         for s in 0..self.nsamples {
@@ -325,6 +350,15 @@ impl Gen {
                 } else {
                     let c = self.count(n, na, ploidy);
                     self.vector(c, ty, &mut v);
+                }
+                parts.push(v);
+            }
+            if ug.is_some() {
+                let mut v = String::new();
+                if self.r.chance(0.1) {
+                    v.push('.');
+                } else {
+                    self.int(&mut v);
                 }
                 parts.push(v);
             }
@@ -445,6 +479,7 @@ fn main() -> Result<()> {
     let mut records = 300usize;
     let mut odd = false;
     let mut atom = false;
+    let mut undeclared = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -453,7 +488,8 @@ fn main() -> Result<()> {
             "--records" => records = args.next().context("--records N")?.parse()?,
             "--odd" => odd = true,
             "--atom" => atom = true,
-            _ => bail!("usage: gen_multi --seed N --out DIR [--records N] [--odd] [--atom]"),
+            "--undeclared" => undeclared = true,
+            _ => bail!("usage: gen_multi --seed N --out DIR [--records N] [--odd] [--atom] [--undeclared]"),
         }
     }
     std::fs::create_dir_all(&out)?;
@@ -461,7 +497,8 @@ fn main() -> Result<()> {
     for _ in 0..4 {
         r.next();
     }
-    let names = ["chr1", "chr2"];
+    // chrU, last, is not in the header
+    let names: &[&str] = if undeclared { &["chr1", "chr2", "chrU"] } else { &["chr1", "chr2"] };
     let mut seqs: Vec<Vec<u8>> = Vec::new();
     for _ in names {
         let len = 3000 + r.below(6000);
@@ -478,7 +515,7 @@ fn main() -> Result<()> {
     std::fs::write(out.join("ref.fa"), fa)?;
 
     let nsamples = [0, 1, 2, 3, 5][(seed % 5) as usize];
-    let mut g = Gen { r, odd, atom, nsamples };
+    let mut g = Gen { r, odd, atom, nsamples, undeclared };
     let (infos, formats) = defs(atom);
     let svlen_number = if odd && seed.is_multiple_of(3) { "." } else { "A" };
     let mut v = String::new();
@@ -493,7 +530,7 @@ fn main() -> Result<()> {
     for &(id, n, ty) in &formats {
         let _ = writeln!(v, "##FORMAT=<ID={id},Number={n},Type={ty},Description=\"test\">");
     }
-    for (n, s) in names.iter().zip(&seqs) {
+    for (n, s) in names.iter().zip(&seqs).filter(|(n, _)| **n != "chrU") {
         let _ = writeln!(v, "##contig=<ID={n},length={}>", s.len());
     }
     v.push_str("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO");
@@ -587,7 +624,11 @@ fn main() -> Result<()> {
                     g.float(&mut line);
                 }
                 line.push('\t');
-                line.push_str(["PASS", ".", "q10", "s50", "q10;s50", "PASS"][g.r.below(6)]);
+                if undeclared && g.r.chance(0.05) {
+                    line.push_str(["uf0", "q10;uf1", "uf1;PASS"][g.r.below(3)]);
+                } else {
+                    line.push_str(["PASS", ".", "q10", "s50", "q10;s50", "PASS"][g.r.below(6)]);
+                }
                 g.fields(na, sv, &mut line);
                 v.push_str(&line);
                 v.push('\n');

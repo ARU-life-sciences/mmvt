@@ -1,0 +1,85 @@
+# every run of 2026-12-30-synced.tsv: label, run, wall s, peak RSS KB, user s, system s
+bcftools query -r r1000, vcf.gz	1	0.48	10208	0.47	0.00
+bcftools query -r r1000, vcf.gz	2	0.47	10168	0.45	0.02
+bcftools query -r r1000, vcf.gz	3	0.49	10100	0.44	0.03
+mmvt -j 1 query -r r1000, vcf.gz	1	0.36	17652	0.33	0.02
+mmvt -j 1 query -r r1000, vcf.gz	2	0.30	17768	0.27	0.03
+mmvt -j 1 query -r r1000, vcf.gz	3	0.30	17484	0.26	0.03
+mmvt -j 8 query -r r1000, vcf.gz	1	0.14	48496	0.45	0.06
+mmvt -j 8 query -r r1000, vcf.gz	2	0.15	49220	0.44	0.06
+mmvt -j 8 query -r r1000, vcf.gz	3	0.14	49376	0.38	0.09
+bcftools query, two files, vcf.gz	1	13.30	14048	13.09	0.20
+bcftools query, two files, vcf.gz	2	14.15	13952	13.58	0.25
+bcftools query, two files, vcf.gz	3	14.03	13992	13.49	0.29
+mmvt -j 1 query, two files, vcf.gz	1	6.61	30936	6.24	0.36
+mmvt -j 1 query, two files, vcf.gz	2	7.08	30748	6.38	0.38
+mmvt -j 1 query, two files, vcf.gz	3	7.05	31500	6.27	0.39
+mmvt -j 8 query, two files, vcf.gz	1	4.05	178604	11.89	0.74
+mmvt -j 8 query, two files, vcf.gz	2	5.21	183712	14.23	0.93
+mmvt -j 8 query, two files, vcf.gz	3	4.44	179820	12.42	0.92
+bcftools query -r r1000, bcf	1	0.29	7076	0.27	0.02
+bcftools query -r r1000, bcf	2	0.35	7076	0.32	0.02
+bcftools query -r r1000, bcf	3	0.32	6952	0.29	0.01
+mmvt -j 1 query -r r1000, bcf	1	0.28	16400	0.26	0.02
+mmvt -j 1 query -r r1000, bcf	2	0.28	16364	0.26	0.02
+mmvt -j 1 query -r r1000, bcf	3	0.29	16588	0.26	0.02
+mmvt -j 8 query -r r1000, bcf	1	0.13	48020	0.45	0.12
+mmvt -j 8 query -r r1000, bcf	2	0.11	48900	0.46	0.08
+mmvt -j 8 query -r r1000, bcf	3	0.12	50332	0.47	0.07
+bcftools query, two files, bcf	1	5.37	10648	5.08	0.17
+bcftools query, two files, bcf	2	5.85	10484	5.13	0.28
+bcftools query, two files, bcf	3	7.57	10536	6.83	0.25
+mmvt -j 1 query, two files, bcf	1	5.81	29856	5.49	0.30
+mmvt -j 1 query, two files, bcf	2	6.10	30940	5.47	0.30
+mmvt -j 1 query, two files, bcf	3	6.23	31096	5.57	0.33
+mmvt -j 8 query, two files, bcf	1	2.79	174988	11.00	0.73
+mmvt -j 8 query, two files, bcf	2	3.43	173964	11.42	0.95
+mmvt -j 8 query, two files, bcf	3	3.30	177572	11.50	0.75
+bcftools concat -a, vcf.gz	1	33.95	16788	33.63	0.30
+bcftools concat -a, vcf.gz	2	33.97	16856	33.55	0.36
+bcftools concat -a, vcf.gz	3	34.03	16580	33.58	0.28
+bcftools --threads 8 concat -a, vcf.gz	1	17.52	28520	51.07	1.00
+bcftools --threads 8 concat -a, vcf.gz	2	18.11	26988	50.61	1.12
+bcftools --threads 8 concat -a, vcf.gz	3	18.52	26924	52.17	0.91
+mmvt -j 1 concat -a, vcf.gz	1	17.22	44952	27.68	0.61
+mmvt -j 1 concat -a, vcf.gz	2	17.08	43684	27.28	0.51
+mmvt -j 1 concat -a, vcf.gz	3	17.70	42128	27.66	0.59
+mmvt -j 8 concat -a, vcf.gz	1	6.69	250784	44.08	0.76
+mmvt -j 8 concat -a, vcf.gz	2	7.19	223352	43.60	1.01
+mmvt -j 8 concat -a, vcf.gz	3	7.44	230468	44.18	0.90
+bcftools concat -a -D, vcf.gz	1	33.97	16636	33.41	0.31
+bcftools concat -a -D, vcf.gz	2	34.37	16732	33.72	0.34
+bcftools concat -a -D, vcf.gz	3	34.75	16832	33.89	0.37
+bcftools --threads 8 concat -a -D, vcf.gz	1	19.60	26940	53.32	1.00
+bcftools --threads 8 concat -a -D, vcf.gz	2	19.71	27292	54.31	1.19
+bcftools --threads 8 concat -a -D, vcf.gz	3	18.33	26612	52.34	0.98
+mmvt -j 1 concat -a -D, vcf.gz	1	17.39	48008	30.16	0.50
+mmvt -j 1 concat -a -D, vcf.gz	2	17.28	44288	27.68	0.55
+mmvt -j 1 concat -a -D, vcf.gz	3	17.50	43540	27.48	0.52
+mmvt -j 8 concat -a -D, vcf.gz	1	6.91	234972	46.30	0.72
+mmvt -j 8 concat -a -D, vcf.gz	2	7.83	243564	46.86	1.02
+mmvt -j 8 concat -a -D, vcf.gz	3	7.35	233012	44.98	0.93
+bcftools concat -a, bcf	1	23.23	12300	22.48	0.30
+bcftools concat -a, bcf	2	23.12	12312	22.48	0.34
+bcftools concat -a, bcf	3	22.64	12292	22.15	0.33
+bcftools --threads 8 concat -a, bcf	1	5.78	24320	33.23	0.73
+bcftools --threads 8 concat -a, bcf	2	5.91	24324	33.32	0.72
+bcftools --threads 8 concat -a, bcf	3	5.62	24496	31.70	0.61
+mmvt -j 1 concat -a, bcf	1	11.97	47092	18.71	0.48
+mmvt -j 1 concat -a, bcf	2	13.70	46772	19.97	0.61
+mmvt -j 1 concat -a, bcf	3	15.09	48144	21.91	0.65
+mmvt -j 8 concat -a, bcf	1	4.49	236136	26.49	0.81
+mmvt -j 8 concat -a, bcf	2	5.21	224480	25.69	0.86
+mmvt -j 8 concat -a, bcf	3	5.28	223320	25.39	1.00
+bcftools concat -a -D, bcf	1	22.83	12060	22.21	0.35
+bcftools concat -a -D, bcf	2	22.71	12100	22.32	0.29
+bcftools concat -a -D, bcf	3	23.15	12168	22.26	0.44
+bcftools --threads 8 concat -a -D, bcf	1	5.79	24216	32.91	0.62
+bcftools --threads 8 concat -a -D, bcf	2	5.76	24072	31.97	0.75
+bcftools --threads 8 concat -a -D, bcf	3	5.70	24196	32.02	0.78
+mmvt -j 1 concat -a -D, bcf	1	12.04	47208	19.13	0.58
+mmvt -j 1 concat -a -D, bcf	2	12.71	46468	18.80	0.63
+mmvt -j 1 concat -a -D, bcf	3	12.24	48436	18.59	0.57
+mmvt -j 8 concat -a -D, bcf	1	4.71	220396	25.12	0.79
+mmvt -j 8 concat -a -D, bcf	2	5.20	221476	25.50	0.86
+mmvt -j 8 concat -a -D, bcf	3	4.91	230660	25.62	0.81
