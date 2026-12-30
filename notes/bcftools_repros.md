@@ -9,8 +9,9 @@ into a comment on https://github.com/samtools/bcftools/issues/2216. BCF-03 to BC
 BCF-11 while porting `bcftools view`'s subsetting and filtering (docs/view.md), BCF-12 to BCF-14
 while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 while porting
 `bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), and BCF-40 to BCF-42 on 2026-12-29
-and 2026-12-30, while porting `bcftools concat` (docs/concat.md). None of them has been posted
-upstream; this file is the record.
+and 2026-12-30, while porting `bcftools concat` (docs/concat.md), and BCF-60 on 2026-12-30, while
+making every mmvt command read names missing from the header (docs/undeclared.md). None of them has
+been posted upstream; this file is the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -91,6 +92,15 @@ parse\"", "concat exit status 0 error"). None of the three is reported. On devel
 `prev_pos`), and BCF-41 is fixed: both read loops are now followed by `if ( ret < -1 )
 error("Failed to read ...")`.
 
+**Upstream check, BCF-60** (issues of samtools/bcftools, open and closed, searched 2026-12-30 with
+`gh search issues` for "norm split tag not defined in header", "norm -m dropped INFO", "norm split
+missing header INFO lost", "norm out_hdr", "norm join INFO not defined header", "split multiallelic
+undefined tag", "not defined in the header norm", "norm split INFO missing", "norm -m- loses",
+"Missing headers may cause later processing to fail", "norm undefined tag", "norm -m dropped"). Not
+reported. Related: #2639 (open: `norm -m+` loses AD/PL values, a different cause). On develop
+(bcftools 552ac1d5, 2026-12-27; `vcfnorm.c` read, not run) `out_hdr` is still a `bcf_hdr_dup()` made
+before the first record is read (line 2528), and split and join still update through it.
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
@@ -116,6 +126,7 @@ error("Failed to read ...")`.
 | BCF-40 | `concat` of VCF to a `.bcf` name without `-O b` writes VCF lines in a BCF file, exit 0 | yes | yes | none |
 | BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
 | BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
+| BCF-60 | `norm -m -`/`-m +` drops INFO and FORMAT fields (GT too) missing from the header from the records it splits or joins | yes | yes | related: #2639 |
 
 ---
 
@@ -1176,3 +1187,67 @@ Expected: "The chromosome block chr1 is not sorted, consider running with -a." f
 
 Reproduced: **yes** (1.25). Upstream: none. mmvt copies this to stay byte-identical, and warns
 (`docs/divergences.md`).
+
+---
+
+## BCF-60: `norm -m` drops fields missing from the header from the records it splits or joins
+
+**Suggested title:** norm -m-/-m+ silently drops INFO/FORMAT fields that are not in the header from split and joined records
+
+htslib reads an INFO or FORMAT field the header lacks with a dummy header line (`Type=String`) that
+it adds to the header it reads with (`args->hdr`). `bcftools norm` writes through `args->out_hdr`,
+a `bcf_hdr_dup()` made before the first record is read (`vcfnorm.c:2491` at 1.25), which never gets
+those lines. `split_multiallelic_to_biallelics()` and `merge_biallelics_to_multiallelic()` build
+each new record with `bcf_update_info_*()`, `bcf_update_format_*()` and `bcf_update_genotypes()`
+through `args->out_hdr` (`vcfnorm.c:922` to `1434` and `1551` to `2056`), and these return -1 for a
+field that header doesn't define (`vcf.c:5687`, `5849`), which norm ignores. So a split or joined
+record loses the field (and its GT, when GT is the field missing from the header), with no
+message beyond htslib's warning when the field was read; records that are not split or joined keep
+it. When every record that uses the name is split or joined, norm exits 0 (below); otherwise VCF
+output fails at the first record that keeps it ("Invalid BCF, the INFO tag id=3 is too large") and
+BCF output writes it (BCF-03). The same applies to a name the header defines only as the other kind
+(an INFO tag used as FORMAT). Suggested fix: make `out_hdr` after reading, or add htslib's lines to
+`out_hdr` as they appear (or fail on a -1 from the update calls).
+
+```bash
+d=$(mktemp -d); cd "$d"
+hdr() {
+printf '##fileformat=VCFv4.3\n##FILTER=<ID=PASS,Description="All filters passed">\n'
+printf '##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n'
+}
+{ hdr; printf 'chr1\t5\t.\tA\tG,T\t.\tPASS\tXI=4\tGT:XF\t1/2:7\n'; } > split.vcf
+{ hdr; printf 'chr1\t9\t.\tC\tT\t.\tPASS\tXI=5\tGT:XF\t0/1:8\n'
+       printf 'chr1\t9\t.\tC\tG\t.\tPASS\tXI=6\tGT:XF\t0/1:9\n'; } > join.vcf
+bcftools --version | head -1
+bcftools norm -m- --no-version split.vcf 2>/dev/null | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+bcftools norm -m+ --no-version join.vcf 2>/dev/null | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+# the same with header lines for XI and XF: the fields are kept
+decl='##INFO=<ID=XI,Number=1,Type=String,Description="x">\n##FORMAT=<ID=XF,Number=1,Type=String,Description="x">'
+sed "4a $decl" split.vcf | bcftools norm -m- --no-version 2>/dev/null | grep -v '^##'
+sed "4a $decl" join.vcf | bcftools norm -m+ --no-version 2>/dev/null | grep -v '^##'
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	5	.	A	G	.	PASS	.	GT	1/0
+chr1	5	.	A	T	.	PASS	.	GT	0/1
+exit 0
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	9	.	C	T,G	.	PASS	.	GT	2/1
+exit 0
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	5	.	A	G	.	PASS	XI=4	GT:XF	1/0:7
+chr1	5	.	A	T	.	PASS	XI=4	GT:XF	0/1:7
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+chr1	9	.	C	T,G	.	PASS	XI=5	GT:XF	2/1:8
+```
+
+Expected: the first two as the last two (`XI=4`, `GT:XF ... :7`), or an error naming the field.
+
+Reproduced: **yes** (1.25). Upstream: none (related: #2639). mmvt copies this to stay
+byte-identical, and warns with a count of the fields left out (`docs/undeclared.md`).

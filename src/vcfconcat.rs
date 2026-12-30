@@ -104,7 +104,8 @@ pub struct ConcatSummary {
 /// The file names in a list (`-f`), as htslib's `hts_readlines` reads
 /// them: one a line, empty lines passed over; plain or compressed.
 pub fn read_file_list(path: &Path) -> Result<Vec<PathBuf>> {
-    let (mut r, _) = open_sniffed(path, 1).with_context(|| format!("cannot read the file list {}", path.display()))?;
+    // the error names the file
+    let (mut r, _) = open_sniffed(path, 1).context("cannot read the file list")?;
     let mut text = Vec::new();
     r.read_to_end(&mut text).with_context(|| format!("cannot read the file list {}", path.display()))?;
     Ok(text

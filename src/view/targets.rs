@@ -88,7 +88,8 @@ impl Targets {
                 bail!("{}: {idx} is an index of the targets file; mmvt reads targets files without one (see docs/view.md)", fail());
             }
         }
-        let (mut r, is_bcf) = crate::text::open_sniffed(Path::new(name), 1).with_context(fail)?;
+        // the error names the file
+        let (mut r, is_bcf) = crate::text::open_sniffed(Path::new(name), 1).context("Failed to read the targets")?;
         if is_bcf {
             bail!("{}: a BCF file", fail());
         }

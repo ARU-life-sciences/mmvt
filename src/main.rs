@@ -439,6 +439,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
             None => mmvt::view::view_file(a.input(), a.output(), &opts)?,
         };
         step!("{} records written", fmt::count(s.records));
+        warn_undeclared(&s, bcf);
         if let Some(p) = &s.path {
             let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
             step!("wrote {} ({size})", p.display());
@@ -459,7 +460,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         None => mmvt::convert_file(a.input(), a.output(), &opts)?,
     };
     step!("{} records", fmt::count(s.records));
-    warn_undeclared(&s, bcf == Some(true));
+    warn_undeclared(&s, bcf);
     if let Some(p) = &s.path {
         let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
         step!("wrote {} ({size})", p.display());
@@ -468,12 +469,17 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
 }
 
 /// Names the input header lacked, and what became of them.
-fn warn_undeclared(s: &mmvt::Summary, bcf: bool) {
+fn warn_undeclared(s: &mmvt::Summary, bcf: Option<bool>) {
+    // -O, else the output's name
+    let bcf = bcf.unwrap_or_else(|| s.path.as_deref().is_some_and(mmvt::bcf::is_bcf_name));
     for (u, at) in &s.undeclared {
         let line = String::from_utf8_lossy(&u.header_line()).into_owned();
         let name = format!("{} {}", u.what.word(), String::from_utf8_lossy(&u.name));
         if bcf {
-            warn!("{name} is not in the header (first used at {at}): added {line} to the BCF header, as htslib assumes it");
+            warn!(
+                "{name} is not in the header (first used at {at}): read as htslib reads it, with {line}, which the BCF \
+                 header has if a record written uses the name"
+            );
         } else {
             warn!(
                 "{name} is not in the header (first used at {at}): read as htslib reads it, as if the header had {line} \
@@ -636,7 +642,18 @@ impl NormArgs {
 
 fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
     mmft::Indexed::open_or_build(path, threads)
-        .with_context(|| format!("cannot read the reference {}", path.display()))?
+        .map_err(|e| {
+            let what = format!("cannot read the reference {}", path.display());
+            // mmft's "cannot open PATH: ..." names the file already
+            if e.to_string() == format!("cannot open {}", path.display()) {
+                match e.downcast::<std::io::Error>() {
+                    Ok(io) => anyhow::Error::new(io).context(what),
+                    Err(e) => e,
+                }
+            } else {
+                e.context(what)
+            }
+        })?
         .with_context(|| {
             format!(
                 "the reference {} cannot be read at random: it must be plain FASTA or BGZF \
@@ -686,7 +703,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         Some(r) if ops.is_empty() => mmvt::normalise_file(a.input(), r, out, &opts)?,
         r => mmvt::normalise_ops(a.input(), r, out, &opts, &ops)?,
     };
-    warn_undeclared(&s, bcf == Some(true));
+    warn_undeclared(&s, bcf);
     let n = &s.norm;
     let some = |n: u64, what: &str| if n > 0 { format!(", {} {what}", fmt::count(n)) } else { String::new() };
     step!(
@@ -816,7 +833,12 @@ fn main() {
         Ok(r) => r,
         Err(e) => {
             let file = cli.log.file().map(|p| p.display().to_string()).unwrap_or_default();
-            eprintln!("mmvt: error: cannot write the run log {file}: {e}");
+            // mm-io's error names the file when it could not create it
+            if !file.is_empty() && e.to_string().contains(&file) {
+                eprintln!("mmvt: error: cannot write the run log: {e}");
+            } else {
+                eprintln!("mmvt: error: cannot write the run log {file}: {e}");
+            }
             std::process::exit(1);
         }
     };

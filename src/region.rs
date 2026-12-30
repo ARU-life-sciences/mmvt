@@ -216,8 +216,8 @@ impl Regions {
     pub fn from_file(path: impl AsRef<Path>) -> Result<Regions> {
         let path = path.as_ref();
         let what = path.display();
-        let (mut src, _) =
-            mmft::io::input::open(path, 1).with_context(|| format!("could not open the regions file {what}"))?;
+        let (mut src, _) = mmft::io::input::open(path, 1)
+            .map_err(|e| crate::text::open_error(e, path, format!("could not open the regions file {what}")))?;
         let mut data = Vec::new();
         src.read_to_end(&mut data).with_context(|| format!("could not read the regions file {what}"))?;
         if let Some(ix) = Index::find(path, true)
