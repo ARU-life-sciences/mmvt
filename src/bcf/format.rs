@@ -111,6 +111,19 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
         }
     }
     let v44 = hdr.raw_version() >= VCF44;
+    // how each field's values are written, decided once for all samples
+    let how: Vec<How> = fmts
+        .iter()
+        .enumerate()
+        .map(|(i, f)| match (gt_i == Some(i), f.type_code(), f.n) {
+            (true, BT_INT8, 2) if !v44 => How::Gt2,
+            (true, ..) => How::Gt,
+            (false, BT_INT8, 1) => How::Int8,
+            (false, _, 1) => How::One,
+            _ => How::Many,
+        })
+        .collect();
+    out.reserve(rec.n_sample() * (2 * fmts.len() + 2));
     for j in 0..rec.n_sample() {
         out.push(b'\t');
         for (i, f) in fmts.iter().enumerate() {
@@ -118,17 +131,67 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
                 out.push(b':');
             }
             let v = f.sample(j);
-            if gt_i == Some(i) {
-                fmt_gt(out, &v, v44)?;
-            } else if f.n == 1 {
-                fmt_array1(out, &v)?;
-            } else {
-                fmt_array(out, &v)?;
+            match how[i] {
+                How::Gt2 => fmt_gt2(out, &v)?,
+                How::Gt => fmt_gt(out, &v, v44)?,
+                How::Int8 => fmt_int8(out, &v),
+                How::One => fmt_array1(out, &v)?,
+                How::Many => fmt_array(out, &v)?,
             }
         }
     }
     Ok(())
 }
+
+/// How [`format_samples`] writes one FORMAT field's values.
+#[derive(Clone, Copy)]
+enum How {
+    /// GT of two 8-bit values, before VCF 4.4 (no leading phase mark)
+    Gt2,
+    Gt,
+    /// one 8-bit integer
+    Int8,
+    /// one value of another type
+    One,
+    Many,
+}
+
+/// [`fmt_gt`] for a GT of two 8-bit values before VCF 4.4, alleles of one
+/// character written at once.
+#[inline]
+fn fmt_gt2(out: &mut Vec<u8>, v: &Values) -> Result<()> {
+    let d = v.as_bytes();
+    match (GT_CHAR[d[0] as usize], GT_CHAR[d[1] as usize]) {
+        (a, b) if a != 0 && b != 0 => {
+            out.extend_from_slice(&[a, if d[1] & 1 == 1 { b'|' } else { b'/' }, b]);
+            Ok(())
+        }
+        _ => fmt_gt(out, v, false),
+    }
+}
+
+/// [`fmt_array1`] for one 8-bit integer.
+#[inline]
+fn fmt_int8(out: &mut Vec<u8>, v: &Values) {
+    match v.as_bytes()[0] as i8 {
+        x @ 0..=9 => out.push(b'0' + x as u8),
+        INT8_END => {}
+        INT8_MISSING => out.push(b'.'),
+        x => put_int(out, x),
+    }
+}
+
+/// A GT value byte as text where that is one character (`.`, or alleles 0
+/// to 9), else 0.
+const GT_CHAR: [u8; 256] = {
+    let mut t = [0u8; 256];
+    let mut x = 0;
+    while x < 22 {
+        t[x] = if x >> 1 == 0 { b'.' } else { b'0' + (x >> 1) as u8 - 1 };
+        x += 1;
+    }
+    t
+};
 
 /// A C string: up to the first NUL (htslib keeps strings NUL-terminated).
 #[inline]
@@ -308,4 +371,31 @@ pub(crate) fn fmt_gt(out: &mut Vec<u8>, v: &Values, v44: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shortcuts for diploid 8-bit GTs and single 8-bit integers write
+    /// what the general functions write, for every value.
+    #[test]
+    fn shortcuts_write_what_the_general_functions_write() {
+        for a in 0..=255u8 {
+            let one = [a];
+            let v = Values::new(BT_INT8, 1, &one);
+            let (mut x, mut y) = (Vec::new(), Vec::new());
+            fmt_int8(&mut x, &v);
+            fmt_array1(&mut y, &v).unwrap();
+            assert_eq!(x, y, "{a}");
+            for b in 0..=255u8 {
+                let two = [a, b];
+                let v = Values::new(BT_INT8, 2, &two);
+                let (mut x, mut y) = (Vec::new(), Vec::new());
+                fmt_gt2(&mut x, &v).unwrap();
+                fmt_gt(&mut y, &v, false).unwrap();
+                assert_eq!(x, y, "{a} {b}");
+            }
+        }
+    }
 }
