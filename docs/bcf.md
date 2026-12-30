@@ -96,11 +96,24 @@ gives for the VCF `bcftools view` writes from the BCF (docs/reader.md, "Reading 
 
 ## Where mmvt differs
 
-- **Tags missing from the header.** Writing BCF (`norm -O b`, `view -O b`, the Writer) or
-  converting with `view` fails on a contig, FILTER, INFO or FORMAT name with no header line, naming
-  it. bcftools `view -O b` fails too; `bcftools norm -O b` writes BCF that can't be read
-  (notes/bcftools_review.md, BCF-03); `bcftools view` to VCF writes the record with a made-up
-  definition. `mmvt norm` from VCF to VCF still copies such records as they are.
+- **Names missing from the header.** A VCF record may use a contig, FILTER, INFO or FORMAT name
+  that its header doesn't define. htslib then adds a line for it to the header it holds in memory
+  (`##contig=<ID=chr2>`, `##FILTER=<ID=q5,Description="Dummy">`, `##INFO=<ID=XX,Number=1,
+  Type=String,Description="Dummy">`, the same for FORMAT) and reads the record with it, but the
+  header it has already written lacks the line. `bcftools view` to VCF writes such records; to BCF
+  it fails; `bcftools norm -O b` writes BCF that can't be read back (BCF-03); `bcftools norm` to VCF
+  fails at the first record that needs the line. mmvt reads such records as htslib does and warns,
+  naming each line once with the record that first needed it:
+  - **BCF output gets the lines**, after the input's own and before mmvt's `##mm=` line, so
+    bcftools reads it back. It is the BCF `bcftools view -O u` and `norm -O u` write from the VCF
+    with those lines added (`dev/golden/undeclared.sh`). There is no first pass over the input: a
+    BCF file (`-o x.bcf`) has its header written again at the end when lines were added (the file
+    is copied once, and only then). BCF to stdout holds the first 32 chunks of input (32 MiB) back;
+    a name first used after them is an error that says to write to a file or add the line.
+  - **VCF output** keeps the input's header, as bcftools does: `view` writes what `bcftools view`
+    writes, and `norm` copies the header and normalises every record where bcftools fails.
+  - The library's `Writer` still refuses a name its `Header` lacks (it builds the header itself).
+    `bcf::LiveHeader` is the piece that adds the lines, for callers that encode VCF text.
 - **INFO/END whose value doesn't change.** When norm changes a record and its END keeps its value,
   htslib re-encodes END in its smallest type; mmvt keeps the bytes. They are the same bytes for BCF
   from htslib or mmvt, which store END in its smallest type already.
@@ -126,6 +139,11 @@ notes/bcftools_review.md and notes/bcftools_repros.md):
 - `tests/golden.rs` (cargo test): tests/data/bcf, made by dev/golden/bcf_fixtures.sh with bcftools
   1.25, at 1 and 3 threads: BCF in to VCF and BCF, VCF in to BCF, `view` both ways, the Writer's BCF.
   Unit tests compare record bytes with `bcftools view -Ou`; `tests/cli.rs` covers pipes and names.
+- `dev/golden/undeclared.sh` against bcftools on the same generated sets with a third of their
+  contig, FILTER, INFO and FORMAT lines dropped (mmvt's output from that, against bcftools on it
+  with htslib's lines written in by `undeclared.py`, which follows vcf.c and not mmvt). Seeds 1 to
+  400 against bcftools 1.25 (2026-12-29): 31,340 checks, 0 differ, 8,822 header lines assumed; 636
+  checks skipped where bcftools can't read back what it wrote itself (BCF-04, BCF-05).
 - `dev/golden/bcf.sh` against bcftools itself on generated data (plain, `--bad`, `--rich` with
   many types and numbers, 0 to 40 samples, edge values, and the rich sets read as VCFv4.4). Seeds
   1 to 2000 against bcftools 1.25 (2026-12-29): 616,804 checks, 0 differ.

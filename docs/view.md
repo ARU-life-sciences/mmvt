@@ -106,8 +106,10 @@ because bcftools then reads it through the index, with different column rules.
   messages for unknown samples are bcftools'.
 - **Not supported:** `-i`/`-e` expressions, `-h`, `-H`,
   `--with-header`, `-l` (use `-O z0`..`z9` or `-O b0`..`b9`), `--write-index`, `--threads` (use
-  `-j`), and a targets file read through its index. A contig, FILTER, INFO or FORMAT name missing
-  from the header is an error, as in plain conversion (docs/bcf.md).
+  `-j`), and a targets file read through its index.
+- **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these options.
+  bcftools reads it with a dummy header line, as mmvt's plain conversion and `-r`/`-R` alone do
+  (docs/bcf.md).
 
 `-r` and `-R` (docs/regions.md) combine with every option here, as in bcftools: the regions pick
 the records through the index, then the options subset and filter them.

@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 mod view_regions;
 mod cli_view;
+mod cli_sort;
+use cli_sort::{ConcatArgs, SortArgs};
 
 /// What `mmvt --help` adds below the commands.
 const AFTER_HELP: &str = "\
@@ -66,6 +68,14 @@ enum Cmd {
     /// filter records, as bcftools view does
     #[command(after_help = VIEW_HELP, disable_version_flag = true)]
     View(ViewArgs),
+    /// Sort by contig and position, as bcftools sort does (same order,
+    /// ties included)
+    #[command(after_help = cli_sort::SORT_HELP)]
+    Sort(SortArgs),
+    /// Join files of the same samples one after another, as bcftools
+    /// concat does
+    #[command(after_help = cli_sort::CONCAT_HELP)]
+    Concat(ConcatArgs),
 }
 
 const VIEW_HELP: &str = "\
@@ -77,8 +87,11 @@ Examples:
 
 Every record is read and written again as htslib does (`bcftools view --no-version`), so VCF
 text comes out as htslib formats it (floats, header lines). Records are not checked against a
-reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is an
-error (bcftools adds a header line for it, but not to the header it has already written).
+reference or reordered. A contig, FILTER, INFO or FORMAT name missing from the header is read
+as htslib reads it (`##INFO=<ID=X,Number=1,Type=String,Description=\"Dummy\">` and the like) and
+named in a warning. BCF output gets those lines in its header (written again at the end for a
+file; to stdout, only for names used in the first 32 MiB of input), where bcftools refuses to
+write the record; VCF output keeps the header as it is, as bcftools'.
 
 Regions (-r, -R, or regions after the file) need BGZF VCF with a .tbi or .csi index, or BCF with
 a .csi. Records come out as bcftools view -r/-R writes them: each sequence's regions sorted and
@@ -292,11 +305,28 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         None => mmvt::convert_file(a.input(), a.output(), &opts)?,
     };
     step!("{} records", fmt::count(s.records));
+    warn_undeclared(&s, bcf == Some(true));
     if let Some(p) = &s.path {
         let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
         step!("wrote {} ({size})", p.display());
     }
     Ok(())
+}
+
+/// Names the input header lacked, and what became of them.
+fn warn_undeclared(s: &mmvt::Summary, bcf: bool) {
+    for (u, at) in &s.undeclared {
+        let line = String::from_utf8_lossy(&u.header_line()).into_owned();
+        let name = format!("{} {}", u.what.word(), String::from_utf8_lossy(&u.name));
+        if bcf {
+            warn!("{name} is not in the header (first used at {at}): added {line} to the BCF header, as htslib assumes it");
+        } else {
+            warn!(
+                "{name} is not in the header (first used at {at}): read as htslib reads it, as if the header had {line} \
+                 (the VCF's header is left as it was, as bcftools leaves it)"
+            );
+        }
+    }
 }
 
 /// bcftools' reading of -O: a type letter (v, z, u, b) and an optional
@@ -377,6 +407,7 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
     };
     let s = mmvt::normalise_file(a.input(), reference, out, &opts)?;
+    warn_undeclared(&s, bcf == Some(true));
     let n = &s.norm;
     step!(
         "{} records, {} realigned{}{}{}",
@@ -445,6 +476,21 @@ fn main() {
             a.provenance_full,
         ),
         Cmd::View(a) => ("view", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
+        Cmd::Sort(a) => ("sort", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
+        Cmd::Concat(a) => {
+            let inputs = match a.inputs() {
+                Ok(v) if !v.is_empty() => v,
+                Ok(_) => {
+                    eprintln!("mmvt: error: concat needs files to join (or -f FILE)");
+                    std::process::exit(2);
+                }
+                Err(e) => {
+                    eprintln!("mmvt: error: {e:#}");
+                    std::process::exit(1);
+                }
+            };
+            ("concat", a.threads(), inputs, a.output.clone(), a.no_provenance, a.provenance_full)
+        }
     };
     if let Some(log) = cli.log.file() {
         let clash = inputs.iter().chain(output.iter()).any(|f| same_file(log, f));
@@ -460,7 +506,7 @@ fn main() {
         .inputs(inputs.iter().filter(|p| p.as_os_str() != "-"));
     let level = match &cli.cmd {
         Cmd::Norm(a) => mmio::log::Level::from_flags(cli.log.verbose + a.verbose_short, cli.log.quiet || a.quiet_short),
-        Cmd::View(_) => cli.log.level(),
+        Cmd::View(_) | Cmd::Sort(_) | Cmd::Concat(_) => cli.log.level(),
     };
     let run_log = mmio::log::init(
         mmio::log::config!()
@@ -483,6 +529,8 @@ fn main() {
     let r = match &cli.cmd {
         Cmd::Norm(a) => norm(a, &prov),
         Cmd::View(a) => view(a, &prov),
+        Cmd::Sort(a) => cli_sort::sort(a, &prov),
+        Cmd::Concat(a) => cli_sort::concat(a, &inputs, &prov),
     };
     match r {
         Ok(()) => drop(run_log),

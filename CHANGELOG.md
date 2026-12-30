@@ -22,6 +22,22 @@
 - **Changed:** `-q` and `-v` are no longer mmvt's global quiet and verbose flags, because `view`
   needs them for bcftools' `--min-af` and `--types`. Use `--quiet` and `--verbose` (`mmvt norm`
   still takes `-q` and `-v`). `mmvt view` has no `-V`/`--version` (`mmvt --version` still works).
+- `mmvt view` and `mmvt norm` read VCF records that use a contig, FILTER, INFO or FORMAT name
+  missing from the header as htslib does, with a warning naming each. BCF output gets the header
+  line htslib assumes for each, so bcftools reads it back (`bcftools norm -O b` writes BCF it can't
+  read); VCF output keeps the header, as bcftools does. BCF to stdout can take such lines only for
+  names first used in the first 32 MiB of input; a file takes any.
+- `mmvt sort` sorts VCF or BCF as `bcftools sort` 1.25 does, with the same output byte for byte
+  and ties in the same order at every `-m`. Blocks that don't fit in `-m` go to temporary files
+  in `-T` (removed afterwards, also after an error) and are merged as bcftools merges them. The
+  output is the same on any number of threads (docs/sort.md).
+- `mmvt concat` joins files in order as `bcftools concat` 1.25 does: headers merged as htslib
+  merges them, samples and contig blocks checked, VCF lines copied VCF to VCF and records
+  renumbered otherwise; `-f` file lists, `-n` (BGZF blocks copied) and `--naive-force`. Where
+  bcftools writes VCF text into a `.bcf` file (BCF-40) or drops the rest of a file at a record it
+  can't read (BCF-41), mmvt writes BCF or refuses the record (docs/concat.md).
+- Library: `sort_file` with `SortOpts` (module `vcfsort`) and `concat_files` with `ConcatOpts`
+  (module `vcfconcat`).
 
 ## 0.1.1 (Acroceras)
 

@@ -1,0 +1,46 @@
+{% set name = "mmvt" %}
+{% set version = "0.1.1" %}
+
+package:
+  name: {{ name }}
+  version: {{ version }}
+
+source:
+  url: https://github.com/ARU-life-sciences/mmvt/archive/refs/tags/{{ version }}.tar.gz
+  sha256: be187f96872ab79e75f743615743c91737856e452f30e320527cf65b0f7e7fe3
+
+build:
+  number: 0
+  run_exports:
+    - {{ pin_subpackage(name, max_pin="x.x") }}
+
+# No host libraries: zstd-sys and libdeflate-sys compile their bundled zstd
+# and libdeflate C sources with the C compiler and link them statically
+# (ZSTD_SYS_USE_PKG_CONFIG is not set), so the binary needs only libc,
+# libm and libgcc_s.
+requirements:
+  build:
+    - {{ compiler('c') }}
+    - {{ compiler('rust') }}
+    - {{ stdlib('c') }}
+    - cargo-bundle-licenses
+
+test:
+  commands:
+    - mmvt --version
+    - mmvt norm -h
+
+about:
+  home: "https://github.com/ARU-life-sciences/mmvt"
+  license: MIT
+  license_family: MIT
+  license_file:
+    - LICENSE
+    - THIRDPARTY.yml
+  summary: "Reads and writes VCF 4.3 and BCF 2.2, and normalises variants against a reference as bcftools norm -f does, byte for byte."
+  dev_url: "https://github.com/ARU-life-sciences/mmvt"
+
+extra:
+  additional-platforms:
+    - linux-aarch64
+    - osx-arm64

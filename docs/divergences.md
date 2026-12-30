@@ -22,8 +22,10 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   `mmvt norm -h`.
 - **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
   compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
-  differ. Writing BCF fails on a tag missing from the header, where `bcftools norm -O b` writes BCF
-  that can't be read. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
+  differ. A contig, FILTER, INFO or FORMAT name missing from a VCF's header gets, in BCF output,
+  the line htslib assumes for it, where `bcftools norm -O b` writes BCF that can't be read
+  (BCF-03) and `bcftools view -O b` fails; to VCF, `mmvt norm` normalises every record where
+  `bcftools norm` fails at the first one that needs such a line. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
   htslib re-encodes it (the same bytes for BCF from htslib). docs/bcf.md has the details, and the
   htslib bugs that reach BCF and VCF written from BCF.
 
@@ -105,5 +107,39 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **`-v`, `-q`** are `--types` and `--min-af`; logging is `--verbose` and `--quiet`. No `-V` for
   the version.
 - **A targets file with an index beside it** is refused (bcftools reads it through the index).
+- **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these
+  options; bcftools reads it with a dummy header line, as plain `mmvt view` and `view -r` do.
 - **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
+
+## mmvt sort and bcftools sort
+
+`mmvt sort --no-provenance` writes what `bcftools sort` 1.25 writes, ties in the same order at
+every `-m` (docs/sort.md). It differs in:
+
+- **Provenance.** bcftools sort writes no version line; mmvt adds its `##mm=` line to files.
+- **`-T`.** An existing directory gets `mmvt-sort.XXXXXX` made inside it; bcftools takes `-T` as a
+  prefix whatever it is (`-T /scratch` makes `/scratchXXXXXX`). Anything else is a prefix in both.
+  An empty `TMPDIR` counts as unset (bcftools makes `/bcftools.XXXXXX`).
+- **Memory.** Nothing is allocated up front, input that fits in `-m` is never written to temporary
+  files, and with more than one thread up to two blocks are in memory.
+- **Errors** exit 1 naming the record (bcftools 255), and leave no output and no temporary files.
+  Tested in `tests/sort.rs` (`records_bcftools_sort_refuses_leave_no_temporary_files`).
+
+## mmvt concat and bcftools concat
+
+`mmvt concat --no-provenance` writes what `bcftools concat` 1.25 writes for files joined in order
+(docs/concat.md), with two bcftools bugs not copied and one copied:
+
+- **BCF-40, not copied.** VCF files written to a `.bcf` name without `-O b` or `-O u` give BCF;
+  bcftools writes VCF lines after a BCF header (exit 0), which nothing can read. Test:
+  `bcf_40_vcf_written_to_a_bcf_name_is_bcf`.
+- **BCF-41, not copied.** Where bcftools reads records (BCF out or BCF in), a record it can't read
+  ends that file in silence and bcftools exits 0 without the rest of it; mmvt refuses the record.
+  Test: `bcf_41_a_record_that_cannot_be_read_is_an_error`.
+- **BCF-42, copied.** bcftools never refuses records out of order within a contig (its check
+  compares with the contig's start, -1). mmvt writes them too, so that the output matches, and
+  warns with their number. Test: `bcf_42_records_out_of_order_pass_as_in_bcftools`.
+- **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
+  the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
+  differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.

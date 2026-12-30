@@ -134,7 +134,7 @@ fn bcf_data(f: &str) -> PathBuf {
 
 /// BCF through pipes: `norm -O u` to stdout, then `view` from stdin back to
 /// VCF, which is bcftools' `norm -c w` output; `.bcf` names write BCF; a
-/// tag missing from the header is an error for BCF output.
+/// tag missing from the header gets the line htslib assumes in BCF output.
 #[test]
 fn bcf_through_pipes_and_names() {
     let r = bcf_data("ref.fa");
@@ -153,13 +153,85 @@ fn bcf_through_pipes_and_names() {
     let o = mmvt().args(["view", "--quiet", "--no-provenance"]).arg(&out).output().unwrap();
     assert!(o.stdout == std::fs::read(bcf_data("expected.v44.view.vcf")).unwrap());
     std::fs::remove_file(&out).unwrap();
-    // FORMAT XX is not in the header
+    // FORMAT XX is not in the header: BCF to stdout (held back) and to a
+    // file both get htslib's line for it, and are the same bytes
     let bad = tmp("cli-undeclared.vcf");
     let mut v = std::fs::read(bcf_data("v44.vcf")).unwrap();
-    v.extend_from_slice(b"chr1\t5\t.\tA\tG\t.\t.\t.\tXX\t1\t1\t1\t1\t1\n");
-    std::fs::write(&bad, v).unwrap();
-    let o = mmvt().args(["view", "--quiet", "-O", "u"]).arg(&bad).output().unwrap();
-    assert_eq!(o.status.code(), Some(1));
-    assert!(text(&o.stderr).contains("FORMAT XX is not in the header"), "{}", text(&o.stderr));
+    v.extend_from_slice(b"chr2\t5\t.\tA\tG\t.\t.\t.\tXX\t1\t1\t1\t1\t1\n");
+    std::fs::write(&bad, &v).unwrap();
+    let o = mmvt().args(["view", "--quiet", "--no-provenance", "-O", "u"]).arg(&bad).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    let e = text(&o.stderr);
+    assert!(e.contains("warning: FORMAT XX is not in the header (first used at chr2:5)"), "{e}");
+    assert!(e.contains(r#"##FORMAT=<ID=XX,Number=1,Type=String,Description="Dummy">"#), "{e}");
+    let out = tmp("cli-undeclared.bcf");
+    let f = mmvt().args(["view", "--quiet", "--no-provenance", "-O", "u", "-o"]).arg(&out).arg(&bad).output().unwrap();
+    assert!(f.status.success(), "{}", text(&f.stderr));
+    assert!(std::fs::read(&out).unwrap() == o.stdout, "file and stdout BCF differ");
+    let back = mmvt().args(["view", "--quiet", "--no-provenance"]).arg(&out).output().unwrap();
+    assert!(back.status.success(), "{}", text(&back.stderr));
+    let t = text(&back.stdout);
+    let (head, recs) = t.split_at(t.find("#CHROM").unwrap());
+    assert!(head.ends_with("##FORMAT=<ID=XX,Number=1,Type=String,Description=\"Dummy\">\n"), "{head}");
+    assert!(recs.ends_with("chr2\t5\t.\tA\tG\t.\t.\t.\tXX\t1\t1\t1\t1\t1\n"), "{recs}");
+    // VCF output keeps the header as it was, as bcftools view does
+    let o = mmvt().args(["view", "--quiet", "--no-provenance"]).arg(&bad).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+    assert!(!text(&o.stdout).contains("##FORMAT=<ID=XX"));
+    assert!(text(&o.stderr).contains("the VCF's header is left as it was"), "{}", text(&o.stderr));
     std::fs::remove_file(&bad).unwrap();
+    std::fs::remove_file(&out).unwrap();
+}
+
+/// A name the header lacks, first used after the first 32 chunks of input:
+/// BCF to stdout can no longer get its line and fails, naming it and the
+/// way out; to a file the header is written again at the end, for view and
+/// norm, at any thread count.
+#[test]
+fn undeclared_names_late_in_the_input() {
+    let src = std::fs::read(bcf_data("v44.vcf")).unwrap();
+    let body = src.split(|&b| b == b'\n').skip_while(|l| l.starts_with(b"#")).filter(|l| !l.is_empty()).collect::<Vec<_>>();
+    let mut v: Vec<u8> = src.split_inclusive(|&b| b == b'\n').take_while(|l| l.starts_with(b"#")).flatten().copied().collect();
+    let mut n = 0;
+    // the first chunk takes what the header read read past the header (up
+    // to 128 KiB), then 4 KiB chunks
+    while v.len() < 100 * 4096 {
+        for l in &body {
+            v.extend_from_slice(l);
+            v.push(b'\n');
+            n += 1;
+        }
+    }
+    v.extend_from_slice(b"chr2\t5\t.\tA\tG\t.\tlate\tXI=3;LATE=1\tGT\t1\t1\t1\t1\t1\n");
+    let input = tmp("cli-late.vcf");
+    std::fs::write(&input, &v).unwrap();
+    let o = mmvt().args(["view", "--quiet", "-O", "u", "--chunk-bytes", "4096", "-j", "3"]).arg(&input).output().unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    let e = text(&o.stderr);
+    assert!(e.contains("FILTER late") && e.contains("chr2:5") && e.contains("write to a file (-o)"), "{e}");
+    for (cmd, j) in [("view", "1"), ("view", "3"), ("norm", "2")] {
+        let out = tmp(&format!("cli-late-{cmd}-{j}.bcf"));
+        let mut c = mmvt();
+        c.args([cmd, "--quiet", "--no-provenance", "-O", "b", "--chunk-bytes", "4096", "-j", j, "-o"]).arg(&out);
+        if cmd == "norm" {
+            c.args(["-c", "w", "-f"]).arg(bcf_data("ref.fa"));
+        }
+        let o = c.arg(&input).output().unwrap();
+        assert!(o.status.success(), "{cmd} -j {j}: {}", text(&o.stderr));
+        let back = mmvt().args(["view", "--quiet", "--no-provenance"]).arg(&out).output().unwrap();
+        assert!(back.status.success(), "{cmd} -j {j}: {}", text(&back.stderr));
+        let t = text(&back.stdout);
+        for line in [
+            "##FILTER=<ID=late,Description=\"Dummy\">\n",
+            // XI is a FORMAT tag: as INFO it is missing too
+            "##INFO=<ID=XI,Number=1,Type=String,Description=\"Dummy\">\n",
+            "##INFO=<ID=LATE,Number=1,Type=String,Description=\"Dummy\">\n",
+        ] {
+            assert!(t.contains(line), "{cmd} -j {j}: no {line}");
+        }
+        assert!(t.contains("\nchr2\t5\t.\tA\tG\t.\tlate\tXI=3;LATE=1\tGT\t1\t1\t1\t1\t1\n"), "{cmd} -j {j}");
+        assert_eq!(t.lines().filter(|l| !l.starts_with('#')).count(), n + 1, "{cmd} -j {j}");
+        std::fs::remove_file(&out).unwrap();
+    }
+    std::fs::remove_file(&input).unwrap();
 }

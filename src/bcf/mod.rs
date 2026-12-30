@@ -17,8 +17,10 @@
 //!   make of it.
 //!
 //! Where htslib would invent a header line for a contig, FILTER, INFO or
-//! FORMAT name the header lacks, writing BCF is an error here: htslib's
-//! BCF would refer to a line its header doesn't have.
+//! FORMAT name the header lacks, [`Encoder::encode`] fails with
+//! [`Undeclared`]; [`LiveHeader`] adds the line htslib assumes and encodes
+//! again, so that a writer can put the lines into the header it writes
+//! (`mmvt view` and `mmvt norm` do).
 //!
 //! To write BCF, give [`crate::Writer`] a `.bcf` name or set
 //! [`crate::WriterOpts::bcf`]; `mmvt norm` and [`crate::normalise_file`]
@@ -64,14 +66,17 @@ mod header;
 mod read;
 mod record;
 pub(crate) mod strnum;
+mod undeclared;
 mod write;
 
 pub use encode::Encoder;
-pub(crate) use encode::{Patch, patch_record};
+pub(crate) use encode::{Patch, enc_int1, enc_size, enc_vint, patch_record};
 pub use format::{format_record, format_sites};
 pub(crate) use format::fmt_gt;
 pub use header::{BcfHeader, TagDef, TagNumber, TagType};
 pub use read::{BcfReader, MAGIC, records};
+pub use undeclared::{LiveHeader, Missing, Undeclared};
+pub(crate) use undeclared::{bcf_sink, rewrite_header};
 pub(crate) use read::{read_full, record_len};
 pub use record::{
     BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_INT64, BT_NULL, BcfRecord, FLOAT_END, FLOAT_MISSING,

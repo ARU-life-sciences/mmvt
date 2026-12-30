@@ -66,6 +66,8 @@ pub mod run;
 pub mod sort;
 pub mod text;
 pub mod view;
+pub mod vcfconcat;
+pub mod vcfsort;
 pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
@@ -73,6 +75,8 @@ pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
 pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
 pub use run::{NormOpts, convert_file, convert_regions, normalise_file};
+pub use vcfconcat::{ConcatOpts, ConcatSummary, concat_files};
+pub use vcfsort::{SortOpts, SortSummary, sort_file};
 pub use writer::{Summary, Writer, WriterOpts};
 
 /// The bcftools version whose `norm -f` output mmvt reproduces.
