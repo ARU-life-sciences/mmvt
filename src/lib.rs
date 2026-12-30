@@ -66,6 +66,7 @@ pub mod record;
 pub mod region;
 pub mod run;
 pub mod sort;
+mod synced;
 pub mod text;
 pub mod view;
 pub mod vcfconcat;

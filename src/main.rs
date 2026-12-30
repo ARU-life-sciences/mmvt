@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod view_regions;
+mod cli_query;
 mod cli_view;
 mod cli_sort;
 use cli_sort::{ConcatArgs, SortArgs};
@@ -86,20 +87,24 @@ Examples:
   mmvt query -f '%CHROM\\t%POS\\t%REF\\t%ALT[\\t%GT]\\n' calls.vcf.gz
   mmvt query -H -f '%CHROM:%POS %INFO/DP{0}[ %SAMPLE=%AD]\\n' -s a,b calls.bcf
   mmvt query -l calls.vcf.gz
+  mmvt query -r chr1:10000-20000 -f '%POS\t%MASK\n' a.vcf.gz b.bcf
 
 The format is bcftools query's: %CHROM %POS %POS0 %END %END0 %ID %REF %ALT %ALT{N} %FIRST_ALT
-%QUAL %FILTER %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX, INFO tags as %TAG or %INFO/TAG (with
-{N} for one value), %INFO for the whole column, %FORMAT for FORMAT and the samples; in [...], once
-per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %PBINOM(TAG); and %_GT_TO_PROB3,
+%QUAL %FILTER %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX %VKX, INFO tags as %TAG or %INFO/TAG
+(with {N} for one value), %INFO for the whole column, %FORMAT for FORMAT and the samples; in [...],
+once per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %TBCSQ %PBINOM(TAG); and %_GT_TO_PROB3,
 %_PL_TO_PROB3, %_GP_TO_PROB3, %_GT_TO_HAP, %_GT_TO_HAP2. \\n and \\t are newline and tab. Output
 is what bcftools 1.25 prints, byte for byte, but for the cases docs/query.md lists (a GT keeps
-VCFv4.4's leading phase, an empty FORMAT string prints `.`). Not supported: -i/-e, -r/-R/-t/-T,
-several files, and the expression functions (%SUM(...), N_PASS(...), ...).";
+VCFv4.4's leading phase, an empty FORMAT string prints `.`). With several files (each indexed),
+or -v, the records come from htslib's synced reader, as in bcftools. Not supported: -i/-e and
+the expression functions (%SUM(...), N_PASS(...), ...).";
 
 #[derive(clap::Args)]
 struct QueryArgs {
-    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
-    file: Option<PathBuf>,
+    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for
+    /// stdin. Several are read together (each BGZF with an index) and the
+    /// first one's records printed
+    files: Vec<PathBuf>,
     /// The format, as bcftools query -f (see below)
     #[arg(short = 'f', long, value_name = "FORMAT", allow_hyphen_values = true)]
     format: Option<String>,
@@ -134,6 +139,8 @@ struct QueryArgs {
     /// Bytes of input per chunk handed to a thread
     #[arg(long, hide = true, value_name = "BYTES")]
     chunk_bytes: Option<usize>,
+    #[command(flatten)]
+    sel: cli_query::QuerySel,
 }
 
 impl QueryArgs {
@@ -142,7 +149,7 @@ impl QueryArgs {
     }
 
     fn input(&self) -> &Path {
-        self.file.as_deref().unwrap_or(Path::new("-"))
+        self.files.first().map_or(Path::new("-"), |p| p.as_path())
     }
 
     fn output(&self) -> &Path {
@@ -166,11 +173,11 @@ fn query(a: &QueryArgs) -> Result<()> {
         out.flush()?;
         return Ok(());
     }
-    let Some(format) = &a.format else {
+    let Some(format) = a.sel.annots_format().or(a.format.as_deref()) else {
         bail!("give the format with -f, as for bcftools query (e.g. -f '%CHROM\\t%POS[\\t%GT]\\n')");
     };
     let opts = mmvt::QueryOpts {
-        format: format.clone(),
+        format: format.to_string(),
         header: a.print_header,
         samples,
         force_samples: a.force_samples,
@@ -178,8 +185,17 @@ fn query(a: &QueryArgs) -> Result<()> {
         auto_newline: !a.no_newline,
         threads: a.threads(),
         chunk: a.chunk_bytes.unwrap_or(mmvt::QueryOpts::default().chunk),
+        regions: a.sel.regions()?,
+        targets: a.sel.targets()?,
     };
-    let s = mmvt::query_file(a.input(), a.output(), &opts)?;
+    let s = match &a.sel.vcf_list {
+        Some(list) => mmvt::query::query_list(list, &a.files, a.output(), &opts)?,
+        None if a.files.len() > 1 => mmvt::query::query_files(&a.files, a.output(), &opts)?,
+        None => mmvt::query_file(a.input(), a.output(), &opts)?,
+    };
+    for w in &s.warnings {
+        warn!("{w}");
+    }
     step!("{} records", fmt::count(s.records));
     Ok(())
 }
@@ -770,6 +786,10 @@ fn main() {
         Cmd::View(a) => ("view", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
         Cmd::Sort(a) => ("sort", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
         Cmd::Concat(a) => {
+            if let Some(msg) = a.check() {
+                eprintln!("mmvt: error: {msg}");
+                std::process::exit(2);
+            }
             let inputs = match a.inputs() {
                 Ok(v) if !v.is_empty() => v,
                 Ok(_) => {
