@@ -206,6 +206,24 @@ struct Shape {
     counts: bool,
 }
 
+/// A value index for a tag of Number `n`, one the first record has: a value
+/// that never has values stays a site value in bcftools (BCF-57).
+fn vidx(r: &mut Rng, n: &str) -> u64 {
+    match n {
+        "1" => 0,
+        "2" => r.below(2),
+        _ => r.below(3),
+    }
+}
+
+fn number(table: &[(&str, &str, &str)], id: &str) -> &'static str {
+    match table.iter().find(|t| t.0 == id).map(|t| t.1) {
+        Some("1") => "1",
+        Some("2") => "2",
+        _ => ".",
+    }
+}
+
 /// A number-valued operand.
 fn num(r: &mut Rng, s: &Shape, depth: u32) -> String {
     let fmt_num: Vec<&str> = s.fmt.iter().filter(|f| f.2 != "String").map(|f| f.0).collect();
@@ -217,7 +235,7 @@ fn num(r: &mut Rng, s: &Shape, depth: u32) -> String {
             let p = if r.chance(0.5) { "INFO/" } else { "" };
             // bare DP is ambiguous when FORMAT has DP too: an error in both
             match r.below(6) {
-                0 => format!("{p}{t}[{}]", r.below(3)),
+                0 => format!("{p}{t}[{}]", vidx(r, number(INFO, &t))),
                 1 => format!("{p}{t}[*]"),
                 _ => format!("{p}{t}"),
             }
@@ -228,10 +246,10 @@ fn num(r: &mut Rng, s: &Shape, depth: u32) -> String {
             let t = r.pick(&fmt_num);
             match r.below(8) {
                 0 => format!("FMT/{t}[{}]", r.below(s.ns as u64 + 1)),
-                1 => format!("FMT/{t}[*:{}]", r.below(3)),
-                2 => format!("FMT/{t}[{}:{}]", r.below(s.ns as u64), r.below(3)),
+                1 => format!("FMT/{t}[*:{}]", vidx(r, number(FORMAT, t))),
+                2 => format!("FMT/{t}[{}:{}]", r.below(s.ns as u64), vidx(r, number(FORMAT, t))),
                 3 => format!("FMT/{t}[{}:*]", r.below(s.ns as u64)),
-                4 => format!("{t}"),
+                4 => t.to_string(),
                 _ => format!("FMT/{t}"),
             }
         }
@@ -372,7 +390,8 @@ fn format(r: &mut Rng, s: &Shape) -> String {
     }
     if s.ns > 0 {
         f.push_str(" [");
-        f.push_str(r.pick(&["%SAMPLE=", " ", "%SAMPLE:"]));
+        let sep = *r.pick(&["%SAMPLE=", " ", "%SAMPLE:"]);
+        f.push_str(sep);
         let mut items: Vec<String> = Vec::new();
         if s.gt {
             items.push("%GT".into());
@@ -496,11 +515,12 @@ fn main() -> Result<()> {
     // it has values, and keeps it so (BCF-57), which mmvt does not copy
     {
         let ploidy = if ploidy_mode == 0 { 1 } else { 2 };
+        // three ALTs, so that every value index expressions use exists
         let n_of = |n: &str| match n {
-            "A" => 2,
-            "R" => 3,
-            "G" if ploidy == 1 => 3,
-            "G" => 6,
+            "A" => 3,
+            "R" => 4,
+            "G" if ploidy == 1 => 4,
+            "G" => 10,
             "." => 3,
             x => x.parse::<usize>().unwrap_or(1),
         };
@@ -519,10 +539,10 @@ fn main() -> Result<()> {
         }
         if acan && ns > 0 {
             let alt = if shape.gt { ns } else { 0 };
-            info.push(format!("AC={alt},0"));
+            info.push(format!("AC={alt},0,0"));
             info.push(format!("AN={}", if shape.gt { ns * ploidy } else { 0 }));
         }
-        write!(body, "chr1\t1\t.\tA\tC,G\t30\tPASS\t{}", info.join(";"))?;
+        write!(body, "chr1\t1\t.\tA\tC,G,T\t30\tPASS\t{}", info.join(";"))?;
         if ns > 0 {
             let mut keys: Vec<&str> = Vec::new();
             let mut fields: Vec<String> = Vec::new();

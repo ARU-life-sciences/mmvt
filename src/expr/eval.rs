@@ -7,6 +7,9 @@
 //! docs/divergences.md). Doubles hold htslib's missing and vector-end
 //! patterns, and new NaNs get x86's sign ([`cnum`]).
 
+// loops index as filter.c's do, to be read side by side with it
+#![allow(clippy::needless_range_loop)]
+
 use super::cnum::{self, c_int};
 use super::parse::{Cmp, Func, Setter, TOK_ADD, TOK_AND_VEC, TOK_BE, TOK_BT, TOK_DIV, TOK_EQ, TOK_IN, TOK_LE, TOK_LIKE, TOK_LT, TOK_MODULO, TOK_MULT, TOK_NE, TOK_NLIKE, TOK_NOT_IN, TOK_OR_VEC, TOK_SUB, TOK_VAL, Tok, VL_R};
 use crate::bcf::{
@@ -1978,7 +1981,7 @@ fn set_format_string(p: &Prog, cx: &Ctx, st: &mut State, t: &Tok, v: &mut Val) -
     s.clear();
     s.extend_from_slice(&data[..nstr]);
     s.push(0);
-    let n1 = if ns > 0 { nstr / ns } else { 0 };
+    let n1 = nstr.checked_div(ns).unwrap_or(0);
     let empty: &[u8] = &[];
     let us = t.usmpl.as_deref().unwrap_or(empty);
     let nidxs = t.idxs.len();
@@ -2394,17 +2397,20 @@ fn logic(a: &Val, ta: &Tok, b: &Val, tb: &Tok, r: &mut Val, tr: &Tok, and: bool)
     }
 }
 
+/// A sample's first two alleles, if both are called.
+type GtPair = Option<(usize, usize)>;
+
 /// The two alleles of each sample's GT, for fisher() and binom() of
 /// Number=R tags: None for a sample without two called alleles; or no
 /// genotypes at all.
-fn gt_pairs(p: &Prog, cx: &Ctx, st: &mut State) -> Result<Option<Vec<Option<(usize, usize)>>>> {
+fn gt_pairs(p: &Prog, cx: &Ctx, st: &mut State) -> Result<Option<Vec<GtPair>>> {
     let Some(f) = cx.genotypes() else { return Ok(None) };
     let mut buf = std::mem::take(&mut st.tmpi);
     let r = format_values(&f, p.names.len(), &mut buf, cx);
     st.tmpi = buf;
     let ngt = r?;
     let ns = cx.rec.n_sample();
-    let ploidy = if ns > 0 { ngt / ns } else { 0 };
+    let ploidy = ngt.checked_div(ns).unwrap_or(0);
     if ngt == 0 || ploidy < 2 {
         return Ok(None);
     }

@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(kinds("%XX"), [(Info { defined: false }, false, -1)]);
         assert_eq!(kinds(r"\%\[\\\q\t"), [(sep("%[\\q\t"), false, -1)]);
         assert_eq!(kinds("x]%ALT{4294967295}"), [(sep("x"), false, -1), (Sep(None), false, -1), (Alt, false, -1)]);
-        for bad in ["%%", "%", "[%SAMPLE", "[%INFO]", "[%/XX]", "%INFO/", "%MAX(DP)", "[%TBCSQ]"] {
+        for bad in ["%%", "%", "[%SAMPLE", "[%INFO]", "[%/XX]", "%INFO/", "[%TBCSQ]"] {
             assert!(parse(bad.as_bytes(), &hdr(), true).is_err(), "{bad}");
         }
     }

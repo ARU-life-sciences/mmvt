@@ -1525,8 +1525,9 @@ only after it has read a record with FORMAT/GT: at a record without GT it return
 (`filter.c:2515`), which `VECTOR_ARITHMETICS` calls only when both operands have values
 (`filter.c:2533-2536`), and which sets them only once (`!rtok->nsamples`); `CMP_VECTORS` also
 drops samples from its result for good (`filter.c:2820`). So until a record where the operands
-have values, a value computed from FORMAT fields is compared as a site value, and afterwards as
-per-sample, which gives other answers (`!=` against a vector with a missing value, for example),
+have values (for ever, for a value that never has any, such as `INFO/DP[1]*FMT/DP` with a
+Number=1 INFO/DP), a value computed from FORMAT fields is compared as a site value, and afterwards
+as per-sample, which gives other answers (`!=` against a vector with a missing value, for example),
 and a comparison made per-sample once stays per-sample, with no sample passing, after
 `N_MISSING` turned into a site value. The same record is selected, or printed with its samples,
 or not, depending on the records before it: in the first block, record 20 is printed without

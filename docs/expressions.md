@@ -109,8 +109,9 @@ bcftools plugins.
   whether a value computed from FORMAT fields (`FMT/DP*INFO/DP`, `SMPL_MEAN(FMT/DP)-INFO/XI`) is
   per-sample, at the first record where its operands have values, and keeps that; before such a
   record it compares the value as a site value, which can select other records and samples
-  (BCF-57). mmvt treats it throughout as bcftools does once it has had values. In practice this
-  only matters when a tag the value is computed from is absent from the first records.
+  (BCF-57). mmvt treats it throughout as bcftools does once it has had values. This matters when
+  a tag the value is computed from is absent from the first records, and in every record for a
+  value that never has values, such as `INFO/DP[1]*FMT/DP` when INFO/DP has one value.
 - **AC, AN, AF, MAC and MAF are each record's own.** bcftools keeps the counts it made by the
   record's address in memory, so a filter that doesn't see every record can get an earlier
   record's: `view -i` after `-m`, `-M`, `-k`, `-n`, `-v` or `-V` (`view -v snps -i 'MAF>0.05'`),

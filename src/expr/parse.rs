@@ -8,6 +8,9 @@
 //! The C code reads neighbouring tokens past either end of the list in a
 //! few malformed expressions; here such a neighbour is an empty token.
 
+// loops index as filter.c's do, to be read side by side with it
+#![allow(clippy::needless_range_loop)]
+
 use super::bre::Regex;
 use super::cnum::{is_space, long_to_int, strtod, strtol};
 use crate::bcf::{BcfHeader, TagNumber, TagType};
@@ -1462,29 +1465,28 @@ fn post_pass(init: &Init, out: &mut [Tok]) -> Result<bool> {
             let itok = i;
             let n1 = out[i + 1].t;
             let n2 = get(out, ii + 2).t;
-            let ival;
-            if n1 == TOK_EQ || n1 == TOK_NE {
-                ival = ii - 1;
+            let ival = if n1 == TOK_EQ || n1 == TOK_NE {
+                ii - 1
             } else if n1 == TOK_LIKE {
                 out[i + 1].t = TOK_IN;
-                ival = ii - 1;
+                ii - 1
             } else if n1 == TOK_NLIKE {
                 out[i + 1].t = TOK_NOT_IN;
-                ival = ii - 1;
+                ii - 1
             } else if n2 == TOK_EQ || n2 == TOK_NE {
                 i += 1;
-                ival = i as isize;
+                i as isize
             } else if n2 == TOK_LIKE {
                 out[i + 2].t = TOK_IN;
                 i += 1;
-                ival = i as isize;
+                i as isize
             } else if n2 == TOK_NLIKE {
                 out[i + 2].t = TOK_NOT_IN;
                 i += 1;
-                ival = i as isize;
+                i as isize
             } else {
                 bail!("Could not parse the expression: {text}");
-            }
+            };
             if ival < 0 || out[ival as usize].t != TOK_VAL || out[ival as usize].key.is_none() {
                 bail!("Could not parse the expression, an unquoted string value perhaps? {text}");
             }

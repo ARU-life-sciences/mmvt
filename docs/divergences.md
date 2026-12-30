@@ -163,7 +163,8 @@ reproduction in `notes/bcftools_repros.md` and a test of its name in `tests/expr
   crashing if no record before had it (BCF-52). mmvt can't copy this and stay independent of `-j`.
 - **Per-sample or not is fixed when the expression is compiled.** bcftools makes a value computed
   from FORMAT fields per-sample at the first record where its operands have values, and compares
-  it as a site value before that (BCF-57). mmvt treats it as bcftools does from that record on.
+  it as a site value before that, or throughout if it never has values (BCF-57). mmvt treats it
+  as bcftools does from that record on.
 - **AC, AN, AF, MAC and MAF counted on the fly are each record's own.** bcftools can give a filter
   that doesn't see every record (`view -v snps -i 'MAF>0.05'`, query's `%N_PASS()` and functions
   with `-i`/`-e`) an earlier record's counts (BCF-58). mmvt warns in those cases.
