@@ -19,7 +19,19 @@
 # samples go, not from the text), and their `view -G` BCF through `view`, `norm -d exact` and
 # `norm -m-` (records indexed by the rlen read with them). With GEN2 (examples/gen_vcf) set, each seed also runs `norm -f`
 # and `norm -m- -f` with -W on gen_vcf's reference and VCF (realigned SVs, multiallelics). One seed in four also swaps two records (unsorted, or a sequence
-# that comes back): exit status and index (or none) must agree.
+# that comes back): exit status and index (or none) must agree. One seed in two runs `concat -a -W` on
+# three overlapping files (BGZF VCF or BCF, indexed by bcftools) with a random -d/-D, a region list
+# (-r) and -G, and `concat -G -W` on the three parts.
+#
+# With GEN3 (examples/gen_multi) set, each seed also makes a VCF whose records use contig, FILTER,
+# INFO and FORMAT names missing from its header (--undeclared) and runs view and norm with -W on it
+# (BGZF VCF with a CSI and a tabix index, BCF), mmvt at -j 1 and at -j 3 with 4 KiB chunks (the
+# same bytes). Where bcftools writes and the data are the same, so is the index. Where mmvt's BCF
+# header has the lines htslib assumed (bcftools' lacks them), the records' blocks must be the same
+# and mmvt's index bcftools' with every offset moved by the header's growth (csishift.py). Where
+# bcftools refuses (view to BCF: "Unchecked error"; norm to VCF: "Invalid BCF") and mmvt writes,
+# mmvt's index must be what `bcftools index` (tabix) makes of mmvt's file. BCF to a FIFO (the
+# header held back until it can be written) must give the file's bytes and index.
 #
 # Prints `N checks, M differ; K htslib re-index checks, L differ (by cause: see cause())`; KEEP=1
 # keeps the
@@ -166,6 +178,98 @@ query() {
     done < regions.txt
 }
 
+# rebuilt FILE: whether the index beside mmvt's FILE is what bcftools index (tabix: -t) makes of
+# it, or differs for a cause cause() names (counted in why[]); 1 for a difference without one
+rebuilt() {
+    local f=$1 i c t=csi args=()
+    i=$(idx "$f")
+    [ "${i##*.}" = tbi ] && args=(-t) && t=tbi
+    mkdir -p re
+    cp "$f" re/x
+    post=$((post + 1))
+    if ! "$B" index -f "${args[@]}" -o "re/x.$t" re/x > re/err 2>&1; then
+        rm -rf re
+        return 1
+    fi
+    if ! cmp -s "re/x.$t" "$i"; then
+        c=$(cause "$f" undeclared-index-differs $t)
+        postbad=$((postbad + 1)); why[$c]=$((${why[$c]:-0} + 1))
+        rm -rf re
+        [ "$c" != undeclared-index-differs ]
+        return
+    fi
+    rm -rf re
+}
+
+# upair NAME EXT CMD ARGS...: CMD on u/raw.vcf (names missing from its header) through bcftools
+# and mmvt (-j 1; -j 3 with 4 KiB chunks), with -o; see the top for what must hold
+upair() {
+    local name=$1 ext=$2 cmd=$3
+    shift 3
+    local o=o.$name.$ext m=m.$name.$ext m3=m3.$name.$ext
+    rm -f "$o"* "$m"* "$m3"*
+    "$B" "$cmd" --no-version "$@" -o "$o" u/raw.vcf > b.err 2>&1
+    local be=$?
+    "$M" "$cmd" --no-provenance --quiet -j 1 "$@" -o "$m" u/raw.vcf > m.err 2>&1
+    local me=$?
+    "$M" "$cmd" --no-provenance --quiet -j 3 --chunk-bytes 4096 "$@" -o "$m3" u/raw.vcf > /dev/null 2>&1
+    local m3e=$?
+    checks=$((checks + 1))
+    local what="undeclared: $cmd $* -o .$ext"
+    if [ $((me == 0)) -ne $((m3e == 0)) ]; then
+        fail "$what: exit -j 1 $me, -j 3 $m3e"
+        return
+    fi
+    if [ $me = 0 ] && { ! cmp -s "$m" "$m3" || ! cmp -s "$(idx "$m")" "$(idx "$m3")"; }; then
+        fail "$what: -j 1 and -j 3 differ"
+        return
+    fi
+    if [ $me != 0 ]; then
+        if [ $be = 0 ]; then
+            fail "$what: exit bcftools 0, mmvt $me"
+            head -c 300 m.err
+        elif [ -n "$(idx "$o")$(idx "$m")" ]; then
+            fail "$what: both failed, an index left: $(idx "$o") $(idx "$m")"
+        fi
+        return
+    fi
+    if [ -z "$(idx "$m")" ]; then
+        fail "$what: mmvt wrote no index"
+        return
+    fi
+    if [ $be = 0 ]; then
+        if cmp -s "$o" "$m"; then
+            cmp -s "$(idx "$o")" "$(idx "$m")" || fail "$what: index differs"
+        elif [ "$ext" = bcf ]; then
+            python3 -I "$HERE/csishift.py" "$o" "$(idx "$o")" "$m" "$(idx "$m")" > cs.out 2>&1 ||
+                fail "$what: not bcftools' index moved with the header: $(head -c 200 cs.out)"
+        else
+            fail "$what: data differ"
+        fi
+    else
+        # bcftools refuses: view to BCF, norm to VCF, where mmvt writes
+        if [ "$cmd/$ext" != view/bcf ] && [ "$cmd" != norm ]; then
+            fail "$what: exit bcftools $be, mmvt 0"
+            return
+        fi
+        rebuilt "$m" || fail "$what: not what bcftools index makes of mmvt's file"
+    fi
+    if [ "$ext" = bcf ] && [ $((RANDOM % 2)) = 0 ]; then
+        # to a FIFO: BCF from VCF is held back until its header can be written
+        rm -f f.bcf f.bcf.csi got.bcf
+        mkfifo f.bcf
+        cat f.bcf > got.bcf &
+        "$M" "$cmd" --no-provenance --quiet -j 3 --chunk-bytes 4096 "$@" -o f.bcf u/raw.vcf > /dev/null 2>&1
+        local fe=$?
+        wait
+        checks=$((checks + 1))
+        if [ $fe != 0 ] || ! cmp -s got.bcf "$m" || ! cmp -s f.bcf.csi "$(idx "$m")"; then
+            fail "$what: to a FIFO (exit $fe), not the file's data and index"
+        fi
+        rm -f f.bcf f.bcf.csi got.bcf
+    fi
+}
+
 LV=("" 0 1 2 3 4 5 6 7 8 9)
 for seed in $(seq "$first" $((first + n - 1))); do
     RANDOM=$seed
@@ -223,12 +327,41 @@ EOF
             # split by record count into three files, joined again
             awk -v s="$v" 'BEGIN{n=0} /^#/{h=h $0 "\n"; next} {r[n++]=$0} END{for(k=0;k<3;k++){f=s ".part" k ".vcf"; printf "%s", h > f; for(i=int(n*k/3);i<int(n*(k+1)/3);i++) print r[i] > f; close(f)}}' "$v.vcf"
             pair "$v.concat" $ext concat -O$o -W "$v.part0.vcf" "$v.part1.vcf" "$v.part2.vcf"
+            if [ "$(grep -m1 '^#CHROM' "$v.vcf" | awk '{print NF}')" -gt 9 ]; then
+                pair "$v.concatG" $ext concat -O$o -W -G "$v.part0.vcf" "$v.part1.vcf" "$v.part2.vcf"
+            fi
             # (mmvt norm copies the input's header and lines: give it htslib's)
             ops=("-d exact" "-m-" "-m+" "-m-any" "-d all")
             op=${ops[$((RANDOM % 5))]}
             # shellcheck disable=SC2086
             "$B" view --no-version -o "$v.canon.vcf" "$v.vcf" 2> /dev/null &&
                 pair "$v.norm" $ext norm -O$o -W $op "$v.canon.vcf"
+        fi
+        if [ $((RANDOM % 2)) = 0 ]; then
+            # concat -a: three overlapping files (records dealt in turn, every fifth one also in
+            # the next file), indexed by bcftools
+            awk -v s="$v" 'BEGIN{n=0} /^#/{h=h $0 "\n"; next} {r[n++]=$0} END{for(k=0;k<3;k++){f=s ".ov" k ".vcf"; printf "%s", h > f; close(f)} for(i=0;i<n;i++){f=s ".ov" (i%3) ".vcf"; print r[i] >> f; if (i%5==0) print r[i] >> (s ".ov" ((i+1)%3) ".vcf")}}' "$v.vcf"
+            pe=vcf.gz; po=z; [ $((RANDOM % 3)) = 0 ] && pe=bcf && po=b
+            parts=()
+            for k in 0 1 2; do
+                "$B" view --no-version -O$po -W -o "$v.ov$k.$pe" "$v.ov$k.vcf" > /dev/null 2>&1 && parts+=("$v.ov$k.$pe")
+            done
+            if [ ${#parts[@]} = 3 ]; then
+                ty=$((RANDOM % 3)); o=z; ext=vcf.gz; W=-W
+                [ $ty = 1 ] && W=--write-index=tbi
+                [ $ty = 2 ] && o=b && ext=bcf
+                ds=("" "-D" "-d snps" "-d indels" "-d both" "-d all" "-d exact" "-d none")
+                opt=(-a)
+                # shellcheck disable=SC2206
+                opt+=(${ds[$((RANDOM % 8))]})
+                if [ "$v" = in ] && [ $((RANDOM % 2)) = 0 ]; then
+                    opt+=(-r "$(sed -n "$((RANDOM % $(wc -l < regions.txt) + 1))p" regions.txt)")
+                fi
+                if [ "$(grep -m1 '^#CHROM' "$v.vcf" | awk '{print NF}')" -gt 9 ] && [ $((RANDOM % 2)) = 0 ]; then
+                    opt+=(-G)
+                fi
+                pair "$v.cata" $ext concat -O$o $W "${opt[@]}" "${parts[@]}"
+            fi
         fi
         if [ $((RANDOM % 4)) = 0 ]; then
             # two records swapped: unsorted, or a sequence that comes back
@@ -257,6 +390,31 @@ EOF
             done
         else
             echo "seed $seed: gen_vcf failed"; bad=$((bad + 1))
+        fi
+    fi
+    if [ -n "${GEN3:-}" ]; then
+        mkdir -p u
+        if "$GEN3" --seed "$seed" --out u --undeclared --records $((150 + seed % 5 * 60)) > u/log 2>&1; then
+            # htslib writes a PASS line, which mmvt norm (copying the header) does not add
+            sed -i '1a ##FILTER=<ID=PASS,Description="All filters passed">' u/raw.vcf
+            ucases=("view" "view -v snps" "view -f PASS" "view -m3" "norm -m-" "norm -m+" "norm -d exact"
+                "norm -m- --old-rec-tag OR" "norm -f u/ref.fa -c w")
+            if [ "$(grep -m1 '^#CHROM' u/raw.vcf | awk '{print NF}')" -gt 9 ]; then
+                ucases+=("view -G" "view -s s0" "view -c 1")
+            fi
+            k=0
+            for c in "${ucases[@]}"; do
+                k=$((k + 1))
+                read -r cmd args <<< "$c"
+                # shellcheck disable=SC2086
+                upair "u$k.z" vcf.gz "$cmd" $args -Oz -W
+                # shellcheck disable=SC2086
+                upair "u$k.t" vcf.gz "$cmd" $args -Oz --write-index=tbi
+                # shellcheck disable=SC2086
+                upair "u$k.b" bcf "$cmd" $args -Ob -W
+            done
+        else
+            echo "seed $seed: gen_multi failed"; bad=$((bad + 1))
         fi
     fi
     cd - > /dev/null || exit 1

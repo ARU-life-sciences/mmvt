@@ -260,6 +260,10 @@ struct OvFile {
     is_bcf: bool,
 }
 
+/// A batch of `-a` records formatted: the bytes, how many records, and
+/// each VCF line's span for the index (when indexed).
+type Formatted = (Vec<u8>, u64, Vec<(i64, i64)>);
+
 /// `bcftools concat -a`: the files read together through their indexes,
 /// a sequence (or region) at a time, by htslib's synced reader; at each
 /// position, the records paired across the files (by their alleles) come
@@ -322,7 +326,7 @@ fn overlaps(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<Conc
             }
             Ok((!batch.is_empty()).then_some(batch))
         },
-        |enc: &mut Encoder, batch: Vec<(usize, Vec<u8>)>| -> Result<(Vec<u8>, u64, Vec<(i64, i64)>)> {
+        |enc: &mut Encoder, batch: Vec<(usize, Vec<u8>)>| -> Result<Formatted> {
             let mut out = Vec::with_capacity(batch.iter().map(|b| b.1.len()).sum::<usize>() * 3 / 2);
             let mut sp = Vec::new();
             let (mut raw, mut cut, mut rec) = (Vec::new(), Vec::new(), Vec::new());
@@ -370,7 +374,7 @@ fn overlaps(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<Conc
             }
             Ok((out, batch.len() as u64, sp))
         },
-        |(buf, n, sp): (Vec<u8>, u64, Vec<(i64, i64)>)| {
+        |(buf, n, sp): Formatted| {
             progress.add(n);
             n_records += n;
             out.spans(&sp);

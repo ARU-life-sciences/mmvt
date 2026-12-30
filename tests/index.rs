@@ -120,6 +120,84 @@ fn norm_indexes_a_bcf_record_by_the_rlen_it_was_read_with() {
     }
 }
 
+/// `concat -a` reads records with their samples: with -G a gVCF block keeps
+/// the rlen of the FORMAT/LEN it loses, and the index follows it (as for
+/// BCF input); plain concat reads a VCF's first eight columns, so the
+/// text's rlen. The data are the same.
+#[test]
+fn concat_g_indexes_by_the_rlen_read_before_the_samples_go() {
+    let d = dir("concat-g");
+    let (vz, vb) = (d.join("g.vcf.gz"), d.join("g.bcf"));
+    for (out, ty) in [(&vz, "z"), (&vb, "b")] {
+        let o = mmvt().args(["view", "--quiet", "--no-provenance", "-W", "-O", ty, "-o"]).arg(out).arg(data("gvcf.vcf")).output().unwrap();
+        assert!(o.status.success(), "{}", text(&o.stderr));
+    }
+    let a: &[&str] = &["-a", "-D", "-G"];
+    let g: &[&str] = &["-G"];
+    let cases: [(&str, &[&str], Vec<&PathBuf>, &str); 4] = [
+        ("a", a, vec![&vz, &vz], "gvcfGa.out.vcf.gz.csi"),
+        ("ab", a, vec![&vb, &vb], "gvcfGa.out.vcf.gz.csi"),
+        ("plain", g, vec![&vz], "gvcfGc.out.vcf.gz.csi"),
+        ("plainb", g, vec![&vb], "gvcfGa.out.vcf.gz.csi"),
+    ];
+    for (name, args, inputs, want) in cases {
+        for j in ["1", "3"] {
+            let out = d.join(format!("{name}.{j}.vcf.gz"));
+            let o = mmvt().arg("concat").args(args).args(["--quiet", "--no-provenance", "-j", j, "-Oz", "-W", "-o"]).arg(&out).args(inputs.iter()).output().unwrap();
+            assert!(o.status.success(), "{name}: {}", text(&o.stderr));
+            same(&out, &data("gvcfGa.out.vcf.gz"));
+            same(Path::new(&format!("{}.csi", out.display())), &data(want));
+        }
+    }
+}
+
+/// The BGZF blocks of a BCF file after its header's (which ends a block).
+fn record_blocks(file: &Path) -> Vec<u8> {
+    let b = std::fs::read(file).unwrap();
+    let bl = blocks(file);
+    let mut plain = Vec::new();
+    for (i, (_, p)) in bl.iter().enumerate() {
+        plain.extend_from_slice(p);
+        if plain.len() >= 9 && plain.len() >= 9 + u32::from_le_bytes(plain[5..9].try_into().unwrap()) as usize {
+            return b[bl.get(i + 1).map_or(b.len(), |x| x.0 as usize)..].to_vec();
+        }
+    }
+    panic!("{}: no header end", file.display())
+}
+
+/// undecl.vcf uses an INFO name and a contig its header lacks (BCF-03's
+/// case). `bcftools norm -Ob -W` writes the header it started with, mmvt
+/// the same records under a header with htslib's lines for them, written
+/// again at the end: the index is bcftools' with every offset moved by the
+/// header's growth, which is what `bcftools index` makes of mmvt's file.
+/// Where bcftools refuses (view to BCF, norm to VCF) and mmvt writes, the
+/// index is what `bcftools index` and `tabix` make of mmvt's file.
+#[test]
+fn an_index_follows_the_header_names_missing_from_it_make() {
+    let d = dir("undeclared");
+    let cases: [(&str, &[&str], &str, &str); 5] = [
+        ("norm.bcf", &["norm", "-m-", "-Ob", "-W"], "bcf.csi", "undecl.norm.bcf.csi"),
+        ("view.bcf", &["view", "-Ob", "-W"], "bcf.csi", "undecl.view.bcf.csi"),
+        ("normz.vcf.gz", &["norm", "-m-", "-Oz", "-W"], "vcf.gz.csi", "undecl.normz.vcf.gz.csi"),
+        ("normt.vcf.gz", &["norm", "-m-", "-Oz", "--write-index=tbi"], "vcf.gz.tbi", "undecl.normz.vcf.gz.tbi"),
+        ("normb.bcf", &["norm", "-m-", "-Ob", "--write-index=tbi"], "bcf.csi", "undecl.norm.bcf.csi"),
+    ];
+    for (name, args, ix, want) in cases {
+        for j in ["1", "3"] {
+            let out = d.join(format!("{j}.{name}"));
+            let o = mmvt().args(args).args(["--quiet", "--no-provenance", "-j", j, "-o"]).arg(&out).arg(data("undecl.vcf")).output().unwrap();
+            assert!(o.status.success(), "{name}: {}", text(&o.stderr));
+            let ext = ix.rsplit('.').next().unwrap();
+            same(Path::new(&format!("{}.{ext}", out.display())), &data(want));
+            if name.starts_with("norm") && name.ends_with(".bcf") {
+                // the records are bcftools', block for block, after a longer header
+                assert_eq!(record_blocks(&out), record_blocks(&data("undecl.norm.b.bcf")), "{name}");
+                assert!(std::fs::metadata(&out).unwrap().len() > std::fs::metadata(data("undecl.norm.b.bcf")).unwrap().len());
+            }
+        }
+    }
+}
+
 #[test]
 fn sort_concat_and_convert_index_as_view_does() {
     let d = dir("others");

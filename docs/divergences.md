@@ -182,6 +182,9 @@ byte for byte (docs/index.md), but:
   INFO/END the header does not declare as one Integer, whose `rlen` bcftools takes at the old POS.
   A BCF record that norm leaves alone, or a part of one it splits, is indexed by its own `rlen`,
   as in bcftools; so are the records of `view`, `sort` and `concat`.
+- **Names missing from the header.** Where mmvt's output differs from bcftools' (BCF whose header
+  has the lines htslib assumed; `norm` to VCF, where bcftools stops), the index is that of mmvt's
+  file: for BCF, bcftools' with every offset moved by the header's growth (docs/index.md).
 - **Indexing the finished file** with `bcftools index` or `tabix -p vcf` gives another index than
   the one written with it in two cases, both htslib's (docs/index.md): BCF-08, and a CSI for VCF
   whose `##contig` lines have no length (8 levels against 6).

@@ -47,7 +47,10 @@
   --naive` are refused before anything is written (exit status 2); unsorted records stop with
   htslib's message. In the library, `WriterOpts::write_index` indexes what `Writer::create`
   writes, and `mmvt::index::IndexBuilder` builds a CSI or tabix index from positions and virtual
-  offsets alone. See docs/index.md.
+  offsets alone. With names missing from the header, where mmvt's BCF has the header lines htslib
+  assumed (written again at the end) the index is bcftools' with its offsets moved by the header's
+  growth; `concat -a` and `-G` index records by the end worked out before the samples went, as
+  bcftools does. See docs/index.md.
 - **Changed:** BGZF VCF output is cut into blocks as htslib cuts it (the header in blocks of its
   own, a line that would not fit in a block starting a new one) and compressed at htslib's level
   (`-O z` is libdeflate's 7, `-O z5` its 6, as for BCF). The decompressed output is unchanged; the

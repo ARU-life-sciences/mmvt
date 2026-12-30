@@ -1080,6 +1080,7 @@ impl RecordOut for Out {
 
 /// Writes the BCF header, with the lines htslib assumes that the records
 /// written use, then the records held back; later records may use no other.
+#[allow(clippy::too_many_arguments)]
 fn release(
     out: &mut Out,
     w: &mut Option<Box<dyn Write + Send>>,

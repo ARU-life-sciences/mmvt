@@ -32,7 +32,11 @@ cannot be stored in a csi index with these parameters`).
 
 An index entry runs from POS to the record's end as htslib reckons it (`rlen`): INFO/END, else
 SVLEN for symbolic alleles, else FORMAT/LEN for `<*>` and `<NON_REF>`, else the length of REF. That
-is the extent `view -r` overlaps (docs/regions.md).
+is the extent `view -r` overlaps (docs/regions.md). It is the `rlen` bcftools has in memory, which
+the VCF text written need not give: a BCF record keeps the one it was read with, and a record whose
+samples go (`view -G`, `-s`; `concat -G`) keeps the one worked out with them. `concat -a` reads the
+records with their samples, so with `-G` a gVCF block keeps the end its FORMAT/LEN gave, while plain
+`concat -G` reads only a VCF line's first eight columns and indexes by REF (the data are the same).
 
 ## What is refused
 
@@ -62,6 +66,26 @@ at each change of contig, so bcftools writes an index that lists chr1 twice, wit
 vcf` refuse the same file. mmvt writes the same bytes, as the contract asks, and warns: "chr1 comes
 back after other sequences: as bcftools 1.25 does, the index lists it twice, and a region query
 finds only its first block (BCF-85)". Sort such a file first (`mmvt sort`).
+
+## Names missing from the header
+
+A record that uses a contig, FILTER, INFO or FORMAT name the header lacks is read with the line
+htslib assumes for it (docs/undeclared.md). With `-W`:
+
+- **BGZF VCF from `view`** is bcftools' data and index, byte for byte. Where bcftools fails
+  (`norm` to VCF: "Invalid BCF" at the first record written that uses such a name) and mmvt writes
+  every record, the index is the one htslib writes with such a file: what `bcftools index` and
+  `tabix -p vcf` make of mmvt's file.
+- **BCF.** bcftools writes the header it started with, so a record that uses such a name holds a
+  number that header doesn't define: `view` refuses it ("Unchecked error"), `norm` writes BCF it
+  can't read back (BCF-03) and an index of it. mmvt's header has the lines the records written use,
+  written again at the end of a file (or held back with the first records for a pipe, until it can
+  be written). The records are bcftools', block for block, so the index is bcftools' with every
+  offset moved by the header's growth, which is also what `bcftools index` makes of mmvt's file.
+  Where no record written uses such a name, the header, data and index are bcftools'.
+
+`dev/index/fuzz_diff.sh` checks each of these against bcftools (GEN3), and
+`an_index_follows_the_header_names_missing_from_it_make` in tests/index.rs.
 
 ## Indexing the finished file instead
 
