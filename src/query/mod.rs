@@ -24,7 +24,8 @@
 //!
 //! docs/query.md lists what is supported and where mmvt differs.
 
-mod eval;
+pub(crate) mod eval;
+mod filter;
 mod parse;
 
 use crate::bcf::{BcfHeader, Encoder};
@@ -64,6 +65,14 @@ pub struct QueryOpts {
     pub threads: usize,
     /// bytes of input per chunk handed to a worker
     pub chunk: usize,
+    /// `-i`: only records for which the expression is true; with FORMAT
+    /// fields, only the samples for which it is ([`crate::expr`])
+    pub include: Option<String>,
+    /// `-e`: only records (and samples) for which the expression is false
+    pub exclude: Option<String>,
+    /// `-F`: print this for each field of a sample `-i`/`-e` leaves out,
+    /// instead of leaving the sample out
+    pub print_filtered: Option<String>,
 }
 
 impl Default for QueryOpts {
@@ -77,6 +86,9 @@ impl Default for QueryOpts {
             auto_newline: true,
             threads: 1,
             chunk: ReaderOpts::default().chunk,
+            include: None,
+            exclude: None,
+            print_filtered: None,
         }
     }
 }
@@ -119,6 +131,10 @@ pub(crate) enum Op {
     Iupac { slot: usize },
     Format { slot: usize, sub: i32 },
     Pbinom { slot: usize, gt: usize },
+    /// `%N_PASS(EXPR)`: expression `k` of [`Query::fl`]
+    NPass(usize),
+    /// an expression function (`%SUM(FMT/DP)`...): expression `k`
+    Expr(usize),
 }
 
 /// A compiled format: the header line, and each record's text
@@ -152,6 +168,22 @@ pub struct Query {
     /// `^` left out every sample: bcftools 1.25 then counts minus as many
     /// samples as the list named, and `%FORMAT` prints the keys
     pub(crate) neg_none: bool,
+    /// `-i`/`-e` and the format's expressions
+    fl: Option<std::sync::Arc<filter::Filters>>,
+    /// the format's expressions as written, while compiling
+    exprs: Vec<Vec<u8>>,
+    /// the number of the format's first expression in `fl` (1 after `-i`/`-e`)
+    expr_off: usize,
+    /// for each of the header's samples, its index among the kept samples
+    sub_of: Vec<usize>,
+    /// `-F`
+    print_filtered: Option<Vec<u8>>,
+    /// convert.c's `header_samples`: the `-H` line names the samples of
+    /// `[...]` fields (not when `-i`/`-e` on FORMAT fields picks samples)
+    header_samples: bool,
+    /// an expression in `[...]` keeps state from record to record: the
+    /// records go through one worker, in order
+    seq: bool,
 }
 
 /// A worker's buffers for [`Query::write`]; one per thread.
@@ -179,6 +211,16 @@ pub struct QueryState {
     /// the FORMAT fields of a BCF record read from its values, for the
     /// block's fast paths (empty otherwise)
     bf: Vec<eval::BcfField>,
+    /// the filters' record and state
+    fs: filter::FState,
+}
+
+impl QueryState {
+    /// The warnings bcftools prints once (from `-i`/`-e` and the format's
+    /// expressions), met since last asked.
+    pub fn take_warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.fs.warnings)
+    }
 }
 
 impl Query {
@@ -186,6 +228,16 @@ impl Query {
     pub fn new(h: &Header, opts: &QueryOpts) -> Result<Query> {
         let toks = parse::parse(opts.format.as_bytes(), h, opts.auto_newline)?;
         let (samples, kept, neg_none) = select_samples(h, opts.samples.as_ref(), opts.force_samples)?;
+        let main = match (&opts.include, &opts.exclude) {
+            (Some(_), Some(_)) => bail!("only one -i or -e expression can be given, and they cannot be combined"),
+            (Some(e), None) => Some((e.as_str(), false)),
+            (None, Some(e)) => Some((e.as_str(), true)),
+            (None, None) => None,
+        };
+        let mut sub_of = vec![usize::MAX; h.n_samples()];
+        for (i, &k) in kept.iter().enumerate() {
+            sub_of[k] = i;
+        }
         let mut keep = vec![false; h.n_samples()];
         for &k in &kept {
             keep[k] = true;
@@ -208,6 +260,13 @@ impl Query {
             reads_fmt: false,
             neg_none,
             toks: Vec::new(),
+            fl: None,
+            exprs: Vec::new(),
+            expr_off: main.is_some() as usize,
+            sub_of,
+            print_filtered: opts.print_filtered.as_ref().map(|s| s.as_bytes().to_vec()),
+            header_samples: true,
+            seq: false,
         };
         let mut i = 0;
         while i < toks.len() {
@@ -233,6 +292,17 @@ impl Query {
             Op::Line | Op::FormatAll | Op::GtToHap | Op::GtToHap2 => true,
             _ => false,
         });
+        if main.is_some() || !q.exprs.is_empty() {
+            let text = q.with_samples(&h.to_bytes(), &q.kept);
+            let names = q.kept.iter().map(|&k| q.names[k].clone()).collect();
+            let all = q.kept.len() == q.n_header_samples;
+            let fl = filter::Filters::new(&text, names, all, main, &q.exprs)?;
+            // filter_max_unpack, OR'd into what is read of each record
+            q.reads_fmt |= fl.max_unpack() & 8 != 0;
+            q.header_samples = !fl.main || q.print_filtered.is_some() || !fl.reads_format(true);
+            q.fl = Some(std::sync::Arc::new(fl));
+        }
+        q.seq = q.ops.iter().any(|op| matches!(op, Op::Block(ops) if ops.iter().any(|o| matches!(o, Op::Expr(_)))));
         q.toks = toks;
         Ok(q)
     }
@@ -306,6 +376,11 @@ impl Query {
                 Op::Format { slot: self.slot(&key), sub: t.subscript }
             }
             Kind::Pbinom => Op::Pbinom { slot: self.slot(&key), gt: self.slot(b"GT") },
+            Kind::NPass | Kind::Expr => {
+                self.exprs.push(key);
+                let k = self.expr_off + self.exprs.len() - 1;
+                if t.kind == Kind::NPass { Op::NPass(k) } else { Op::Expr(k) }
+            }
         })
     }
 
@@ -329,7 +404,7 @@ impl Query {
         if self.has_line {
             return Vec::new();
         }
-        self.header_with(true)
+        self.header_with(self.header_samples)
     }
 
     /// `convert_header`: with a newline inside `[...]`, sample names are
@@ -549,6 +624,19 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
     let threads = opts.threads.max(1);
     let mut r = Reader::open(input, &ReaderOpts { threads, chunk: opts.chunk })?;
     let q = Query::new(r.header(), opts)?;
+    if let Some(w) = q.fl.as_ref().and_then(|f| f.comma_warning()) {
+        mmio::log::warn!("{w}");
+    }
+    // warnings bcftools prints once: each state gives each kind once, and
+    // chunks come in file order
+    let mut once = std::collections::HashSet::new();
+    let mut warn = |ws: Vec<String>| {
+        for w in ws {
+            if crate::expr::once_kind(&w).is_none_or(|k| once.insert(k)) {
+                mmio::log::warn!("{w}");
+            }
+        }
+    };
     let mut out: Box<dyn Write> = if output.as_os_str() == "-" {
         Box::new(std::io::BufWriter::with_capacity(1 << 17, std::io::stdout().lock()))
     } else {
@@ -593,13 +681,16 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
                 String::from_utf8_lossy(&q.undef_fmt[k])
             );
         }
+        warn(st.take_warnings());
         out.write_all(&buf)?;
         if let Err(e) = res {
             out.flush()?;
             return Err(e);
         }
     }
-    let states: Vec<QueryState> = (0..threads).map(|_| q.state()).collect();
+    // an expression in [...] keeps state from record to record (convert.c's
+    // value count): one worker, the one that read the first records
+    let states: Vec<QueryState> = if q.seq { vec![st] } else { (0..threads).map(|_| q.state()).collect() };
     let q = &q;
     let n = &mut sum.records;
     let r = r.par_chunks(
@@ -616,13 +707,14 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
                         }
                         Err(e) => e,
                     },
-                    Ok(None) => return Ok((buf, k, None)),
+                    Ok(None) => return Ok((buf, k, None, st.take_warnings())),
                     Err(e) => e,
                 };
-                return Ok((buf, k, Some(e)));
+                return Ok((buf, k, Some(e), st.take_warnings()));
             }
         },
-        |(buf, k, err): (Vec<u8>, u64, Option<anyhow::Error>)| {
+        |(buf, k, err, ws): (Vec<u8>, u64, Option<anyhow::Error>, Vec<String>)| {
+            warn(ws);
             out.write_all(&buf)?;
             *n += k;
             err.map_or(Ok(()), Err)

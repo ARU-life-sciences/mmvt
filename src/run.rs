@@ -39,6 +39,11 @@ pub struct NormOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of lines handed to a thread
     pub chunk: usize,
+    /// `-i`: normalise only the records for which the expression is true
+    /// ([`crate::expr`]); the others are written as they are
+    pub include: Option<String>,
+    /// `-e`: normalise only the records for which it is false
+    pub exclude: Option<String>,
 }
 
 impl Default for NormOpts {
@@ -53,6 +58,8 @@ impl Default for NormOpts {
             bcf: None,
             provenance: None,
             chunk: 1 << 20,
+            include: None,
+            exclude: None,
         }
     }
 }
@@ -82,6 +89,10 @@ struct Worker {
     scratch: Vec<u8>,
     text: Vec<u8>,
     enc: Option<Encoder>,
+    /// `-i`/`-e`: the state, and a VCF line encoded to test it on
+    flt: Option<crate::expr::FilterState>,
+    fenc: Encoder,
+    fbuf: Vec<u8>,
 }
 
 enum Input {
@@ -98,6 +109,38 @@ pub(crate) fn bcf_facts(h: &BcfHeader) -> Facts {
             .is_some_and(|d| d.ty == TagType::Integer)
     };
     Facts { end_int: int(b"END", true), svlen_int: int(b"SVLEN", true), len_fmt_int: int(b"LEN", false) }
+}
+
+/// `-i`/`-e` of `opts` compiled against `hdr` (the input's header), and
+/// whether it is `-e`.
+pub(crate) fn norm_filter(hdr: &BcfHeader, opts: &NormOpts) -> Result<Option<(crate::expr::Filter, bool)>> {
+    let (e, exclude) = match (&opts.include, &opts.exclude) {
+        (Some(_), Some(_)) => bail!("only one -i or -e expression can be given, and they cannot be combined"),
+        (Some(e), None) => (e, false),
+        (None, Some(e)) => (e, true),
+        (None, None) => return Ok(None),
+    };
+    Ok(Some((crate::expr::Filter::new(hdr, e)?, exclude)))
+}
+
+/// Whether `-i`/`-e` lets bcftools norm change `rec`.
+pub(crate) fn filter_keeps(
+    f: &(crate::expr::Filter, bool),
+    rec: &BcfRecord,
+    hdr: &BcfHeader,
+    st: &mut Option<crate::expr::FilterState>,
+    warnings: &mut Vec<String>,
+) -> Result<bool> {
+    let st = st.get_or_insert_with(|| f.0.state());
+    let pass = f.0.test(rec, hdr, st)?;
+    warnings.extend(st.take_warnings());
+    Ok(pass != f.1)
+}
+
+/// The warnings of all workers, with those bcftools prints once kept once.
+pub(crate) fn once_each(warnings: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    warnings.into_iter().filter(|w| crate::expr::once_kind(w).is_none_or(|k| seen.insert(k))).collect()
 }
 
 /// Normalises `input` (`-` for stdin; VCF or BCF, sniffed) against
@@ -172,6 +215,20 @@ fn run_on(
         }
         Input::Vcf(_) => None,
     };
+    // -i/-e (norm only), against the input's header
+    let has_filter = !view && (opts.include.is_some() || opts.exclude.is_some());
+    let flt_hdr: Option<BcfHeader> = match (&inp, &in_hdr) {
+        _ if !has_filter => None,
+        (_, Some(h)) => Some(h.clone()),
+        (Input::Vcf(v), None) => Some(BcfHeader::parse(&v.header()).with_context(|| format!("the header of {what}"))?),
+        (Input::Bcf(_), None) => unreachable!("a BCF has its header"),
+    };
+    let filter = match &flt_hdr {
+        Some(h) => norm_filter(h, opts)?,
+        None => None,
+    };
+    let mut first_warnings: Vec<String> = filter.iter().filter_map(|f| f.0.comma_warning()).map(str::to_string).collect();
+    let (filter, flt_hdr) = (filter.as_ref(), flt_hdr.as_ref());
     let with_prov = |h: &BcfHeader| -> Result<BcfHeader> {
         let mut h = h.clone();
         if let Some(p) = &prov {
@@ -225,7 +282,15 @@ fn run_on(
     let bcf_hdr: Option<&BcfHeader> = if is_bcf { in_hdr.as_ref() } else { None };
 
     let mut workers = Vec::with_capacity(threads);
-    let new_worker = |norm| Worker { norm, scratch: Vec::new(), text: Vec::new(), enc: enc_hdr.map(|_| Encoder::new()) };
+    let new_worker = |norm| Worker {
+        norm,
+        scratch: Vec::new(),
+        text: Vec::new(),
+        enc: enc_hdr.map(|_| Encoder::new()),
+        flt: None,
+        fenc: Encoder::new(),
+        fbuf: Vec::new(),
+    };
     match reference {
         Some(reference) => {
             let facts = match (&inp, bcf_hdr) {
@@ -278,8 +343,22 @@ fn run_on(
                     n += 1;
                     let (outcome, pos0) = match &mut w.norm {
                         Some(norm) => {
-                            let step = norm.line(line, &mut w.scratch)?;
-                            (step.outcome, step.pos0)
+                            // -i/-e: a record it leaves out is written as it is
+                            let keep = match (filter, flt_hdr) {
+                                (Some(f), Some(h)) => {
+                                    w.fbuf.clear();
+                                    w.fenc.encode(h, line, &mut w.fbuf).with_context(|| at(line))?;
+                                    let rec = BcfRecord::parse(&w.fbuf, h).with_context(|| at(line))?;
+                                    filter_keeps(f, &rec, h, &mut w.flt, &mut norm.warnings)?
+                                }
+                                _ => true,
+                            };
+                            if keep {
+                                let step = norm.line(line, &mut w.scratch)?;
+                                (step.outcome, step.pos0)
+                            } else {
+                                (Outcome::Unchanged, norm.pass_over(line)?)
+                            }
                         }
                         None => (Outcome::Unchanged, 0),
                     };
@@ -347,6 +426,19 @@ fn run_on(
                     items.push(Item { start, end: out.len(), in_out: true, pos0: 0, pending: false });
                     continue;
                 };
+                if let Some(f) = filter
+                    && !filter_keeps(f, &rec, hdr, &mut w.flt, &mut norm.warnings)?
+                {
+                    norm.stats.total += 1;
+                    norm.stats.filtered += 1;
+                    if to_bcf {
+                        out.extend_from_slice(raw);
+                    } else {
+                        format_record(&rec, hdr, &mut out)?;
+                    }
+                    items.push(Item { start, end: out.len(), in_out: true, pos0: rec.pos(), pending: false });
+                    continue;
+                }
                 w.text.clear();
                 if to_bcf {
                     // the samples are copied as they are: normalising needs
@@ -433,13 +525,14 @@ fn run_on(
             .with_context(|| format!("cannot write the header of {} again", p.display()))?;
     }
     let mut norm = Stats::default();
-    let mut warnings = Vec::new();
+    let mut warnings = std::mem::take(&mut first_warnings);
     for w in workers {
         if let Some(n) = w.norm {
             norm += n.stats;
             warnings.extend(n.warnings);
         }
     }
+    let warnings = once_each(warnings);
     let records = if view { written } else { buf.written };
     Ok(Summary { records, norm, out_of_order: buf.out_of_order, warnings, path, undeclared })
 }

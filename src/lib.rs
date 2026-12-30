@@ -54,6 +54,7 @@
 //! VCF release), or `tabix -p vcf`; [`region`] reads them.
 
 pub mod bcf;
+pub mod expr;
 pub mod header;
 mod index;
 pub mod norm;

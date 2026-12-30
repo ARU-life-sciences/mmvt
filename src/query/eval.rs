@@ -225,7 +225,7 @@ fn kf_betai(a: f64, b: f64, x: f64) -> f64 {
 }
 
 /// bcftools' `calc_binom_two_sided`.
-fn binom_two_sided(na: i32, nb: i32, p: f64) -> f64 {
+pub(crate) fn binom_two_sided(na: i32, nb: i32, p: f64) -> f64 {
     if na == 0 && nb == 0 {
         return -1.0;
     }
@@ -247,6 +247,12 @@ struct GtFacts {
 
 impl Query {
     pub(super) fn record(&self, rec: &RecordView<'_>, st: &mut QueryState, out: &mut Vec<u8>) -> Result<()> {
+        // vcfquery.c runs -i/-e before convert_line
+        if let Some(fl) = &self.fl
+            && !self.filter_pass(fl, rec, st)?
+        {
+            return Ok(());
+        }
         if let Some(t) = &self.undef_info
             && !self.allow_undef
         {
@@ -387,6 +393,8 @@ impl Query {
             Op::GtToHap2 => self.gt_to_hap(rec, true, start, st, out)?,
             Op::Block(ops) => self.block(ops, rec, start, st, out)?,
             Op::Sample => out.extend_from_slice(&self.names[smp.expect("a block").0]),
+            Op::NPass(k) => self.put_npass(*k, rec, st, out)?,
+            Op::Expr(k) => self.put_expr(*k, smp.map(|c| self.sub_of[c.0]), rec, st, out)?,
             // a VCF line without sample columns has no FORMAT fields
             _ if smp.is_some_and(|c| c.1.is_none()) => out.push(b'.'),
             Op::Gt { slot } => self.put_gt(rec, sample(smp), st.fidx[*slot], st, out)?,
@@ -418,6 +426,24 @@ impl Query {
         Ok(())
     }
 
+    /// Whether `-i`/`-e` leaves out sample `j` at this record: then its
+    /// fields print nothing, or with `-F` the block's text and the `-F`
+    /// string for each field.
+    fn left_out(&self, ops: &[Op], j: usize, st: &QueryState, out: &mut Vec<u8>) -> bool {
+        if !self.filtered_out(j, st) {
+            return false;
+        }
+        if let Some(pf) = &self.print_filtered {
+            for op in ops {
+                match op {
+                    Op::Text(t) => out.extend_from_slice(t),
+                    _ => out.extend_from_slice(pf),
+                }
+            }
+        }
+        true
+    }
+
     /// A `[...]` block, for each sample printed.
     fn block(&self, ops: &[Op], rec: &RecordView<'_>, start: usize, st: &mut QueryState, out: &mut Vec<u8>) -> Result<()> {
         if self.samples.is_empty() {
@@ -427,6 +453,9 @@ impl Query {
         // fields (from VCF, none at all if the format has none)
         if no_columns(rec) || !ops.iter().any(reads_sample) {
             for &j in &self.samples {
+                if self.left_out(ops, j, st, out) {
+                    continue;
+                }
                 for op in ops {
                     self.run(op, rec, Some((j, None)), start, st, out)?;
                 }
@@ -449,9 +478,11 @@ impl Query {
             for smp in view.samples()? {
                 if want.peek() == Some(&smp.index()) {
                     want.next();
-                    cache_fields(rec, &smp, need, &mut st.fr);
-                    for op in ops {
-                        self.run_sample(op, rec, smp.index(), &smp, start, st, out)?;
+                    if !self.left_out(ops, smp.index(), st, out) {
+                        cache_fields(rec, &smp, need, &mut st.fr);
+                        for op in ops {
+                            self.run_sample(op, rec, smp.index(), &smp, start, st, out)?;
+                        }
                     }
                 }
                 if want.peek().is_none() {
@@ -462,6 +493,9 @@ impl Query {
         }
         let all: Vec<Sample<'_>> = view.samples()?.collect();
         for &j in &self.samples {
+            if self.left_out(ops, j, st, out) {
+                continue;
+            }
             cache_fields(rec, &all[j], need, &mut st.fr);
             for op in ops {
                 self.run_sample(op, rec, j, &all[j], start, st, out)?;
@@ -753,7 +787,7 @@ impl Query {
     /// or `st.hdr0` if it returns true. A VCF line is cut to the samples `-s` keeps first, as
     /// htslib reads it; one without sample columns is a record without
     /// samples.
-    fn encode(&self, rec: &RecordView<'_>, st: &mut QueryState) -> Result<bool> {
+    pub(super) fn encode(&self, rec: &RecordView<'_>, st: &mut QueryState) -> Result<bool> {
         let none = no_columns(rec);
         let cut = !none && rec.meta.bcf.is_none() && self.kept.len() < self.n_header_samples;
         let slot = if none { &mut st.hdr0 } else { &mut st.hdr };
@@ -859,7 +893,7 @@ impl Query {
     }
 
     /// `text` (a VCF header) with only samples `keep` on its #CHROM line.
-    fn with_samples(&self, text: &[u8], keep: &[usize]) -> Vec<u8> {
+    pub(super) fn with_samples(&self, text: &[u8], keep: &[usize]) -> Vec<u8> {
         let mut out = Vec::with_capacity(text.len());
         for l in text.split_inclusive(|&c| c == b'\n') {
             if !l.starts_with(b"#CHROM") {

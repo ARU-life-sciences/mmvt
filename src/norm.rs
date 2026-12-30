@@ -177,6 +177,8 @@ pub struct Stats {
     pub joined: u64,
     /// records dropped as duplicates (`-d`; "dup_removed")
     pub dup_removed: u64,
+    /// records `-i`/`-e` left as they are (bcftools' "skipped")
+    pub filtered: u64,
 }
 
 impl std::ops::AddAssign for Stats {
@@ -194,6 +196,7 @@ impl std::ops::AddAssign for Stats {
         self.split += o.split;
         self.joined += o.joined;
         self.dup_removed += o.dup_removed;
+        self.filtered += o.filtered;
     }
 }
 
@@ -289,6 +292,18 @@ impl Normaliser {
         self.last_chrom.extend_from_slice(chrom);
         self.last_entry = i;
         Ok(i)
+    }
+
+    /// A line `-i`/`-e` leaves as it is: counted, and its 0-based POS
+    /// returned; nothing about it is checked (as bcftools checks nothing).
+    pub fn pass_over(&mut self, line: &[u8]) -> Result<i64> {
+        let c = Cols::split(line)?;
+        self.stats.total += 1;
+        self.stats.filtered += 1;
+        let pos1 = parse_i64(c.pos).ok_or_else(|| {
+            anyhow!("{}: POS '{}' is not a number", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos))
+        })?;
+        Ok(pos1 - 1)
     }
 
     /// Normalises one data line (without its newline). If it changed, the

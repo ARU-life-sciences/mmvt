@@ -40,6 +40,9 @@ pub(crate) struct Incoming<'a> {
     pub key: &'a [u8],
     pub vtype: u8,
     pub case_changed: bool,
+    /// false: `-i`/`-e` left it as it is: written as it is, not joined or
+    /// dropped as a duplicate
+    pub pass: bool,
 }
 
 #[derive(Default)]
@@ -52,6 +55,7 @@ struct Slot {
     key: Vec<u8>,
     vtype: u8,
     case_changed: bool,
+    pass: bool,
 }
 
 /// See the [module docs](self).
@@ -152,6 +156,7 @@ impl OpsBuffer {
         s.key.extend_from_slice(r.key);
         s.vtype = r.vtype;
         s.case_changed = r.case_changed;
+        s.pass = r.pass;
         self.q.push_back(s);
         let mut j = self.q.len() - 1;
         while j > 0 {
@@ -216,6 +221,10 @@ impl OpsBuffer {
         let mut prev_type = 0u8;
         for _ in 0..n {
             let s = self.q.pop_front().expect("n is within the buffer");
+            if !s.pass {
+                self.write_slot(s, out)?;
+                continue;
+            }
             if self.merge.is_some() {
                 if self.mrows.len() > self.mrows_first {
                     let f = &self.mrows[self.mrows_first];

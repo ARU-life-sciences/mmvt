@@ -129,6 +129,8 @@ struct Ctx<'a> {
     sopts: SplitOpts,
     case: AlleleCase,
     tag: Option<(i32, Vec<u8>)>,
+    /// `-i`/`-e`, compiled against the input's header
+    filter: Option<&'a (crate::expr::Filter, bool)>,
 }
 
 /// One record as a worker leaves it.
@@ -150,6 +152,9 @@ struct Item {
     /// the last record of its input line, after which bcftools looks at
     /// its buffer (not after a line it skipped)
     check: bool,
+    /// false: `-i`/`-e` left the record as it is, and the buffer writes it
+    /// as it is (not joined, not dropped as a duplicate)
+    pass: bool,
 }
 
 struct Done {
@@ -179,6 +184,9 @@ struct Worker {
     bcf: Vec<u8>,
     tmp: Vec<u8>,
     stats: Stats,
+    /// `-i`/`-e`
+    flt: Option<crate::expr::FilterState>,
+    warnings: Vec<String>,
 }
 
 /// Where a record comes from, for [`Worker::finish`].
@@ -382,6 +390,7 @@ impl Worker {
             vtype: 0,
             case_changed,
             check: false,
+            pass: true,
         };
         // the bytes written
         let start = d.out.len();
@@ -482,6 +491,25 @@ impl Worker {
         }
     }
 
+    /// A record `-i`/`-e` leaves as it is, at `start..end` of the chunk or
+    /// (`in_out`) of `d.out`.
+    fn pass_over(&mut self, start: usize, end: usize, in_out: bool, pos0: i64, d: &mut Done) {
+        self.stats.filtered += 1;
+        d.items.push(Item {
+            start,
+            end,
+            in_out,
+            bcf: (0, 0),
+            text: false,
+            key: (0, 0),
+            pos0,
+            vtype: 0,
+            case_changed: false,
+            check: true,
+            pass: false,
+        });
+    }
+
     fn vcf_chunk(&mut self, cx: &Ctx, chunk: Vec<u8>) -> Result<Done> {
         let mut d = Done::new(Vec::new());
         let base = chunk.as_ptr() as usize;
@@ -491,6 +519,28 @@ impl Worker {
             let n0 = d.items.len();
             let s = line.as_ptr() as usize - base;
             let kept = (|| {
+                if let Some(f) = cx.filter {
+                    let mut src = std::mem::take(&mut self.src);
+                    src.clear();
+                    let r = self.enc.encode(cx.hdr, line, &mut src).with_context(|| at(line)).and_then(|_| {
+                        let rec = BcfRecord::parse(&src, cx.hdr).with_context(|| at(line))?;
+                        crate::run::filter_keeps(f, &rec, cx.hdr, &mut self.flt, &mut self.warnings)
+                    });
+                    self.src = src;
+                    if !r? {
+                        let (c, _) = cols(line)?;
+                        let pos0 = parse_i64(c[1]).map(|p| p - 1).unwrap_or(0);
+                        let start = d.out.len();
+                        let (start, end, in_out) = if cx.to_bcf {
+                            self.enc.encode(cx.hdr, line, &mut d.out).with_context(|| at(line))?;
+                            (start, d.out.len(), true)
+                        } else {
+                            (s, s + line.len(), false)
+                        };
+                        self.pass_over(start, end, in_out, pos0, &mut d);
+                        return Ok(true);
+                    }
+                }
                 if cx.split.is_some() {
                     let (c, _) = cols(line)?;
                     let n_alt = if c[4] == b"." { 0 } else { memchr::memchr_iter(b',', c[4]).count() + 1 };
@@ -532,6 +582,19 @@ impl Worker {
                 bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
             }
             let n0 = d.items.len();
+            if let Some(f) = cx.filter
+                && !crate::run::filter_keeps(f, &rec, hdr, &mut self.flt, &mut self.warnings)?
+            {
+                let start = d.out.len();
+                if cx.to_bcf {
+                    d.out.extend_from_slice(rec.raw());
+                } else {
+                    format_record(&rec, hdr, &mut d.out)?;
+                }
+                let end = d.out.len();
+                self.pass_over(start, end, true, rec.pos(), &mut d);
+                continue;
+            }
             let kept = if Self::splits(cx, rec.alleles(), rec.n_allele()) {
                 self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))?
             } else {
@@ -642,6 +705,9 @@ pub fn normalise_ops(
         Input::Bcf(r) => r.header().dup()?,
         Input::Vcf(v) => BcfHeader::parse(&v.header()).with_context(|| format!("the header of {what}"))?,
     };
+    // -i/-e, against the header as read (bcftools compiles it before
+    // adding --old-rec-tag's line)
+    let filter = crate::run::norm_filter(&hdr, opts)?;
     let mut tag_line: Option<Vec<u8>> = None;
     if let Some(t) = &ops.old_rec_tag {
         let line = format!(
@@ -679,7 +745,7 @@ pub fn normalise_ops(
         Some(Multiallelics::Join(c)) => Some(c),
         _ => None,
     };
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = filter.iter().filter_map(|f| f.0.comma_warning()).map(str::to_string).collect();
     if split.is_some()
         && let Some(id) = hdr.tag_id(b"SVLEN")
         && hdr.info(id).is_none_or(|d| d.number != crate::bcf::TagNumber::A)
@@ -736,6 +802,7 @@ pub fn normalise_ops(
         },
         case: opts.allele_case,
         tag,
+        filter: filter.as_ref(),
     };
     let new_worker = |norm| Worker {
         norm,
@@ -750,6 +817,8 @@ pub fn normalise_ops(
         bcf: Vec::new(),
         tmp: Vec::new(),
         stats: Stats::default(),
+        flt: None,
+        warnings: Vec::new(),
     };
     let mut workers = Vec::with_capacity(threads);
     // the sink sets the case of joined records itself
@@ -824,6 +893,7 @@ pub fn normalise_ops(
                     key: &d.aux[it.key.0..it.key.1],
                     vtype: it.vtype,
                     case_changed: it.case_changed,
+                    pass: it.pass,
                 });
                 if it.check {
                     buf.settle(&mut out)?;
@@ -846,11 +916,13 @@ pub fn normalise_ops(
         if let Some(n) = w.norm {
             let t = s.total;
             let sp = s.split;
+            let fl = s.filtered;
             s = n.stats;
-            (s.total, s.split) = (t, sp);
+            (s.total, s.split, s.filtered) = (t, sp, fl);
             warnings.extend(n.warnings);
         }
         warnings.extend(w.cx.warnings);
+        warnings.extend(w.warnings);
         norm += s;
     }
     norm.case_changed = buf.case_changed;
@@ -859,5 +931,6 @@ pub fn normalise_ops(
     // a name the header lacks is refused where a record is encoded and a
     // VCF line passed through is copied as it is (docs/norm_ops.md), so
     // there are no htslib header lines to report
+    let warnings = crate::run::once_each(warnings);
     Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path, undeclared: Vec::new() })
 }

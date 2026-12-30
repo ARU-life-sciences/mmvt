@@ -122,6 +122,18 @@ struct QueryArgs {
     /// Print `.` for a tag the header does not define instead of failing
     #[arg(short = 'u', long = "allow-undef-tags")]
     allow_undef_tags: bool,
+    /// Only records for which the expression is true, and with FORMAT
+    /// fields only the samples for which it is, e.g. 'FMT/DP>10' (bcftools'
+    /// filter expressions: docs/expressions.md)
+    #[arg(short = 'i', long = "include", value_name = "EXPR", allow_hyphen_values = true, conflicts_with = "exclude")]
+    include: Option<String>,
+    /// Only records (and samples) for which the expression is false
+    #[arg(short = 'e', long = "exclude", value_name = "EXPR", allow_hyphen_values = true)]
+    exclude: Option<String>,
+    /// Print STR for each field of a sample -i/-e leaves out, instead of
+    /// leaving the sample out
+    #[arg(short = 'F', long = "print-filtered", value_name = "STR", allow_hyphen_values = true)]
+    print_filtered: Option<String>,
     /// Add no newline to a format that has none
     #[arg(short = 'N', long = "disable-automatic-newline")]
     no_newline: bool,
@@ -178,6 +190,9 @@ fn query(a: &QueryArgs) -> Result<()> {
         auto_newline: !a.no_newline,
         threads: a.threads(),
         chunk: a.chunk_bytes.unwrap_or(mmvt::QueryOpts::default().chunk),
+        include: a.include.clone(),
+        exclude: a.exclude.clone(),
+        print_filtered: a.print_filtered.clone(),
     };
     let s = mmvt::query_file(a.input(), a.output(), &opts)?;
     step!("{} records", fmt::count(s.records));
@@ -325,6 +340,14 @@ struct NormArgs {
     /// INFO tag (CHROM|POS|REF|ALT, with |N for the Nth ALT of a split)
     #[arg(long = "old-rec-tag", value_name = "TAG")]
     old_rec_tag: Option<String>,
+    /// Normalise only the records for which the expression is true (the
+    /// others are written as they are), e.g. 'TYPE="indel"'
+    /// (docs/expressions.md)
+    #[arg(short = 'i', long = "include", value_name = "EXPR", allow_hyphen_values = true, conflicts_with = "exclude")]
+    include: Option<String>,
+    /// Normalise only the records for which the expression is false
+    #[arg(short = 'e', long = "exclude", value_name = "EXPR", allow_hyphen_values = true)]
+    exclude: Option<String>,
     /// How far (bp) a record may move left and still be put back in order
     #[arg(short = 'w', long = "site-win", value_name = "INT", default_value_t = 1000)]
     site_win: i64,
@@ -681,6 +704,8 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         bcf,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
+        include: a.include.clone(),
+        exclude: a.exclude.clone(),
     };
     let s = match reference {
         Some(r) if ops.is_empty() => mmvt::normalise_file(a.input(), r, out, &opts)?,
@@ -690,9 +715,10 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let n = &s.norm;
     let some = |n: u64, what: &str| if n > 0 { format!(", {} {what}", fmt::count(n)) } else { String::new() };
     step!(
-        "{} records, {} realigned{}{}{}{}{}{}",
+        "{} records, {} realigned{}{}{}{}{}{}{}",
         fmt::count(n.total),
         fmt::count(n.changed),
+        some(n.filtered, "left as they are by -i/-e"),
         some(n.split, "split"),
         some(n.joined, "joined"),
         some(n.dup_removed, "duplicates removed"),

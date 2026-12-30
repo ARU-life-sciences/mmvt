@@ -44,6 +44,11 @@ pub(crate) enum Kind {
     GpToProb3,
     GtToHap,
     GtToHap2,
+    /// `%N_PASS(EXPR)` (the key is EXPR)
+    NPass,
+    /// an expression function, `%SUM(FMT/DP)`... (the key is the text up
+    /// to the first `)`)
+    Expr,
     /// text between tags (None: the end of a `[...]` block)
     Sep(Option<Vec<u8>>),
 }
@@ -85,7 +90,7 @@ fn fixed(name: &[u8]) -> Option<Kind> {
 }
 
 /// The `-i`/`-e` functions bcftools prints through query
-/// (`_SET_FILTER_EXPR`): not supported here.
+/// (`_SET_FILTER_EXPR`).
 fn filter_function(p: &[u8]) -> bool {
     const F: [&str; 28] = [
         "MAX(", "MIN(", "MEAN(", "MEDIAN(", "AVG(", "SUM(", "ABS(", "COUNT(", "STDEV(", "STRLEN(", "BINOM(", "PHRED(",
@@ -204,7 +209,7 @@ impl Parser<'_> {
         }
         if in_block {
             if filter_function(&f[start..]) {
-                bail!(unsupported(&f[start..]));
+                return self.filter_expr(start, true);
             }
             match name {
                 b"SAMPLE" => {
@@ -273,7 +278,7 @@ impl Parser<'_> {
             return Ok(q);
         }
         if filter_function(&f[start..]) {
-            bail!(unsupported(&f[start..]));
+            return self.filter_expr(start, false);
         }
         match name {
             b"ALT" => {
@@ -320,13 +325,42 @@ impl Parser<'_> {
                 }
             }
             b"FORMAT" => self.toks.push(Tok { kind: Kind::FormatAll, key: None, in_block: false, subscript: -1 }),
-            b"N_PASS" => bail!(unsupported(b"N_PASS")),
+            b"N_PASS" => {
+                // the text between the parentheses, which may nest
+                if at(q) != b'(' {
+                    bail!("could not parse the expression: {}", String::from_utf8_lossy(f));
+                }
+                let s = q + 1;
+                q = s;
+                let mut open = 1;
+                while at(q) != 0 && open > 0 {
+                    match at(q) {
+                        b'(' => open += 1,
+                        b')' => open -= 1,
+                        _ => {}
+                    }
+                    q += 1;
+                }
+                if q == s || open > 0 {
+                    return Err(self.err());
+                }
+                self.toks.push(Tok { kind: Kind::NPass, key: Some(f[s..q - 1].to_vec()), in_block: false, subscript: -1 });
+            }
             _ => {
                 let i = self.push(Kind::Info { defined: false }, name, false);
                 self.toks[i].subscript = subscript(f, &mut q);
             }
         }
         Ok(q)
+    }
+
+    /// `set_filter_expr`: an expression function at `start` (its name),
+    /// up to the first `)`.
+    fn filter_expr(&mut self, start: usize, in_block: bool) -> Result<usize> {
+        let Some(close) = memchr::memchr(b')', &self.f[start..]) else { return Err(self.err()) };
+        let key = self.f[start..=start + close].to_vec();
+        self.toks.push(Tok { kind: Kind::Expr, key: Some(key), in_block, subscript: -1 });
+        Ok(start + close + 1)
     }
 
     /// `parse_sep`: text up to the next `[`, `]` or `%`, with `\n`, `\t` and

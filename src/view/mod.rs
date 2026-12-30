@@ -32,8 +32,8 @@
 //!
 //! docs/view.md has what each option does and where mmvt differs.
 
-mod filter;
-mod rec;
+pub(crate) mod filter;
+pub(crate) mod rec;
 mod targets;
 
 pub use targets::{Overlap, Targets};
@@ -340,6 +340,11 @@ pub struct ViewOpts {
     pub genotype: Option<GtSelect>,
     /// `-f`: FILTER names, separated by commas (`.` for none)
     pub apply_filters: Option<String>,
+    /// `-i`: only records for which this expression is true
+    /// ([`crate::expr`])
+    pub include_expr: Option<String>,
+    /// `-e`: only records for which this expression is false
+    pub exclude_expr: Option<String>,
     /// `-t`/`-T`
     pub targets: Option<Targets>,
     /// threads: reading, filtering and compressing
@@ -379,6 +384,8 @@ impl Default for ViewOpts {
             phased: None,
             private: None,
             uncalled: None,
+            include_expr: None,
+            exclude_expr: None,
             genotype: None,
             apply_filters: None,
             targets: None,
@@ -416,13 +423,15 @@ impl ViewOpts {
             && self.genotype.is_none()
             && self.apply_filters.is_none()
             && self.targets.is_none()
+            && self.include_expr.is_none()
+            && self.exclude_expr.is_none()
     }
 }
 
 /// The text of `hdr` (BCF form, with IDX) with the `#CHROM` line cut
 /// after INFO (`samples` None) or after FORMAT followed by `samples`, as
 /// `bcf_hdr_subset` makes it; without FORMAT lines when `drop_format`.
-fn subset_text(hdr: &BcfHeader, samples: Option<&[&[u8]]>, drop_format: bool) -> Vec<u8> {
+pub(crate) fn subset_text(hdr: &BcfHeader, samples: Option<&[&[u8]]>, drop_format: bool) -> Vec<u8> {
     let text = hdr.to_text(true);
     let mut out = Vec::with_capacity(text.len());
     if !text.starts_with(b"##fileformat=") {
@@ -559,7 +568,17 @@ fn plan(mut hdr: BcfHeader, o: &ViewOpts, warnings: &mut Vec<String>) -> Result<
         }
         ids
     });
+    let filter = match (&o.include_expr, &o.exclude_expr) {
+        (Some(_), Some(_)) => bail!("Only one of -i or -e can be given."),
+        (Some(e), None) => Some((crate::expr::Filter::new(&hdr, e)?, false)),
+        (None, Some(e)) => Some((crate::expr::Filter::new(&hdr, e)?, true)),
+        (None, None) => None,
+    };
+    if let Some(w) = filter.as_ref().and_then(|(f, _)| f.comma_warning()) {
+        warnings.push(w.to_string());
+    }
     let mut p = Plan::new(hdr);
+    p.filter = filter;
     p.sub = sub;
     p.null = null;
     p.imap = imap;
@@ -682,6 +701,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
     let plan = &plan;
     let out_hdr = plan.out_hdr();
     let mut written = 0u64;
+    let mut once = HashSet::new();
     let mut read = 0u64;
     let mut all_warnings = warnings;
     let unit = if is_bcf { "records" } else { "lines" };
@@ -754,6 +774,9 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
             written += d.written;
             read += d.records;
             for w in d.warnings {
+                if crate::expr::once_kind(&w).is_some_and(|k| !once.insert(k)) {
+                    continue;
+                }
                 mmio::log::warn!("{w}");
                 all_warnings.push(w);
             }

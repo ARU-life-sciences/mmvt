@@ -20,7 +20,7 @@ pub(crate) const VCF_INS: u32 = 64;
 pub(crate) const VCF_DEL: u32 = 128;
 
 /// bcf_calc_ac's "printed only once" warning, once per process as there.
-static AC_WARNED: AtomicBool = AtomicBool::new(false);
+pub(crate) static AC_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// A byte of a C string (0 past its end), as htslib reads alleles.
 #[inline]
@@ -205,6 +205,8 @@ pub(crate) struct Scratch {
     ac_sub: Vec<i32>,
     alleles: Vec<u8>,
     pub warnings: Vec<String>,
+    /// the `-i`/`-e` expression's state, made at the first record
+    flt: Option<crate::expr::FilterState>,
 }
 
 /// vcfview's settings, resolved against the header.
@@ -238,6 +240,8 @@ pub(crate) struct Plan {
     /// FILTER numbers of `-f` (-1 for `.`); None: no filtering
     pub filter_ids: Option<Vec<i32>>,
     pub targets: Option<Targets>,
+    /// `-i`/`-e`: the expression, and whether it excludes
+    pub filter: Option<(crate::expr::Filter, bool)>,
     // dictionary numbers
     ac_id: Option<i32>,
     an_id: Option<i32>,
@@ -299,6 +303,7 @@ impl Plan {
             gt_any: None,
             gt_fmt: None,
             deep: false,
+            filter: None,
         }
     }
 
@@ -371,6 +376,14 @@ impl Plan {
             if let Some(f) = &self.exclude
                 && has_vtype(t, f)
             {
+                return Ok(Kept::Drop);
+            }
+        }
+        if let Some((f, exclude)) = &self.filter {
+            let st = s.flt.get_or_insert_with(|| f.state());
+            let pass = f.test(rec, &self.hdr, st)?;
+            s.warnings.extend(st.take_warnings());
+            if pass == *exclude {
                 return Ok(Kept::Drop);
             }
         }
