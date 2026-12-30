@@ -136,6 +136,22 @@ The bugs are written up in `notes/bcftools_repros.md`, each with a test named af
   and BCF: 306 runs, 300 the same, 6 failing in both, none different.
 - `dev/expr/fuzz_diff.sh`: random VCF and BCF files (`examples/expr_gen.rs`) and random
   expressions and query formats, through `view -i/-e` and `query` of both tools, mmvt on one and
-  three threads; see dev/README.md.
+  three threads; see dev/README.md. At 54613fc, 1,600 files (16 LSF tasks of 100 seeds, 120
+  records each) gave 216,000 cases: 149,274 the same, 60,341 failing in both at the same
+  record, 3,900 where bcftools crashed and mmvt stopped with an error, 2,485 refused by mmvt
+  (bcftools reads values it has not set), and none different.
 - `dev/golden/norm_m.sh` runs `norm -i/-e` with `-m`, `-d`, `-f -c`, `--old-rec-tag` and
   `-c C` against bcftools.
+
+## Speed
+
+`dev/bench/expr.sh` times bcftools against mmvt on 2 million random records with 2 samples and
+200,000 with 100, as BGZF and BCF, with a site expression and a per-sample one in `view -i`,
+`query -i`, query's functions with `%N_PASS`, and `norm -m- -i`
+(dev/bench/results/2026-12-30-expr-bcftools1.25.tsv, one LSF job on an 8-core node). Every output
+is bcftools' byte for byte, at `-j 1` and `-j 8`. On one thread mmvt takes 0.45 to 1.64 times
+bcftools' wall time (median of the 20 pairs about 1.1); the node was busy, and the same rows in an
+earlier run differed by up to twofold. On 8 threads it is 2.6 to 9.1 times faster than bcftools,
+which has no threads for these commands. Peak memory is 11 to 17 MB on one thread and 70 to 153
+MB on 8 (bcftools: 3 to 5 MB). With a filter, mmvt reads each VCF record whole as bcftools does,
+so `query -i` does not get the speed-up that `query` without one has (docs/query.md).
