@@ -140,12 +140,12 @@ rm -f mu.bcf bu.bcf bb.bcf
 V="$BCFTOOLS view --no-version"
 run "bcftools view --threads 8, BGZF VCF to BCF" cv.bcf $V --threads 8 in.vcf.gz -Ob -o cv.bcf
 check cv.bcf view
-run "mmvt view -j 8, BGZF VCF to BCF" mcv.bcf $MMVT view -q --no-provenance -j 8 in.vcf.gz -o mcv.bcf
+run "mmvt view -j 8, BGZF VCF to BCF" mcv.bcf $MMVT view --quiet --no-provenance -j 8 in.vcf.gz -o mcv.bcf
 check mcv.bcf view
 rm -f cv.bcf mcv.bcf
 run "bcftools view --threads 8, BCF to BGZF VCF" cb.vcf.gz $V --threads 8 in.bcf -Oz -o cb.vcf.gz
 check cb.vcf.gz viewvcf
-run "mmvt view -j 8, BCF to BGZF VCF" mcb.vcf.gz $MMVT view -q --no-provenance -j 8 in.bcf -o mcb.vcf.gz
+run "mmvt view -j 8, BCF to BGZF VCF" mcb.vcf.gz $MMVT view --quiet --no-provenance -j 8 in.bcf -o mcb.vcf.gz
 check mcb.vcf.gz viewvcf
 rm -f cb.vcf.gz mcb.vcf.gz cpu.txt
 

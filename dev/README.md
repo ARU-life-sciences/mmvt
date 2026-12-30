@@ -137,3 +137,26 @@ differ`. Seeds 1000 to 1719 at 3,000 records and 5000 to 5079 at 30,000 (16 jobs
 hang or huge allocation): 16 seeds of 400,000 inputs, 0 panics. `bench.sh` times 1,000 random
 regions and three large ones on the benchmark data of `bench/run.sh`. Results:
 `bench/results/*regions*`.
+
+## golden/view.sh, bench/view.sh: view's subsetting and filtering
+
+```sh
+cargo build --release --bin mmvt --example gen_view --example bench_vcf
+cargo build --profile fuzz --example fuzz_view
+BCFTOOLS=... dev/golden/view.sh 1 100                    # KEEP=1 keeps failing seeds
+BCFTOOLS=... dev/bench/view.sh GENOME.fa.gz WORKDIR      # in an 8-core job
+target/fuzz/examples/fuzz_view --seed 1 --iters 30000 a.vcf b.vcf   # ERRORS=1: error kinds
+```
+
+`examples/gen_view` writes a VCF (0 to 11 samples, or `--samples N`; ploidy 1 to 3, every INFO
+and FORMAT number and type, AC/AN right, wrong or missing, gVCF and symbolic ALTs, breakends) and
+random option sets with sample and targets files. `view.sh` runs each set through bcftools view and
+mmvt view, VCF and BCF in, VCF and `-O u` out, at 1 thread and at 3 threads on small chunks, and
+prints `N checks (M with output compared), K differ`. `fuzz_view` corrupts VCF and BCF and runs
+random option sets through `mmvt::view::view_file`: no panic or hang, and it counts outputs that
+can't be read back. `bench/view.sh` times bcftools against mmvt `-j 1` and `-j 8` for `-s` (10 of
+100 samples), `-v snps -m2 -M2` and `-c 1`, BGZF VCF to VCF and BCF to `-O u`, and compares
+every output with bcftools'. Results: docs/view.md. `REGIONS=1 dev/golden/view.sh` sorts and indexes
+each input (BGZF VCF with a `.tbi`, BCF with a `.csi`) and adds a random `-r` or `-R` to each option
+set, to check regions combined with the options: seeds 1000 to 1199, 30 sets each, 48,000 checks, 0
+differ.

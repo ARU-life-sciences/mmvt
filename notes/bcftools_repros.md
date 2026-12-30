@@ -5,7 +5,8 @@ are written so that they can be pasted into a comment on
 https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on 2026-12-29, while
 porting htslib's BCF reading and writing and checking mmvt's reader against `bcftools view` and
 `bcftools query`. BCF-08 and BCF-09 were found on 2026-12-29 too, while porting `bcftools view -r/-R`
-(htslib's synced reader and tabix iterator; docs/regions.md). None of them has been posted upstream;
+(htslib's synced reader and tabix iterator; docs/regions.md), and BCF-10 and BCF-11 while porting
+`bcftools view`'s subsetting and filtering (docs/view.md). None of them has been posted upstream;
 this file is the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
@@ -50,6 +51,13 @@ htslib develop: `tbx.c` (last changed by d599d5ab, 2026-09-10) still ends a reco
 |SVLEN|`, and `bcf_sr_regions_init()` in `synced_bcf_reader.c` (last changed by 581099d8,
 2026-09-30) still takes an empty string list without the check the file path has. Read, not run.
 
+**Upstream check, BCF-10 and BCF-11** (issues and PRs of samtools/bcftools, open and closed,
+searched 2026-12-29 with `gh search` for "view -g samples", "genotype -s view het", "view genotype
+subset", "view -g", "nsamples subset gt_type", "trim-unseen-allele", "trim unseen allele samples",
+"Problem updating genotypes", "bcf_remove_allele_set view -A", "view -A subset", "view -s -A", PRs
+"trim-unseen"). Neither is reported. Related: bcftools#2586 (closed: the option's name in the
+documentation).
+
 ## Summary
 
 | ID | bug | reproduced | suggest an issue | upstream |
@@ -63,6 +71,8 @@ htslib develop: `tbx.c` (last changed by d599d5ab, 2026-09-10) still ends a reco
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase | yes | yes (low) | none |
 | BCF-08 | `view -r` misses a `<DEL>` sized by SVLEN at its last base in VCF.gz (tabix ends it one base short), finds it in BCF | yes | yes (low) | none |
 | BCF-09 | `view -r ''` (or `-r ','`) crashes with a segmentation fault | yes | yes (low) | none |
+| BCF-10 | `view -s LIST -g het` reads genotypes past the samples kept | yes | yes | none |
+| BCF-11 | `view -s LIST -A` stops with "Problem updating genotypes" | yes | yes (low), with BCF-10 | none |
 
 ---
 
@@ -517,5 +527,101 @@ Expected: "Failed to read the regions" and exit status 255, as for an empty regi
 
 mmvt diverges: an empty list is an error, exit 1 (docs/divergences.md; `tests/regions.rs`,
 `cli::errors_as_bcftools`).
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-10: `view -s LIST -g` reads genotypes past the samples kept
+
+**Suggested title:** view -g after -s tests GT values beyond the subset samples
+
+`subset_vcf()` subsets the record (`bcf_subset()`) and then tests `-g` with
+`for (i=0; i<bcf_hdr_nsamples(args->hdr); i++) bcf_gt_type(gt_fmt, i, ...)` (`vcfview.c:366` at
+1.25). `args->hdr` is the input header, so the loop runs over the input's three samples while the
+record holds one: it reads the bytes after `s1`'s GT (here the DP field's key and type bytes) as two
+more genotypes, one of which looks het. `s1` is 0/0, yet the record passes `-g het` and fails
+`-g ^het`. Keeping every sample gives the right answer. Suggested fix: loop to `line->n_sample`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\ts3\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\t.\tGT:DP\t0/0:5\t0/0:6\t0/0:7\n'
+} > in.vcf
+bcftools --version | head -1
+echo "-- -g het: s1 is 0/0, so no record should be written"
+bcftools view --no-version -H -s s1 -g het in.vcf
+echo "-- -g ^het: the record should be written"
+bcftools view --no-version -H -s s1 -g ^het in.vcf
+echo "-- the same with all three samples kept"
+bcftools view --no-version -H -s s1,s2,s3 -g het in.vcf
+bcftools view --no-version -H -s s1,s2,s3 -g ^het in.vcf
+```
+
+Observed (bcftools 1.25; the record is written for `-g het` and not for `-g ^het`):
+
+```
+bcftools 1.25
+-- -g het: s1 is 0/0, so no record should be written
+chr1	10	.	A	G	.	PASS	AC=0;AN=2	GT:DP	0/0:5
+-- -g ^het: the record should be written
+-- the same with all three samples kept
+chr1	10	.	A	G	.	PASS	AC=0;AN=6	GT:DP	0/0:5	0/0:6	0/0:7
+```
+
+Expected: nothing for `-s s1 -g het`, the record for `-s s1 -g ^het`.
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-11: `view -s LIST -A` stops with "Problem updating genotypes"
+
+**Suggested title:** view -A after -s removes the unseen allele with the full header and fails
+
+`-a` trims alleles with the subset header (`bcf_trim_alleles(args->hsub ? args->hsub : args->hdr,
+line)`, `vcfview.c:446`), but `-A` calls `bcf_remove_allele_set(args->hdr, line, rm_set)`
+(`vcfview.c:457`) with the input header. htslib reads the genotypes with that header's sample count
+(three), from a record that has been cut to one sample, so it reads past it, finds an allele index of
+7 and stops. Without `-s`, or keeping every sample, the `<*>` allele is removed as it should be.
+Suggested fix: pass `args->hsub ? args->hsub : args->hdr`, as `-a` does.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Depths">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\ts3\n'
+printf 'chr1\t10\t.\tA\tG,<*>\t.\tPASS\t.\tGT:AD\t0/1:1,2,0\t1/1:0,3,0\t0/0:5,0,0\n'
+} > in.vcf
+bcftools --version | head -1
+echo "-- -A alone"
+bcftools view --no-version -H -A in.vcf
+echo "-- -s s1,s2,s3 -A (every sample kept)"
+bcftools view --no-version -H -s s1,s2,s3 -A in.vcf
+echo "-- -s s1 -A"
+bcftools view --no-version -H -s s1 -A in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+-- -A alone
+chr1	10	.	A	G	.	PASS	.	GT:AD	0/1:1,2	1/1:0,3	0/0:5,0
+-- -s s1,s2,s3 -A (every sample kept)
+chr1	10	.	A	G	.	PASS	AC=3;AN=6	GT:AD	0/1:1,2	1/1:0,3	0/0:5,0
+-- -s s1 -A
+[E::bcf_remove_allele_set] Problem updating genotypes at chr1:10 [ al<nR_ori && map[al]>=-1 :: al=7,nR_ori=3,map[al]=-1 ]
+[subset_vcf] Error: failed to trim the unobserved allele at chr1:10
+exit 255
+```
+
+Expected: `chr1	10	.	A	G	.	PASS	AC=1;AN=2	GT:AD	0/1:1,2` for `-s s1 -A`.
 
 Reproduced: **yes** (1.25). Upstream: none.

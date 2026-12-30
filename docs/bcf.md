@@ -22,10 +22,10 @@ decompression. `mmvt view` converts between VCF and BCF as `bcftools view --no-v
 
   BCF levels are htslib's (`-O b6` is libdeflate level 7, as in htslib's table). `-O u5` is an
   error, as bcftools makes it. `-O z -o x.vcf` writes plain VCF, as bcftools does.
-- **`mmvt view [-o OUT] [-O v|z|b|u] [FILE]`** converts only: every record is read and written
-  again as htslib does, so VCF to VCF gives htslib's formatting. No filtering or region options.
-  It exists so that any VCF or BCF can be turned into what bcftools would write, and it is the
-  test hook for the encoder and formatter (`dev/golden/bcf.sh`).
+- **`mmvt view [-o OUT] [-O v|z|b|u] [FILE]`** converts: every record is read and written
+  again as htslib does, so VCF to VCF gives htslib's formatting. It exists so that any VCF or BCF
+  can be turned into what bcftools would write, and it is the test hook for the encoder and
+  formatter (`dev/golden/bcf.sh`). Its subsetting and filtering options are in docs/view.md.
 - `mmvt norm` adds its `##mm=` provenance line to a BCF header too (`--no-provenance` to leave it
   out). Index BCF with `bcftools index` (`.csi`); mmbt will index BCF later.
 

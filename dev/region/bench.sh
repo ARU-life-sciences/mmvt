@@ -57,7 +57,7 @@ run() { # LABEL OUT COMMAND...
     done
 }
 B="$BCFTOOLS view --no-version -Ov"
-M="$MMVT view -q --no-provenance -O v"
+M="$MMVT view --quiet --no-provenance -O v"
 for in in in.vcf.gz in.bcf; do
     for q in r1000 R1000 large; do
         case $q in

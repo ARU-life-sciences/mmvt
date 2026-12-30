@@ -46,6 +46,9 @@ one contig at a time, in the file's order.
 As in bcftools, only one of `-r` and `-R` counts: the last one given, read as a file if `-R`
 appeared anywhere. Regions after the input file are joined into one list when neither is given.
 
+The regions combine with `view`'s subsetting and filtering options (`-s`, `-v`, `-c`, `-t` and the
+rest, docs/view.md): the regions pick the records, then the options run on them, as in bcftools.
+
 `--regions-overlap` decides which records a region keeps (bcftools' option, the same names):
 
 - `pos` (or 0): records whose POS is in a region.

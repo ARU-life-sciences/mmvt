@@ -90,3 +90,20 @@ these differences, each tested in `tests/regions.rs` (`cli::errors_as_bcftools`)
 mmvt copies one bcftools 1.25 bug here: tabix ends a `<DEL>` sized by SVLEN one base before htslib's
 record length, so `-r` at its last base finds it in BCF but not in the same data as VCF.gz
 (BCF-08; test `bcf_08_svlen_extent_differs_between_vcf_and_bcf`).
+
+## mmvt view and bcftools view
+
+`mmvt view --no-provenance` with bcftools view's subsetting and filtering options writes what
+`bcftools view --no-version` 1.25 writes, except here (docs/view.md has the details):
+
+- **`-g` after `-s` or `-S`** reads the genotypes of the samples kept. bcftools reads past them
+  (BCF-10 in `notes/bcftools_repros.md`); test `bcf_10_genotype_filter_reads_the_samples_kept`.
+- **`-A` after `-s` or `-S`** removes the unseen allele, where bcftools stops with "Problem updating
+  genotypes" (BCF-11); test `bcf_11_trim_unseen_allele_after_subsetting`.
+- **`-s` with `-S`, `-t` with `-T`** are refused; bcftools reads the value given last, as a file
+  once `-S` or `-T` has been given anywhere.
+- **`-v`, `-q`** are `--types` and `--min-af`; logging is `--verbose` and `--quiet`. No `-V` for
+  the version.
+- **A targets file with an index beside it** is refused (bcftools reads it through the index).
+- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
+  (docs/regions.md) combine with these options: the regions pick the records, then the options run.

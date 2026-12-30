@@ -27,6 +27,8 @@
 //! - [`region`] reads the records of an indexed BGZF VCF or BCF that lie
 //!   in some regions, as `bcftools view -r`/`-R` picks them
 //!   ([`Reader::query`], [`convert_regions`]).
+//! - [`view`] subsets samples and filters records as `bcftools view` does
+//!   (the `mmvt view` command's options), VCF or BCF in and out.
 //!
 //! ```
 //! use mmvt::{Header, Record, Writer, WriterOpts};
@@ -63,6 +65,7 @@ pub mod region;
 pub mod run;
 pub mod sort;
 pub mod text;
+pub mod view;
 pub mod writer;
 
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};

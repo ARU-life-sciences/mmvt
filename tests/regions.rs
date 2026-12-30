@@ -221,7 +221,7 @@ mod cli {
         for (i, c) in cases.iter().enumerate() {
             let threads = if i % 5 == 0 { "4" } else { "1" };
             let o = mmvt()
-                .args(["view", "--no-provenance", "-q", "-j", threads, "--regions-overlap", &c.overlap, &c.option, &c.arg, &c.file])
+                .args(["view", "--no-provenance", "--quiet", "-j", threads, "--regions-overlap", &c.overlap, &c.option, &c.arg, &c.file])
                 .output()
                 .unwrap();
             let what = format!("view --regions-overlap {} {} {:?} {}", c.overlap, c.option, c.arg, c.file);
@@ -244,7 +244,7 @@ mod cli {
         for (ot, name) in [("u", "q.bcf"), ("b", "q.bcf.gz"), ("z", "q.vcf.gz")] {
             let out = tmp.join(name);
             let o = mmvt()
-                .args(["view", "--no-provenance", "-q", "-O", ot, "-o"])
+                .args(["view", "--no-provenance", "--quiet", "-O", ot, "-o"])
                 .arg(&out)
                 .args(["-r", "chr1:150-850,chr2", "r.bcf"])
                 .output()
@@ -262,7 +262,7 @@ mod cli {
     #[test]
     fn errors_as_bcftools() {
         let run = |args: &[&str]| {
-            let o = mmvt().args(["view", "-q"]).args(args).output().unwrap();
+            let o = mmvt().args(["view", "--quiet"]).args(args).output().unwrap();
             (o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned())
         };
         let (code, err) = run(&["-r", "chr1", "r.vcf"]);
@@ -281,7 +281,7 @@ mod cli {
         assert_eq!(code, Some(1));
         assert!(err.contains("could not load index"), "{err}");
         // a seek error: the records before it are written, then exit 1
-        let o = mmvt().args(["view", "-q", "--no-provenance", "-r", "chr2,chr1:-5", "r.vcf.gz"]).output().unwrap();
+        let o = mmvt().args(["view", "--quiet", "--no-provenance", "-r", "chr2,chr1:-5", "r.vcf.gz"]).output().unwrap();
         assert_eq!(o.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&o.stderr).contains("could not seek: chr1:-5--5"));
         assert_eq!(String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.starts_with('#')).count(), 1);
@@ -290,7 +290,7 @@ mod cli {
     #[test]
     fn the_last_of_r_and_big_r_counts() {
         let ids = |args: &[&str]| {
-            let o = mmvt().args(["view", "-q", "--no-provenance"]).args(args).output().unwrap();
+            let o = mmvt().args(["view", "--quiet", "--no-provenance"]).args(args).output().unwrap();
             assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
             String::from_utf8(o.stdout)
                 .unwrap()
@@ -303,12 +303,48 @@ mod cli {
         // given at all
         assert_eq!(ids(&["-r", "chr2", "-R", "R2.tsv", "r.vcf.gz"]), ["end_before", "colon"]);
         assert_eq!(ids(&["-R", "R2.tsv", "-r", "chr1", "-r", "chr2", "-R", "R0.tsv", "r.vcf.gz"]), ["chr2_10"]);
-        let o = mmvt().args(["view", "-q", "-R", "R2.tsv", "-r", "chr2", "r.vcf.gz"]).output().unwrap();
+        let o = mmvt().args(["view", "--quiet", "-R", "R2.tsv", "-r", "chr2", "r.vcf.gz"]).output().unwrap();
         assert_eq!(o.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&o.stderr).contains("regions file chr2"));
         // regions after the file, when there is no -r or -R; a name with a
         // colon needs braces (HLA:1 is position 1 of HLA)
         assert_eq!(ids(&["r.vcf.gz", "chr2", "HLA:1"]), ["chr2_10"]);
         assert_eq!(ids(&["r.vcf.gz", "chr2", "{HLA:1}"]), ["chr2_10", "colon"]);
+    }
+
+    /// -r and -R pick the records, then view's subsetting and filtering
+    /// options run on them; the records kept are bcftools 1.25's, on VCF.gz
+    /// and BCF alike.
+    #[test]
+    fn regions_combine_with_filters() {
+        let out = |args: &[&str]| {
+            let o = mmvt().args(["view", "--quiet", "--no-provenance"]).args(args).output().unwrap();
+            assert!(o.status.success(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap().lines().filter(|l| !l.starts_with('#')).map(str::to_string).collect::<Vec<_>>()
+        };
+        let ids = |args: &[&str]| out(args).iter().map(|l| l.split('\t').nth(2).unwrap().to_string()).collect::<Vec<_>>();
+        for f in ["r.vcf.gz", "r.bcf"] {
+            assert_eq!(ids(&["-r", "chr1", "-v", "snps", f]), ["snp", "snp2", "end_dot", "far"], "{f}");
+            assert_eq!(ids(&["-R", "R.tsv", "-V", "indels", f]), ["snp", "del_end", "gvcf", "far", "chr2_10"], "{f}");
+            assert_eq!(ids(&["-r", "chr1:100-450", "-s", "s1", "-g", "^het", f]), ["ref_only"], "{f}");
+            assert!(ids(&["-r", "chr1:100-450", "--regions-overlap", "variant", "-m3", f]).is_empty(), "{f}");
+            assert_eq!(
+                ids(&["-r", "chr1,chr2", "-c", "1", f]),
+                ["snp", "del9", "del_end", "del_svlen", "ins", "snp2", "multi", "dup", "ins_sv", "end_dot", "end_before", "far", "farther", "chr2_10"],
+                "{f}"
+            );
+            // bcftools view -H -r chr1:600-1000 -G -a
+            assert_eq!(
+                out(&["-r", "chr1:600-1000", "-G", "-a", f]),
+                [
+                    "chr1\t500\tgvcf\tA\t.\t.\t.\tEND=600;AN=2",
+                    "chr1\t700\tmulti\tACG\tA,AC\t.\t.\tAC=1,1;AN=2",
+                    "chr1\t800\tdup\tA\t<DUP>\t.\t.\tSVLEN=50;AC=1;AN=2",
+                    "chr1\t900\tins_sv\tA\t<INS>\t.\t.\tSVLEN=500;AC=1;AN=2",
+                    "chr1\t1000\tend_dot\tA\tC\t.\t.\tEND=.;AC=1;AN=2",
+                ],
+                "{f}"
+            );
+        }
     }
 }

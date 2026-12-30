@@ -141,16 +141,16 @@ fn bcf_through_pipes_and_names() {
     let o = mmvt().args(["norm", "-q", "--no-provenance", "-c", "w", "-O", "u", "-f"]).arg(&r).arg(bcf_data("in.bcf")).output().unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
     assert!(o.stdout.starts_with(&[0x1f, 0x8b]), "-O u is BGZF (level 0)");
-    let mut c = mmvt().args(["view", "-q", "--no-provenance", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut c = mmvt().args(["view", "--quiet", "--no-provenance", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     c.stdin.take().unwrap().write_all(&o.stdout).unwrap();
     let v = c.wait_with_output().unwrap();
     assert!(v.status.success());
     assert!(v.stdout == std::fs::read(bcf_data("expected.w.vcf")).unwrap(), "norm -O u | view -");
     // a .bcf name writes BCF, which reads back to the same VCF
     let out = tmp("cli-out.bcf");
-    let o = mmvt().args(["view", "-q", "--no-provenance", "-o"]).arg(&out).arg(bcf_data("v44.vcf")).output().unwrap();
+    let o = mmvt().args(["view", "--quiet", "--no-provenance", "-o"]).arg(&out).arg(bcf_data("v44.vcf")).output().unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
-    let o = mmvt().args(["view", "-q", "--no-provenance"]).arg(&out).output().unwrap();
+    let o = mmvt().args(["view", "--quiet", "--no-provenance"]).arg(&out).output().unwrap();
     assert!(o.stdout == std::fs::read(bcf_data("expected.v44.view.vcf")).unwrap());
     std::fs::remove_file(&out).unwrap();
     // FORMAT XX is not in the header
@@ -158,7 +158,7 @@ fn bcf_through_pipes_and_names() {
     let mut v = std::fs::read(bcf_data("v44.vcf")).unwrap();
     v.extend_from_slice(b"chr1\t5\t.\tA\tG\t.\t.\t.\tXX\t1\t1\t1\t1\t1\n");
     std::fs::write(&bad, v).unwrap();
-    let o = mmvt().args(["view", "-q", "-O", "u"]).arg(&bad).output().unwrap();
+    let o = mmvt().args(["view", "--quiet", "-O", "u"]).arg(&bad).output().unwrap();
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o.stderr).contains("FORMAT XX is not in the header"), "{}", text(&o.stderr));
     std::fs::remove_file(&bad).unwrap();

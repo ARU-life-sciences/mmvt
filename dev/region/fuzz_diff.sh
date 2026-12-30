@@ -33,7 +33,7 @@ check() {
     local ot=${OTS[$((RANDOM % 4))]} j=$((RANDOM % 2 ? 4 : 1))
     "$B" view --no-version -O "$ot" "$@" "$f" "${AFTER[@]}" > b.out 2> b.err
     local be=$?
-    "$M" view --no-provenance -q -j $j -O "$ot" "$@" "$f" "${AFTER[@]}" > m.out 2> m.err
+    "$M" view --no-provenance --quiet -j $j -O "$ot" "$@" "$f" "${AFTER[@]}" > m.out 2> m.err
     local me=$?
     checks=$((checks + 1))
     if [ "$ot" = z ] || [ "$ot" = b ]; then
