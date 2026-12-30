@@ -703,8 +703,42 @@ fn fill_fast(fmts: &mut [Fmt], s: &[u8], nsamples: usize) -> bool {
     let n = s.len();
     let at = |p: usize| if p < n { s[p] } else { b'\t' };
     let mut p = 0usize;
+    let gt_first = fmts[0].is_gt;
     for m in 0..nsamples {
         let mut j = 0usize;
+        // the commonest GTs of all, two alleles of one digit or `.` (`0|1`,
+        // `1/1`, `./.`), read at once into what the loop below makes of
+        // them: an allele's code (0 for `.`) shifted, both with the phase
+        // mark between them, max_g 2, max_l 3
+        if gt_first && fmts[0].stride >= 2 && p + 3 <= n {
+            let (a, c, b) = (GT_CODE[s[p] as usize], s[p + 1], GT_CODE[s[p + 2] as usize]);
+            let t = at(p + 3);
+            if a != u8::MAX
+                && b != u8::MAX
+                && matches!(c, b'|' | b'/')
+                && ((t == b'\t' && nf == 1) || (t == b':' && nf > 1))
+            {
+                let f = &mut fmts[0];
+                let ph = u32::from(c == b'|');
+                let w = &mut f.words[m * f.stride..(m + 1) * f.stride];
+                w[0] = u32::from(a) << 1 | ph;
+                w[1] = u32::from(b) << 1 | ph;
+                w[2..].fill(INT32_END as u32);
+                f.max_g = f.max_g.max(2);
+                f.max_l = f.max_l.max(3);
+                if t == b':' {
+                    // on to the second field
+                    p += 4;
+                    j = 1;
+                } else {
+                    if p + 3 >= n && m + 1 < nsamples {
+                        return false;
+                    }
+                    p += 4;
+                    continue;
+                }
+            }
+        }
         loop {
             let f = &mut fmts[j];
             let start = p;
@@ -900,6 +934,19 @@ fn tag_id_at(hdr: &BcfHeader, ids: &mut Vec<u32>, i: usize, k: &[u8]) -> Option<
     ids[i] = id as u32;
     Some(id)
 }
+
+/// A one-character GT allele's code before the phase bit: `.` 0, a digit
+/// its value plus one; `u8::MAX` for anything else.
+const GT_CODE: [u8; 256] = {
+    let mut t = [u8::MAX; 256];
+    t[b'.' as usize] = 0;
+    let mut d = 0;
+    while d < 10 {
+        t[(b'0' + d) as usize] = d + 1;
+        d += 1;
+    }
+    t
+};
 
 /// The value of the ASCII digits at `s[p..]`, and where they end (nine at
 /// most are summed; callers refuse more).
@@ -1327,5 +1374,90 @@ mod tests {
         assert!(ok > 20000 && failed > 2000, "{ok} encoded, {failed} refused");
         assert!(fast.fast_lines > 8000, "{} lines read the fast way", fast.fast_lines);
         assert_eq!(exact.fast_lines, 0);
+    }
+
+    #[test]
+    fn diploid_genotypes_read_at_once_match_the_exact_path() {
+        // GT alone or first, mostly two one-digit alleles (read at once by
+        // fill_fast), among GTs it reads allele by allele or refuses
+        let head = |v: &str| {
+            BcfHeader::parse(
+                format!(
+                    "##fileformat=VCFv{v}\n##contig=<ID=c1,length=100>\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">\n##FORMAT=<ID=I,Number=.,Type=Integer,Description=\"i\">\n\
+##FORMAT=<ID=S,Number=1,Type=String,Description=\"s\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\tc\n"
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        let hdrs = [head("4.2"), head("4.4")];
+        let odd = ["0", "./.", ".|.", "0|.", ".|1", "10|1", "1|10", "0|1|2", "1/2/3", "|0|1", "0||1", "0|", "x|1", "", "0 |1"];
+        let fmts = ["GT", "GT:I", "GT:S", "GT:I:S", "I:GT"];
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let (mut fast, mut exact) = (Encoder::new(), Encoder::new());
+        exact.exact = true;
+        let (mut ok, mut failed) = (0, 0);
+        for _ in 0..30000 {
+            let hdr = &hdrs[rnd(8) / 7];
+            let fmt = fmts[rnd(fmts.len())];
+            let nf = fmt.split(':').count();
+            let mut line = format!("c1\t5\t.\tA\tC,G\t.\t.\t.\t{fmt}");
+            let ncol = match rnd(25) {
+                0 => 2,
+                1 => 4,
+                _ => 3,
+            };
+            for _ in 0..ncol {
+                line.push('\t');
+                let mut parts: Vec<String> = Vec::new();
+                for key in fmt.split(':') {
+                    parts.push(match key {
+                        "GT" if rnd(6) > 0 => {
+                            let sep = if rnd(3) == 0 { '/' } else { '|' };
+                            format!("{}{sep}{}", rnd(10), rnd(10))
+                        }
+                        "GT" => odd[rnd(odd.len())].to_string(),
+                        "I" => ["3", "1,2", ".", "-7"][rnd(4)].to_string(),
+                        _ => ["ab", ".", "x,y"][rnd(3)].to_string(),
+                    });
+                }
+                // now and then a sample with fewer fields, or a stray colon
+                match rnd(20) {
+                    0 if nf > 1 => {
+                        parts.truncate(1 + rnd(nf - 1));
+                    }
+                    1 => parts.push(String::new()),
+                    _ => {}
+                }
+                line += &parts.join(":");
+            }
+            if rnd(40) == 0 {
+                line.push('\t');
+            }
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            let ra = fast.encode(hdr, line.as_bytes(), &mut a);
+            let rb = exact.encode(hdr, line.as_bytes(), &mut b);
+            match (ra, rb) {
+                (Ok(()), Ok(())) => {
+                    assert_eq!(a, b, "{line:?}");
+                    ok += 1;
+                }
+                (Err(x), Err(y)) => {
+                    assert_eq!(x.to_string(), y.to_string(), "{line:?}");
+                    failed += 1;
+                }
+                (x, y) => panic!("{line:?}: fast {x:?}, exact {y:?}"),
+            }
+        }
+        assert!(ok > 20000 && failed > 1000, "{ok} encoded, {failed} refused");
+        assert!(fast.fast_lines > 10000, "{} lines read the fast way", fast.fast_lines);
     }
 }
