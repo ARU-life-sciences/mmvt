@@ -112,3 +112,33 @@ dev/bench/bcf.sh GENOME.fa.gz WORKDIR 10000000   # in a 16-core job, BCFTOOLS se
 BCF in and VCF out, VCF in and BCF out, BCF in and out (`-O b`, `-O u`) and `view` both ways, for
 bcftools with and without `--threads 8` and mmvt at `-j 1` and `-j 8`: medians of 3 runs, peak
 anonymous memory, every output compared with bcftools'. Results: `bench/results/`.
+
+## query/fuzz_diff.sh: mmvt query against bcftools query
+
+```sh
+cargo build --release --bin mmvt --example reader_gen --example query_gen
+# copy mmvt, reader_gen, query_gen and bcftools 1.25 into BIN, then as LSF arrays:
+bq -a 1-8 -m 1G -t 3h -J qdiff_vcf -- "ARM=vcf $PWD/dev/query/fuzz_diff.sh BIN '\$((LSB_JOBINDEX*1000))' 1000"
+bq -a 1-8 -m 1G -t 3h -J qdiff_bcf -- "ARM=bcf $PWD/dev/query/fuzz_diff.sh BIN '\$((LSB_JOBINDEX*1000+100000))' 1000"
+```
+
+Each seed is a random VCF from `reader_gen` (0 to 4 samples; undefined tags in the VCF arm, BCF
+from `bcftools view -Ob`/`-Ou` in the BCF arm) and 20 random formats and options from
+`query_gen`, run through `bcftools query` and `mmvt query` at `-j 1` and `-j 3`. The rules are in
+the script's header; it prints `N cases, ... M differ` per array task. VCFv4.4 files get a check of
+`%GT`, `%TGT` and `%IUPACGT` against `bcftools view`'s GT instead (BCF-07). Robustness:
+`cargo build --profile fuzz --example query_gen`, then `query_gen --run FILE --seed S --n N
+--garbage` puts random and garbled formats through the library at 1 and 3 threads and counts
+panics and thread differences.
+
+## bench/query.sh: mmvt query timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/query.sh GENOME.fa.gz WORKDIR   # in an 8-core job, BCFTOOLS set
+```
+
+`bcftools query` against `mmvt query -j 1` and `-j 8` on the inputs of `bench/reader.sh` (10M
+records with 2 samples, 1M with 100; BGZF and BCF), with the GT-only format and every field:
+medians of 3 runs, and each output's md5 against bcftools'. Results:
+`bench/results/*query*.tsv`.
