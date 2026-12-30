@@ -148,3 +148,25 @@ every `-m` (docs/sort.md). It differs in:
 - **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
   the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
   differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
+
+## mmvt query
+
+`mmvt query -f FORMAT` prints what `bcftools query -f FORMAT` (1.25) prints, byte for byte, but
+in these cases, each with a test in `tests/query.rs` and a reproduction in
+`notes/bcftools_repros.md`:
+
+- **A left-out GT (BCF-04)** prints `.` in `%GT`, `%TGT`, `%IUPACGT` and `%FORMAT`, not `-65`.
+  `%LINE` keeps bcftools' `-65`.
+- **An empty FORMAT String (BCF-06)** prints `.`; bcftools leaves the whole sample out of `[...]`.
+- **VCFv4.4's leading phase (BCF-07)** is kept in `%GT`, `%TGT`, `%IUPACGT` and `%FORMAT`, as
+  `bcftools view` writes it (`|0/1`); bcftools query drops it.
+- **`-H` with `%LINE` (BCF-20)** prints the records without a header line; bcftools fails.
+- **`-s` keeping no sample (BCF-21)**: the samples stay out; bcftools brings them back after a
+  record with an undefined tag.
+- **`%_GT_TO_PROB3`, `%_PL_TO_PROB3`, `%_GP_TO_PROB3` from VCF (BCF-22)** print as from BCF;
+  bcftools fails unless the format has another FORMAT field.
+
+bcftools' undefined behaviour (`%_GT_TO_HAP2` at a haploid site with GT last in FORMAT, `%RSX` of
+a one-character ID, `%_GT_TO_HAP` with no sample at the start of a line), BCF records mmvt reads
+as text, invalid empty sample columns, errors and exit status: see docs/query.md, which also lists
+the bcftools behaviour mmvt copies (BCF-23 among it).

@@ -76,6 +76,112 @@ enum Cmd {
     /// concat does
     #[command(after_help = cli_sort::CONCAT_HELP)]
     Concat(ConcatArgs),
+    /// Print fields of each record in a format of your own (bcftools query)
+    #[command(after_help = QUERY_HELP)]
+    Query(QueryArgs),
+}
+
+const QUERY_HELP: &str = "\
+Examples:
+  mmvt query -f '%CHROM\\t%POS\\t%REF\\t%ALT[\\t%GT]\\n' calls.vcf.gz
+  mmvt query -H -f '%CHROM:%POS %INFO/DP{0}[ %SAMPLE=%AD]\\n' -s a,b calls.bcf
+  mmvt query -l calls.vcf.gz
+
+The format is bcftools query's: %CHROM %POS %POS0 %END %END0 %ID %REF %ALT %ALT{N} %FIRST_ALT
+%QUAL %FILTER %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX, INFO tags as %TAG or %INFO/TAG (with
+{N} for one value), %INFO for the whole column, %FORMAT for FORMAT and the samples; in [...], once
+per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %PBINOM(TAG); and %_GT_TO_PROB3,
+%_PL_TO_PROB3, %_GP_TO_PROB3, %_GT_TO_HAP, %_GT_TO_HAP2. \\n and \\t are newline and tab. Output
+is what bcftools 1.25 prints, byte for byte, but for the cases docs/query.md lists (a GT keeps
+VCFv4.4's leading phase, an empty FORMAT string prints `.`). Not supported: -i/-e, -r/-R/-t/-T,
+several files, and the expression functions (%SUM(...), N_PASS(...), ...).";
+
+#[derive(clap::Args)]
+struct QueryArgs {
+    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
+    file: Option<PathBuf>,
+    /// The format, as bcftools query -f (see below)
+    #[arg(short = 'f', long, value_name = "FORMAT", allow_hyphen_values = true)]
+    format: Option<String>,
+    /// Print a header line naming the fields (-HH: without the [N] numbers)
+    #[arg(short = 'H', long = "print-header", action = clap::ArgAction::Count)]
+    print_header: u8,
+    /// List the samples (those of -s/-S if given) and stop
+    #[arg(short = 'l', long = "list-samples")]
+    list_samples: bool,
+    /// Samples to print in [...], comma-separated, in this order; ^ before
+    /// the list prints all but these
+    #[arg(short = 's', long, value_name = "LIST", conflicts_with = "samples_file", allow_hyphen_values = true)]
+    samples: Option<String>,
+    /// As -s, from a file of one name a line (^FILE: all but these)
+    #[arg(short = 'S', long = "samples-file", value_name = "FILE", allow_hyphen_values = true)]
+    samples_file: Option<String>,
+    /// Pass over -s/-S samples the header lacks instead of failing
+    #[arg(long)]
+    force_samples: bool,
+    /// Print `.` for a tag the header does not define instead of failing
+    #[arg(short = 'u', long = "allow-undef-tags")]
+    allow_undef_tags: bool,
+    /// Add no newline to a format that has none
+    #[arg(short = 'N', long = "disable-automatic-newline")]
+    no_newline: bool,
+    /// Write to FILE instead of stdout (plain text, whatever the name)
+    #[arg(short = 'o', long, alias = "output-file", value_name = "FILE")]
+    output: Option<PathBuf>,
+    /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
+    #[arg(short = 'j', long)]
+    threads: Option<usize>,
+    /// Bytes of input per chunk handed to a thread
+    #[arg(long, hide = true, value_name = "BYTES")]
+    chunk_bytes: Option<usize>,
+}
+
+impl QueryArgs {
+    fn threads(&self) -> usize {
+        self.threads.filter(|&n| n > 0).unwrap_or_else(mmio::default_threads)
+    }
+
+    fn input(&self) -> &Path {
+        self.file.as_deref().unwrap_or(Path::new("-"))
+    }
+
+    fn output(&self) -> &Path {
+        self.output.as_deref().unwrap_or(Path::new("-"))
+    }
+}
+
+fn query(a: &QueryArgs) -> Result<()> {
+    use std::io::Write;
+    let samples = match (&a.samples, &a.samples_file) {
+        (Some(s), _) => Some(mmvt::SampleList { list: s.clone(), is_file: false }),
+        (None, Some(f)) => Some(mmvt::SampleList { list: f.clone(), is_file: true }),
+        (None, None) => None,
+    };
+    if a.list_samples {
+        let names = mmvt::query::list_file_samples(a.input(), samples.as_ref(), a.force_samples)?;
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        for n in names {
+            writeln!(out, "{n}")?;
+        }
+        out.flush()?;
+        return Ok(());
+    }
+    let Some(format) = &a.format else {
+        bail!("give the format with -f, as for bcftools query (e.g. -f '%CHROM\\t%POS[\\t%GT]\\n')");
+    };
+    let opts = mmvt::QueryOpts {
+        format: format.clone(),
+        header: a.print_header,
+        samples,
+        force_samples: a.force_samples,
+        allow_undef_tags: a.allow_undef_tags,
+        auto_newline: !a.no_newline,
+        threads: a.threads(),
+        chunk: a.chunk_bytes.unwrap_or(mmvt::QueryOpts::default().chunk),
+    };
+    let s = mmvt::query_file(a.input(), a.output(), &opts)?;
+    step!("{} records", fmt::count(s.records));
+    Ok(())
 }
 
 const VIEW_HELP: &str = "\
@@ -677,6 +783,8 @@ fn main() {
             };
             ("concat", a.threads(), inputs, a.output.clone(), a.no_provenance, a.provenance_full)
         }
+        // text output: no header to carry provenance
+        Cmd::Query(a) => ("query", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), true, false),
     };
     if let Some(log) = cli.log.file() {
         let clash = inputs.iter().chain(output.iter()).any(|f| same_file(log, f));
@@ -692,7 +800,7 @@ fn main() {
         .inputs(inputs.iter().filter(|p| p.as_os_str() != "-"));
     let level = match &cli.cmd {
         Cmd::Norm(a) => mmio::log::Level::from_flags(cli.log.verbose + a.verbose_short, cli.log.quiet || a.quiet_short),
-        Cmd::View(_) | Cmd::Sort(_) | Cmd::Concat(_) => cli.log.level(),
+        Cmd::View(_) | Cmd::Sort(_) | Cmd::Concat(_) | Cmd::Query(_) => cli.log.level(),
     };
     let run_log = mmio::log::init(
         mmio::log::config!()
@@ -717,6 +825,7 @@ fn main() {
         Cmd::View(a) => view(a, &prov),
         Cmd::Sort(a) => cli_sort::sort(a, &prov),
         Cmd::Concat(a) => cli_sort::concat(a, &inputs, &prov),
+        Cmd::Query(a) => query(a),
     };
     match r {
         Ok(()) => drop(run_log),

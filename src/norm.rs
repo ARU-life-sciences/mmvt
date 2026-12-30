@@ -831,14 +831,16 @@ pub(crate) fn set_alt_case(alt: &mut [u8], lower: bool) -> bool {
 
 // htslib's variant types (vcf.h)
 const VCF_REF: u32 = 0;
-const VCF_SNP: u32 = 1;
-const VCF_MNP: u32 = 2;
+pub(crate) const VCF_SNP: u32 = 1;
+pub(crate) const VCF_MNP: u32 = 2;
 const VCF_INDEL: u32 = 4;
 const VCF_OTHER: u32 = 8;
 const VCF_BND: u32 = 16;
 const VCF_OVERLAP: u32 = 32;
 const VCF_INS: u32 = 64;
 const VCF_DEL: u32 = 128;
+/// The types `bcf_get_variant_types` reports (not VCF_INS or VCF_DEL).
+pub(crate) const ORIG_VAR_TYPES: u32 = VCF_SNP | VCF_MNP | VCF_INDEL | VCF_OTHER | VCF_BND | VCF_OVERLAP;
 
 /// htslib 1.25's `bcf_set_variant_type`: the type of ALT `a` against REF
 /// `r`. Used here for breakends (single ones, `.A` and `A.`, too) and `*`.

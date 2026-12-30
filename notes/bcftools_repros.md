@@ -1,13 +1,14 @@
 # bcftools norm bug reproductions
 
-Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-14) and for three
+Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-23) and for three
 `bcftools concat` bugs (BCF-40 to BCF-42). BCF-01 and BCF-02 are written so that they can be pasted
 into a comment on https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on
 2026-12-29, while porting htslib's BCF reading and writing and checking mmvt's reader against
 `bcftools view` and `bcftools query`. BCF-08 and BCF-09 were found on 2026-12-29 too, while porting
 `bcftools view -r/-R` (htslib's synced reader and tabix iterator; docs/regions.md), BCF-10 and
 BCF-11 while porting `bcftools view`'s subsetting and filtering (docs/view.md), BCF-12 to BCF-14
-while porting `norm -m +` (joining records; docs/norm_ops.md), and BCF-40 to BCF-42 on 2026-12-29
+while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 while porting
+`bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), and BCF-40 to BCF-42 on 2026-12-29
 and 2026-12-30, while porting `bcftools concat` (docs/concat.md). None of them has been posted
 upstream; this file is the record.
 
@@ -72,6 +73,13 @@ on develop (`vcfnorm.c:1901` there). Related: #245 (closed 2015: an assertion in
 assertion on the number of values in `merge_format_numeric`, since relaxed to accept one value,
 the case BCF-13 mishandles).
 
+**Upstream check, BCF-20 to BCF-23** (issues and PRs of samtools/bcftools, searched 2026-12-29
+with `gh search` for "query print-header LINE", "query -H %LINE", "cannot write to standard
+output", "query sample subset", "Undefined tags in the header, cannot proceed in the sample subset
+mode", "GT_TO_PROB3", "PL_TO_PROB3", "prob3", "Error parsing GT tag", "GT_TO_HAP2", "_GT_TO_HAP",
+"hap2"). None of the four is reported. Related to BCF-21: #470 and #326 (closed: `view -s`
+refusing undefined tags in sample subset mode, the refusal query lacks).
+
 **Upstream check, BCF-40 to BCF-42** (issues and PRs of samtools/bcftools, open and closed,
 searched 2026-12-30 with `gh search issues` for "concat not sorted", "concat \"not sorted\"",
 "concat unsorted", "concat prev_pos", "concat order check", "concat bcf output vcf", "concat -o
@@ -101,6 +109,10 @@ error("Failed to read ...")`.
 | BCF-12 | `norm -m +` corrupts the heap joining a record without FORMAT/GT (1 to 3 samples) | yes | no (fixed on develop) | fixed by bc9ba9ce (develop); related: #245 |
 | BCF-13 | `norm -m +` reads past its buffer for a haploid Number=G FORMAT field of one value | yes | yes | related: #282 |
 | BCF-14 | `norm -m + -f --old-rec-tag` crashes (segfault) when it joins realigned records | yes | no (fixed on develop) | fixed by b4a756d1 (develop) |
+| BCF-20 | `query -H` with `%LINE` fails ("cannot write to standard output") and prints nothing | yes | yes (low) | none |
+| BCF-21 | `query -s` keeping no sample brings the samples back after an undefined tag | yes | yes (low) | related: #470, #326 |
+| BCF-22 | `query` `%_GT_TO_PROB3`/`%_PL_TO_PROB3`/`%_GP_TO_PROB3` fail on VCF without another FORMAT field | yes | yes | none |
+| BCF-23 | `query` `%_GT_TO_HAP2` at all-haploid sites reads the next sample's GT, and past the GT data | yes | yes | none |
 | BCF-40 | `concat` of VCF to a `.bcf` name without `-O b` writes VCF lines in a BCF file, exit 0 | yes | yes | none |
 | BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
 | BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
@@ -801,6 +813,189 @@ Expected: the joined record with the first record's tag, `1	5	.	G	GCA,GCACA	.	.	
 which mmvt writes (docs/divergences.md).
 
 Reproduced: **yes** (1.25). Upstream: fixed on develop by b4a756d1 (2026-11-20); not reported.
+
+---
+
+## BCF-20: `query -H` with `%LINE` fails and prints nothing
+
+**Suggested title:** query -H fails with "cannot write to standard output" when the format has %LINE
+
+`convert_header()` writes no header for a format with `%LINE` (`convert.c:1723` at 1.25: it
+returns at the first `T_LINE`). `query_vcf()` then writes the empty header with
+`fwrite(str.s, str.l, 1, out)` and treats the return value 0, which `fwrite` gives for a
+zero-length write, as a failure (`vcfquery.c:130`). So `-H` (or `-HH`) with any format that has
+`%LINE` exits 255 before printing a record. Suggested fix: skip the write when `str.l` is 0, as
+the record loop does (`vcfquery.c:171`).
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT\t0/1\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '%POS %LINE' in.vcf; echo "exit $?"
+bcftools query -H -f '%POS %LINE' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+5 chr1	5	.	A	G	.	PASS	.	GT	0/1
+exit 0
+[query_vcf] Error: cannot write to standard output
+exit 255
+```
+
+Expected: the record, with no header line (or a header line), and exit 0.
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-21: `query -s` keeping no sample brings the samples back after an undefined tag
+
+**Suggested title:** query -s with no sample kept prints all samples after a record with an undefined tag
+
+With `-s ^s1,s2` leaving out every sample, `bcftools query` prints no sample, until a record with
+a FILTER, INFO or contig the header lacks. htslib then adds a dummy header line and calls
+`bcf_hdr_sync()`, which rebuilds the sample list from the header and so undoes the subset: from
+that record on, `%LINE` (and `%FORMAT`) print every sample. `bcftools view -s` refuses this case
+("Undefined tags in the header, cannot proceed in the sample subset mode", the check behind #470
+and #326); `query` has no such check. Suggested fix: the same check in `query`, or keep the subset
+through `bcf_hdr_sync()`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT\t0/1\t1/1\n'
+printf 'chr1\t6\t.\tA\tG\t.\tq10\t.\tGT\t0/0\t0/1\n'
+printf 'chr1\t7\t.\tA\tG\t.\tPASS\t.\tGT\t1/1\t0/0\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -s ^s1,s2 -f '%POS [ %SAMPLE=%GT] | %LINE\n' in.vcf 2>&1; echo "exit $?"
+bcftools view --no-version -H -s ^s1,s2 in.vcf 2>&1; echo "exit $?"
+```
+
+Observed (bcftools 1.25; records 6 and 7 have both samples):
+
+```
+bcftools 1.25
+[W::vcf_parse_filter] FILTER 'q10' at chr1:6 is not defined in the header
+[W::vcf_parse_filter] Missing headers may cause later processing to fail
+5  | chr1	5	.	A	G	.	PASS	.
+6  | chr1	6	.	A	G	.	q10	.	GT	0/0	0/1
+7  | chr1	7	.	A	G	.	PASS	.	GT	1/1	0/0
+exit 0
+Warn: subsetting has removed all samples
+[W::vcf_parse_filter] FILTER 'q10' at chr1:6 is not defined in the header
+[W::vcf_parse_filter] Missing headers may cause later processing to fail
+Undefined tags in the header, cannot proceed in the sample subset mode.
+exit 255
+```
+
+Expected: no sample columns in any record (or an error, as from `view`).
+
+Reproduced: **yes** (1.25). Upstream: none; related: #470, #326.
+
+---
+
+## BCF-22: `%_GT_TO_PROB3`, `%_PL_TO_PROB3` and `%_GP_TO_PROB3` fail on VCF without another FORMAT field
+
+**Suggested title:** query %_GT_TO_PROB3 / %_PL_TO_PROB3 / %_GP_TO_PROB3 fail on VCF input ("Error parsing GT tag")
+
+`convert_init()` asks htslib to unpack FORMAT (`max_unpack |= BCF_UN_FMT`) for `%GT`, `%LINE`,
+`[%TAG]` and the other FORMAT fields, but not for `T_GT_TO_PROB3`, `T_PL_TO_PROB3` and
+`T_GP_TO_PROB3` (`convert.c:1434`). From VCF, htslib then stops parsing before FORMAT
+(`vcf.c:4240`), `bcf_get_genotypes()` finds no GT and the handler errors
+(`process_gt_to_prob3()`, `convert.c:724`). From BCF, or with any FORMAT field in the format, the
+same records print. Suggested fix: add `convert->max_unpack |= BCF_UN_FMT` to the three cases.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Likelihoods">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:PL\t0/1:20,0,30\t1/1:90,30,0\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '%POS%_GT_TO_PROB3\n' in.vcf; echo "exit $?"
+bcftools query -f '%POS%_PL_TO_PROB3\n' in.vcf; echo "exit $?"
+bcftools query -f '%POS%_GT_TO_PROB3 [%GT]\n' in.vcf; echo "exit $?"
+bcftools view -Ob -o in.bcf in.vcf
+bcftools query -f '%POS%_GT_TO_PROB3\n' in.bcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+Error parsing GT tag at chr1:5
+exit 255
+Error parsing PL tag at chr1:5
+exit 255
+5 0 1 0 0 0 1 0/11/1
+exit 0
+5 0 1 0 0 0 1
+exit 0
+```
+
+Expected: `5 0 1 0 0 0 1` from the VCF too.
+
+Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-23: `%_GT_TO_HAP2` at all-haploid sites reads the next sample's GT, and past the GT data
+
+**Suggested title:** query %_GT_TO_HAP2 reads out of bounds when every genotype at a site is haploid
+
+`process_gt_to_hap2()` (`convert.c:1049`) steps through the GT values `fmt_gt->n` at a time and
+reads `ptr[1]` for every sample. When every GT at the site is haploid, `n` is 1, so `ptr[1]` is
+the next sample's GT, and for the last sample the byte after the GT values: the type byte of the
+next FORMAT key (0x11, read as a phased allele 7), or past the record when GT is the last field.
+The haploid case `ptr[1]==bcf_int8_vector_end` ("0 -> 0|0") is only reached when some sample at
+the site is diploid. Below, three haploid samples `0`, `1`, `0` print `0 1 1 0 0 7` instead of
+`0 0 1 1 0 0`. Suggested fix: when `fmt_gt->n == 1`, treat `ptr[1]` as `bcf_int8_vector_end`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\ts3\n'
+printf 'chr1\t5\t.\tA\tG\t.\tPASS\t.\tGT:DP\t0:5\t1:6\t0:7\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '[%SAMPLE=%GT ]\n' in.vcf
+bcftools query -f '%_GT_TO_HAP2\n' in.vcf
+bcftools query -s s1 -f '%_GT_TO_HAP2\n' in.vcf
+bcftools view -Ob -o in.bcf in.vcf
+bcftools query -f '%_GT_TO_HAP2\n' in.bcf
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+s1=0 s2=1 s3=0 
+0 1 1 0 0 7
+0 7
+0 1 1 0 0 7
+```
+
+Expected: `0 0 1 1 0 0`, and `0 0` with `-s s1`.
+
+Reproduced: **yes** (1.25). Upstream: none.
 
 ---
 
