@@ -64,7 +64,7 @@ pub use gt::{GT_END, Genotypes, Gt, gt_allele_of, gt_is_phased};
 pub use record::{FormatField, InfoFields, RecordView, Sample, SampleFields, Samples};
 pub use value::{Field, FieldFloats, FieldInts, Info, InfoFloats, InfoInts};
 
-use crate::bcf::{BcfReader, BcfRecord, format_record};
+use crate::bcf::{BcfReader, format_record};
 use crate::header::{FormatKey, Header, InfoKey, Number, Type};
 use crate::text::VcfText;
 use anyhow::{Context, Result, anyhow, bail};
@@ -772,36 +772,54 @@ impl Cursor {
 
     /// A BCF record (`raw`, its bytes), read and checked as htslib reads
     /// it. Read from its values, or as the VCF text bcftools writes for it
-    /// when its values would not give what that text gives.
+    /// when its values would not give what that text gives. Most records
+    /// take one walk ([`bcf::BcfCtx::fast`]); the rest, and every error,
+    /// the general way.
     fn view_bcf<'a>(&'a mut self, meta: &'a Meta, raw: &'a mut [u8], line_no: u64, record_no: u64) -> Result<RecordView<'a>> {
         let bm = meta.bcf.as_deref().expect("a BCF");
-        let rec = BcfRecord::parse_mut_once(raw, &bm.hdr, bm.gt_phasing).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
-        if rec.n_sample() != meta.n_samples {
-            let chrom = usize::try_from(rec.rid()).ok().and_then(|r| bm.hdr.contig_name(r)).unwrap_or(b"");
-            bail!(
-                "record {record_no}: {}:{}: {} samples, but the header has {}",
-                String::from_utf8_lossy(chrom),
-                rec.pos() + 1,
-                rec.n_sample(),
-                meta.n_samples
-            );
-        }
         let Cursor { text, bcf, slow } = self;
-        if bcf.fill(&rec, bm) || bm.as_text || bm.odd {
-            slow.clear();
-            format_record(&rec, &bm.hdr, slow).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
+        if bcf.fast(raw, bm, meta.n_samples).is_none() && bcf_general(bcf, slow, meta, raw, record_no)? {
             let slow: &'a Vec<u8> = slow;
             return text.view(meta, slow, line_no, record_no);
         }
-        bcf.set(&rec, bm);
+        let raw: &'a [u8] = raw;
+        let bcf: &'a bcf::BcfCtx = bcf;
+        let rec = bcf.record(raw);
         let f = record::Fixed {
             ends: [0; 9],
             pos: (rec.pos() + 1) as u64,
             contig: usize::try_from(rec.rid()).ok().and_then(|r| bm.contig(r)),
         };
-        let bcf: &'a bcf::BcfCtx = bcf;
-        Ok(RecordView { line: rec.raw(), f, meta, fmt: None, bcf: Some(bcf), line_no, record_no })
+        Ok(RecordView { line: raw, f, meta, fmt: None, bcf: Some(bcf), line_no, record_no })
     }
+}
+
+/// A BCF record [`bcf::BcfCtx::fast`] does not take: read and checked as
+/// htslib reads it, then kept in `bcf` to read from its values (false), or
+/// formatted into `slow` as the VCF text bcftools writes for it (true).
+/// Out of line, so the common record's code stays small.
+#[cold]
+#[inline(never)]
+fn bcf_general(bcf: &mut bcf::BcfCtx, slow: &mut Vec<u8>, meta: &Meta, raw: &mut [u8], record_no: u64) -> Result<bool> {
+    let bm = meta.bcf.as_deref().expect("a BCF");
+    let rec = bcf.parse(raw, bm).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
+    if rec.n_sample() != meta.n_samples {
+        let chrom = usize::try_from(rec.rid()).ok().and_then(|r| bm.hdr.contig_name(r)).unwrap_or(b"");
+        bail!(
+            "record {record_no}: {}:{}: {} samples, but the header has {}",
+            String::from_utf8_lossy(chrom),
+            rec.pos() + 1,
+            rec.n_sample(),
+            meta.n_samples
+        );
+    }
+    if bcf.fill(&rec, bm) || bm.as_text || bm.odd {
+        slow.clear();
+        format_record(&rec, &bm.hdr, slow).map_err(|e| anyhow!("record {record_no}: {e:#}"))?;
+        return Ok(true);
+    }
+    bcf.set(&rec, bm);
+    Ok(false)
 }
 
 impl TextCursor {

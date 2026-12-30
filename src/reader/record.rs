@@ -249,6 +249,9 @@ impl<'a> RecordView<'a> {
         if c == b"." || name.is_empty() {
             return None;
         }
+        if c.len() > 64 {
+            return self.info_far(c, name);
+        }
         let mut rest = c;
         loop {
             let (entry, more) = match memchr(b';', rest) {
@@ -267,6 +270,40 @@ impl<'a> RecordView<'a> {
             }
             rest = more?;
         }
+    }
+
+    /// [`RecordView::info`] on a long INFO column (`c`): the name is
+    /// searched for (memmem), and an occurrence counts where an entry starts
+    /// with it and it is the entry's key. The same answer as walking the
+    /// entries: every `;` ends an entry, so an occurrence after one (or at
+    /// the start) is where an entry starts, and the first that is the key is
+    /// the first entry with that key. A name holding `;` is no entry's key.
+    fn info_far(&self, c: &'a [u8], name: &[u8]) -> Option<Info<'a>> {
+        if memchr(b';', name).is_some() {
+            return None;
+        }
+        let n = name.len();
+        let mut from = 0;
+        while let Some(i) = memchr::memmem::find(&c[from..], name) {
+            let i = from + i;
+            if i == 0 || c[i - 1] == b';' {
+                let key = &c[i..i + n];
+                match c.get(i + n) {
+                    None | Some(b';') => return Some(self.meta.info_of(key, None)),
+                    Some(b'=') => {
+                        let v = &c[i + n + 1..];
+                        let v = match memchr(b';', v) {
+                            Some(j) => &v[..j],
+                            None => v,
+                        };
+                        return Some(self.meta.info_of(key, Some(v)));
+                    }
+                    Some(_) => {}
+                }
+            }
+            from = i + 1;
+        }
+        None
     }
 
     /// INFO field `key`.
@@ -776,6 +813,87 @@ mod tests {
         assert_eq!(read_pos(b"4611686018427387904"), None);
         assert_eq!(read_pos(b"5x"), None);
         assert_eq!(read_pos(b"-5"), None);
+    }
+
+    /// `info(name)` on long INFO columns (searched with memmem) finds what
+    /// walking the entries finds: the first entry whose key is the name, its
+    /// value up to the next `;`. 3,000 seeded records, names that are
+    /// prefixes of other keys or inside values, `=` in values, empty
+    /// entries, Flags, and names holding `;` or `=`.
+    #[test]
+    fn info_by_name_on_long_columns_walks_as_entries() {
+        use crate::reader::{Reader, ReaderOpts};
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        let pool: [&str; 12] = ["AF", "AF_afr", "AC", "AC_XX", "nhomalt", "vep", "F", "DP", "A", "AFX", "X_AF", "faf95"];
+        let mut vcf = String::from("##fileformat=VCFv4.3\n");
+        for (i, n) in pool.iter().enumerate() {
+            let (num, ty) = if i % 3 == 0 { ("0", "Flag") } else if i % 3 == 1 { ("A", "Float") } else { (".", "String") };
+            vcf.push_str(&format!("##INFO=<ID={n},Number={num},Type={ty},Description=\"x\">\n"));
+        }
+        vcf.push_str("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+        let mut cols = Vec::new();
+        for r in 0..3000 {
+            let mut c = String::new();
+            for e in 0..3 + rnd(30) {
+                if e > 0 {
+                    c.push(';');
+                }
+                match rnd(10) {
+                    0 => {}
+                    1 => c.push_str(pool[rnd(12) as usize]),
+                    2 => c.push_str(&format!("{}={}", pool[rnd(12) as usize], pool[rnd(12) as usize])),
+                    3 => c.push_str(&format!("{}=a={}", pool[rnd(12) as usize], rnd(9))),
+                    4 => c.push_str(&format!("Z{}={}", pool[rnd(12) as usize], rnd(99))),
+                    _ => c.push_str(&format!("{}={}.{}", pool[rnd(12) as usize], rnd(9), rnd(999))),
+                }
+            }
+            if c.is_empty() {
+                c.push_str("DP=1");
+            }
+            vcf.push_str(&format!("chr1\t{}\t.\tA\tC\t.\t.\t{c}\n", r + 1));
+            cols.push(c);
+        }
+        let walk = |c: &[u8], name: &[u8]| -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+            if c == b"." || name.is_empty() {
+                return None;
+            }
+            for e in c.split(|&b| b == b';') {
+                if let Some(t) = e.strip_prefix(name) {
+                    if t.is_empty() {
+                        return Some((name.to_vec(), None));
+                    }
+                    if t[0] == b'=' {
+                        return Some((name.to_vec(), Some(t[1..].to_vec())));
+                    }
+                }
+            }
+            None
+        };
+        let mut r = Reader::from_reader(std::io::Cursor::new(vcf), &ReaderOpts::default()).unwrap();
+        let (mut i, mut long, mut found) = (0, 0, 0);
+        let odd: [&[u8]; 5] = [b"AF;AC", b"AF=0", b"Z", b"", b"vep;"];
+        while let Some(rec) = r.next().unwrap() {
+            let c = cols[i].as_bytes();
+            assert_eq!(rec.info_column(), c);
+            if c.len() > 64 {
+                long += 1;
+            }
+            for name in pool.iter().map(|n| n.as_bytes()).chain(odd) {
+                let got = rec.info(name).map(|f| (f.name().to_vec(), f.raw().map(<[u8]>::to_vec)));
+                let want = walk(c, name);
+                found += got.is_some() as usize;
+                assert_eq!(got, want, "{:?} in {:?}", String::from_utf8_lossy(name), cols[i]);
+            }
+            i += 1;
+        }
+        assert_eq!(i, 3000);
+        assert!(long > 1500 && found > 10_000, "{long} long, {found} found");
     }
 
     #[test]

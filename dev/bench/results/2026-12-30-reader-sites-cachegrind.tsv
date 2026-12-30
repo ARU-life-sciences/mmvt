@@ -1,0 +1,28 @@
+# cachegrind instruction counts (valgrind --tool=cachegrind --cache-sim=no) of examples/reader_bench MODE FILE -j 1, job 867423: 2cc0128 against 5cfd1b6 (BCF INFO text and the first eight columns from CHROM to INFO alone), the same node, one run each
+# inputs: c2/c100 as in 2026-12-29-reader-cachegrind.tsv (200,000 records of 2 samples, 20,000 of 100); kg_phased: the first 300 records of the 1000 Genomes 30x phased chr22 VCF (3,202 samples, GT; 2026-12-29-real-checks.tsv names the file), kgp.bcf the same as bcftools 1.25 -Ob
+# reader_bench fields reads a String INFO through Info::str() or raw(): on BCF that formatted the whole record (every sample's GT) before 5cfd1b6; checksums are the same for both builds
+input	mode	instr_2cc0128	instr_5cfd1b6	change_pct	checksum
+c2.vcf	count	223779924	223782916	+0.0	000000ff232a6250
+c2.vcf	gt	321776682	321778282	+0.0	00000000000623ed
+c2.vcf	fields	756254031	754455979	-0.2	2a5cbe3276cc0aef
+c2.vcf.gz	count	365724847	365725296	+0.0	000000ff232a6250
+c2.vcf.gz	gt	463719613	463721929	+0.0	00000000000623ed
+c2.vcf.gz	fields	898035110	896294260	-0.2	2a5cbe3276cc0aef
+c2.bcf	count	391596966	391599341	+0.0	000000ff232a6250
+c2.bcf	gt	461598386	461599951	+0.0	00000000000623ed
+c2.bcf	fields	834324430	834781812	+0.1	2a5cbe3276cc0aef
+c100.vcf	count	45487175	45490657	+0.0	0000001981457bbe
+c100.vcf	gt	388494031	388496689	+0.0	00000000001ebb32
+c100.vcf	fields	1437922067	1426026213	-0.8	c096237afaacb504
+c100.vcf.gz	count	261317672	261319596	+0.0	0000001981457bbe
+c100.vcf.gz	gt	604325331	604327659	+0.0	00000000001ebb32
+c100.vcf.gz	fields	1653756399	1641822733	-0.7	c096237afaacb504
+c100.bcf	count	186133016	186134149	+0.0	0000001981457bbe
+c100.bcf	gt	402873936	402876473	+0.0	00000000001ebb32
+c100.bcf	fields	1384879619	1390800451	+0.4	c096237afaacb504
+kg_phased.vcf.gz	count	29619972	29623757	+0.0	00000000bc6e53d1
+kg_phased.vcf.gz	gt	162954279	162959772	+0.0	0000000000003ddd
+kg_phased.vcf.gz	fields	326315644	326362759	+0.0	b0c812328f15908b
+kgp.bcf	count	36070035	36073576	+0.0	00000000bc6e53d1
+kgp.bcf	gt	138661033	138665839	+0.0	0000000000003ddd
+kgp.bcf	fields	576133472	243587420	-57.7	b0c812328f15908b

@@ -1,0 +1,20 @@
+# BCFs written by other bcftools/htslib builds, read by mmvt (aa2088a) as bcftools 1.25 reads them: dev/reader/old_bcf.sh, job 859238 (16 tasks x 50 seeds, seeds 701000..716049 in steps of 1000, 300 records per VCF), 2026-12-29
+# per seed one VCF (reader_gen --defined, gen_vcf plain, --rich, --rich --bad by turns), written as BCF (view -Ob, stdin to stdout) by each writer; per BCF: reader_check view/query/raw x 1 and 3 threads x values/--bcf-text = reader_check on the VCF bcftools 1.25 writes from it; reader_check view/query = bcftools 1.25 view/query of that VCF; mmvt view (VCF, -O u) = bcftools 1.25 view (VCF, -Ou); for gen_vcf sets mmvt norm -f ref.fa = bcftools 1.25 norm (same bytes, or both fail at the same record)
+# writers: 1.9 (htslib 1.9) and 1.10.2 (bcftools 1.10.2-11-gecfe4e3, htslib 1.10.2-12-gd807564) from /software/check/bionic-x86_64 (team152, team170 builds); 1.19.1-spack (bcftools 1.19, htslib 1.19.1, spack); 1.20-container (biocontainers bcftools/1.20--h8b25389_0 via shpc); the rest /software/badger/module-builds/bcftools/VERSION (1.22.1 uses htslib 1.22.2, 1.22.2 uses htslib 1.22.3)
+# bytes_differ: BCFs whose uncompressed bytes differ from bcftools 1.25's for the same VCF; not_fixpoint: BCFs whose VCF from bcftools 1.25 reads back otherwise (htslib 1.9 stores integers in BCF's reserved range, which 1.25 prints and reads back from text as missing; mmvt reads them as missing, docs/reader.md)
+# not_written: VCFs the writer refused (1.19.1 to 1.21.2 refuse VCF 4.4 prefixed phasing such as |0/1: "Couldn't read GT data"; 1.22 and later read it); refused_by_both: BCFs bcftools 1.25 refuses (none: every writer wrote valid BCF)
+writer	seeds	bcfs	bytes_differ	not_fixpoint	records	differ	refused_by_both	not_written
+1.9	800	795	795	395	205009	0	0	5
+1.10.2	800	795	747	0	205009	0	0	5
+1.19.1-spack	800	747	699	0	190609	0	0	53
+1.20-container	800	747	699	0	190609	0	0	53
+1.20	800	747	699	0	190609	0	0	53
+1.21	800	747	699	0	190609	0	0	53
+1.21.1	800	747	699	0	190609	0	0	53
+1.21.2	800	747	699	0	190609	0	0	53
+1.22	800	795	659	0	205009	0	0	5
+1.22.1	800	795	659	0	205009	0	0	5
+1.22.2	800	795	659	0	205009	0	0	5
+1.23.1	800	795	0	0	205009	0	0	5
+1.23.2	800	795	0	0	205009	0	0	5
+1.24	800	795	0	0	205009	0	0	5

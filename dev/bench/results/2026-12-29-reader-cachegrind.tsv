@@ -1,0 +1,22 @@
+# cachegrind instruction counts (valgrind --tool=cachegrind --cache-sim=no) of examples/reader_bench MODE FILE -j 1; jobs 858001 (239d906), 858002 (0.1.1, 36d605c), 859710 (aa2088a, this branch)
+# inputs: the first 200,000 records of s2 (2 samples) and 20,000 of s100 (100 samples) from dev/bench/reader.sh's inputs (examples/bench_vcf --seed 1 on ilAbrGrou1.hap1.1), as plain VCF, BGZF VCF (bcftools 1.25 -Oz) and BCF (-Ob)
+# 239d906 cannot read BCF (NA); checksums are reader_bench's, the same for every build and input of a sample count and mode
+input	mode	instr_239d906	instr_0.1.1	instr_aa2088a	change_vs_0.1.1_pct	change_vs_239d906_pct	checksum
+c2.vcf	count	220994596	223578008	223783963	+0.1	+1.3	000000ff232a6250
+c2.vcf	gt	319591107	321574650	321780400	+0.1	+0.7	00000000000623ed
+c2.vcf	fields	857576041	913134596	756256668	-17.2	-11.8	2a5cbe3276cc0aef
+c2.vcf.gz	count	361512619	365465504	365727766	+0.1	+1.2	000000ff232a6250
+c2.vcf.gz	gt	460164482	463518020	463723669	+0.0	+0.8	00000000000623ed
+c2.vcf.gz	fields	999121914	1054430170	897717209	-14.9	-10.1	2a5cbe3276cc0aef
+c2.bcf	count	NA	536161144	391603003	-27.0	NA	000000ff232a6250
+c2.bcf	gt	NA	606160291	461600400	-23.8	NA	00000000000623ed
+c2.bcf	fields	NA	983729889	834382540	-15.2	NA	2a5cbe3276cc0aef
+c100.vcf	count	45151804	45465750	45492007	+0.1	+0.8	0000001981457bbe
+c100.vcf	gt	386317503	388472013	388497809	+0.0	+0.6	00000000001ebb32
+c100.vcf	fields	1456337909	1575539354	1437959997	-8.7	-1.3	c096237afaacb504
+c100.vcf.gz	count	260952664	261297203	261325065	+0.0	+0.1	0000001981457bbe
+c100.vcf.gz	gt	602117498	604303752	604329038	+0.0	+0.4	00000000001ebb32
+c100.vcf.gz	fields	1672192673	1791357102	1653816511	-7.7	-1.1	c096237afaacb504
+c100.bcf	count	NA	213220203	186135269	-12.7	NA	0000001981457bbe
+c100.bcf	gt	NA	429961464	402877396	-6.3	NA	00000000001ebb32
+c100.bcf	fields	NA	1432047699	1384883097	-3.3	NA	c096237afaacb504

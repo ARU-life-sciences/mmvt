@@ -1,0 +1,270 @@
+2 samples, BGZF: bcftools view -Ou	1	13.59	3912	13.42	0.15
+2 samples, BGZF: bcftools view -Ou	2	10.30	3852	10.24	0.05
+2 samples, BGZF: bcftools view -Ou	3	14.99	3928	14.86	0.11
+2 samples, BGZF: bcftools view -Ou --threads 8	1	12.89	7308	15.34	0.33
+2 samples, BGZF: bcftools view -Ou --threads 8	2	9.02	6772	11.19	0.29
+2 samples, BGZF: bcftools view -Ou --threads 8	3	8.90	6720	11.04	0.27
+2 samples, BGZF: bcftools query, every field	1	18.39	3708	15.99	2.26
+2 samples, BGZF: bcftools query, every field	2	19.92	3904	17.23	2.64
+2 samples, BGZF: bcftools query, every field	3	18.98	3904	16.71	2.25
+2 samples, BGZF: bcftools query, GT	1	13.45	3848	12.98	0.46
+2 samples, BGZF: bcftools query, GT	2	16.99	3684	16.37	0.59
+2 samples, BGZF: bcftools query, GT	3	11.91	3880	11.42	0.36
+2 samples, BGZF: mmvt count -j 1 (old)	1	1.29	11360	2.25	0.08
+2 samples, BGZF: mmvt count -j 1	1	1.33	11772	2.32	0.05
+2 samples, BGZF: mmvt count -j 1 (old)	2	1.68	11804	2.88	0.06
+2 samples, BGZF: mmvt count -j 1	2	1.18	11356	2.09	0.07
+2 samples, BGZF: mmvt count -j 1 (old)	3	2.14	11944	3.34	0.06
+2 samples, BGZF: mmvt count -j 1	3	1.92	11928	3.01	0.10
+2 samples, BGZF: mmvt count -j 8 (old)	1	0.54	57112	2.95	0.26
+2 samples, BGZF: mmvt count -j 8	1	0.69	58360	3.15	0.29
+2 samples, BGZF: mmvt count -j 8 (old)	2	0.72	64476	2.83	0.25
+2 samples, BGZF: mmvt count -j 8	2	0.57	58924	2.99	0.34
+2 samples, BGZF: mmvt count -j 8 (old)	3	0.62	58360	3.09	0.33
+2 samples, BGZF: mmvt count -j 8	3	0.54	56016	3.04	0.22
+2 samples, BGZF: mmvt fields -j 1 (old)	1	5.73	10608	6.88	0.12
+2 samples, BGZF: mmvt fields -j 1	1	3.72	10628	4.84	0.15
+2 samples, BGZF: mmvt fields -j 1 (old)	2	4.74	10652	5.75	0.11
+2 samples, BGZF: mmvt fields -j 1	2	4.97	10696	6.23	0.08
+2 samples, BGZF: mmvt fields -j 1 (old)	3	4.61	10612	5.68	0.07
+2 samples, BGZF: mmvt fields -j 1	3	6.12	10636	7.21	0.11
+2 samples, BGZF: mmvt fields -j 8 (old)	1	1.23	74796	8.41	0.30
+2 samples, BGZF: mmvt fields -j 8	1	1.02	72204	7.35	0.29
+2 samples, BGZF: mmvt fields -j 8 (old)	2	1.16	72708	8.38	0.23
+2 samples, BGZF: mmvt fields -j 8	2	0.96	75940	7.02	0.21
+2 samples, BGZF: mmvt fields -j 8 (old)	3	1.16	74280	8.71	0.27
+2 samples, BGZF: mmvt fields -j 8	3	0.96	75480	6.99	0.26
+2 samples, BGZF: mmvt gt -j 1 (old)	1	1.86	11188	3.46	0.06
+2 samples, BGZF: mmvt gt -j 1	1	1.78	11804	2.82	0.09
+2 samples, BGZF: mmvt gt -j 1 (old)	2	1.62	11228	2.70	0.08
+2 samples, BGZF: mmvt gt -j 1	2	1.77	11216	2.69	0.07
+2 samples, BGZF: mmvt gt -j 1 (old)	3	1.88	11764	3.55	0.05
+2 samples, BGZF: mmvt gt -j 1	3	2.09	11856	3.40	0.08
+2 samples, BGZF: mmvt gt -j 8 (old)	1	0.60	64608	3.88	0.22
+2 samples, BGZF: mmvt gt -j 8	1	0.58	66288	3.70	0.24
+2 samples, BGZF: mmvt gt -j 8 (old)	2	0.59	65260	3.80	0.28
+2 samples, BGZF: mmvt gt -j 8	2	0.73	58072	3.83	0.26
+2 samples, BGZF: mmvt gt -j 8 (old)	3	0.68	64456	3.81	0.22
+2 samples, BGZF: mmvt gt -j 8	3	0.66	63868	3.81	0.27
+2 samples, plain: bcftools view -Ou	1	9.50	3620	8.93	0.42
+2 samples, plain: bcftools view -Ou	2	13.34	3832	12.94	0.39
+2 samples, plain: bcftools view -Ou	3	11.35	3776	10.90	0.44
+2 samples, plain: mmvt count -j 1 (old)	1	1.53	4264	1.16	0.36
+2 samples, plain: mmvt count -j 1	1	1.60	4180	1.21	0.35
+2 samples, plain: mmvt count -j 1 (old)	2	1.19	4224	1.04	0.12
+2 samples, plain: mmvt count -j 1	2	1.24	4244	1.03	0.15
+2 samples, plain: mmvt count -j 1 (old)	3	1.21	4196	1.02	0.12
+2 samples, plain: mmvt count -j 1	3	1.78	4172	1.43	0.35
+2 samples, plain: mmvt count -j 8 (old)	1	0.42	14412	1.49	0.27
+2 samples, plain: mmvt count -j 8	1	0.68	10348	1.53	0.40
+2 samples, plain: mmvt count -j 8 (old)	2	0.45	14356	1.54	0.28
+2 samples, plain: mmvt count -j 8	2	1.10	10176	1.78	0.56
+2 samples, plain: mmvt count -j 8 (old)	3	0.65	10360	1.53	0.40
+2 samples, plain: mmvt count -j 8	3	0.84	10340	1.58	0.50
+2 samples, plain: mmvt fields -j 1 (old)	1	6.12	4212	5.71	0.39
+2 samples, plain: mmvt fields -j 1	1	4.81	4260	4.46	0.34
+2 samples, plain: mmvt fields -j 1 (old)	2	6.14	4228	5.73	0.39
+2 samples, plain: mmvt fields -j 1	2	3.97	4300	3.78	0.14
+2 samples, plain: mmvt fields -j 1 (old)	3	4.98	4180	4.84	0.13
+2 samples, plain: mmvt fields -j 1	3	4.08	4232	3.92	0.13
+2 samples, plain: mmvt fields -j 8 (old)	1	0.96	32920	7.05	0.30
+2 samples, plain: mmvt fields -j 8	1	0.84	36888	5.78	0.25
+2 samples, plain: mmvt fields -j 8 (old)	2	0.97	35716	7.13	0.22
+2 samples, plain: mmvt fields -j 8	2	0.80	39064	5.63	0.24
+2 samples, plain: mmvt fields -j 8 (old)	3	1.13	37052	7.36	0.17
+2 samples, plain: mmvt fields -j 8	3	0.92	34872	5.91	0.20
+2 samples, plain: mmvt gt -j 1 (old)	1	1.63	4244	1.40	0.22
+2 samples, plain: mmvt gt -j 1	1	2.27	4236	1.85	0.31
+2 samples, plain: mmvt gt -j 1 (old)	2	2.08	4252	1.74	0.33
+2 samples, plain: mmvt gt -j 1	2	2.35	4212	1.96	0.28
+2 samples, plain: mmvt gt -j 1 (old)	3	2.67	4220	2.33	0.33
+2 samples, plain: mmvt gt -j 1	3	2.60	4196	2.29	0.22
+2 samples, plain: mmvt gt -j 8 (old)	1	0.60	19604	2.33	0.34
+2 samples, plain: mmvt gt -j 8	1	0.47	16700	2.34	0.24
+2 samples, plain: mmvt gt -j 8 (old)	2	0.51	19504	2.29	0.31
+2 samples, plain: mmvt gt -j 8	2	0.47	23632	2.37	0.24
+2 samples, plain: mmvt gt -j 8 (old)	3	0.70	16240	2.34	0.31
+2 samples, plain: mmvt gt -j 8	3	0.47	17328	2.25	0.32
+2 samples, BCF: bcftools view -Ou	1	5.23	3868	4.51	0.32
+2 samples, BCF: bcftools view -Ou	2	4.68	3816	4.61	0.07
+2 samples, BCF: bcftools view -Ou	3	4.29	3948	4.18	0.10
+2 samples, BCF: bcftools view -Ou --threads 8	1	4.13	6628	5.64	0.34
+2 samples, BCF: bcftools view -Ou --threads 8	2	3.63	7176	5.21	0.37
+2 samples, BCF: bcftools view -Ou --threads 8	3	3.07	8260	4.67	0.31
+2 samples, BCF: bcftools query, every field	1	13.47	3732	10.56	2.90
+2 samples, BCF: bcftools query, every field	2	10.82	3756	8.36	2.44
+2 samples, BCF: bcftools query, every field	3	10.69	3756	8.41	2.16
+2 samples, BCF: bcftools query, GT	1	4.57	3660	4.20	0.36
+2 samples, BCF: bcftools query, GT	2	6.79	3740	6.05	0.66
+2 samples, BCF: bcftools query, GT	3	5.79	3768	5.19	0.57
+2 samples, BCF: mmvt count -j 1 (old)	1	1.93	18228	3.07	0.23
+2 samples, BCF: mmvt count -j 1	1	1.68	12812	2.84	0.10
+2 samples, BCF: mmvt count -j 1 (old)	2	2.67	18160	3.72	0.29
+2 samples, BCF: mmvt count -j 1	2	1.66	12924	2.70	0.14
+2 samples, BCF: mmvt count -j 1 (old)	3	2.37	18908	3.39	0.29
+2 samples, BCF: mmvt count -j 1	3	1.06	12008	1.93	0.11
+2 samples, BCF: mmvt count -j 8 (old)	1	0.60	80436	4.00	0.30
+2 samples, BCF: mmvt count -j 8	1	0.49	64892	3.07	0.26
+2 samples, BCF: mmvt count -j 8 (old)	2	0.69	78524	3.91	0.39
+2 samples, BCF: mmvt count -j 8	2	0.55	66548	3.27	0.34
+2 samples, BCF: mmvt count -j 8 (old)	3	0.83	77796	3.91	0.31
+2 samples, BCF: mmvt count -j 8	3	0.57	64896	2.86	0.29
+2 samples, BCF: mmvt fields -j 1 (old)	1	4.96	17580	5.67	0.31
+2 samples, BCF: mmvt fields -j 1	1	3.43	11320	4.52	0.13
+2 samples, BCF: mmvt fields -j 1 (old)	2	4.68	17460	5.71	0.26
+2 samples, BCF: mmvt fields -j 1	2	2.77	11328	3.74	0.11
+2 samples, BCF: mmvt fields -j 1 (old)	3	3.79	17384	4.69	0.24
+2 samples, BCF: mmvt fields -j 1	3	3.63	11436	4.72	0.09
+2 samples, BCF: mmvt fields -j 8 (old)	1	1.00	106860	7.43	0.24
+2 samples, BCF: mmvt fields -j 8	1	0.79	74432	5.83	0.21
+2 samples, BCF: mmvt fields -j 8 (old)	2	1.13	105652	7.29	0.23
+2 samples, BCF: mmvt fields -j 8	2	0.77	77740	5.56	0.31
+2 samples, BCF: mmvt fields -j 8 (old)	3	1.02	110880	7.44	0.26
+2 samples, BCF: mmvt fields -j 8	3	0.82	78248	5.81	0.31
+2 samples, BCF: mmvt gt -j 1 (old)	1	2.16	18148	2.98	0.26
+2 samples, BCF: mmvt gt -j 1	1	1.66	12940	2.90	0.10
+2 samples, BCF: mmvt gt -j 1 (old)	2	3.01	18248	3.89	0.32
+2 samples, BCF: mmvt gt -j 1	2	1.82	12176	3.17	0.09
+2 samples, BCF: mmvt gt -j 1 (old)	3	2.13	18204	2.94	0.23
+2 samples, BCF: mmvt gt -j 1	3	2.54	12784	4.24	0.09
+2 samples, BCF: mmvt gt -j 8 (old)	1	0.67	91492	4.34	0.25
+2 samples, BCF: mmvt gt -j 8	1	0.56	66040	3.66	0.29
+2 samples, BCF: mmvt gt -j 8 (old)	2	0.80	95384	4.62	0.20
+2 samples, BCF: mmvt gt -j 8	2	0.64	62112	3.85	0.34
+2 samples, BCF: mmvt gt -j 8 (old)	3	0.87	95704	4.53	0.24
+2 samples, BCF: mmvt gt -j 8	3	0.75	73928	3.66	0.27
+100 samples, BGZF: bcftools view -Ou	1	8.24	4068	8.18	0.06
+100 samples, BGZF: bcftools view -Ou	2	10.09	3828	9.91	0.17
+100 samples, BGZF: bcftools view -Ou	3	8.22	3964	8.11	0.10
+100 samples, BGZF: bcftools view -Ou --threads 8	1	6.42	6572	8.83	0.28
+100 samples, BGZF: bcftools view -Ou --threads 8	2	7.92	6576	10.55	0.29
+100 samples, BGZF: bcftools view -Ou --threads 8	3	6.14	7248	8.44	0.25
+100 samples, BGZF: bcftools query, every field	1	19.50	4032	15.94	3.51
+100 samples, BGZF: bcftools query, every field	2	19.27	3884	15.86	3.39
+100 samples, BGZF: bcftools query, every field	3	25.86	3836	21.83	4.01
+100 samples, BGZF: bcftools query, GT	1	15.51	3984	13.49	1.88
+100 samples, BGZF: bcftools query, GT	2	14.79	3928	12.94	1.84
+100 samples, BGZF: bcftools query, GT	3	12.23	3824	10.62	1.49
+100 samples, BGZF: mmvt count -j 1 (old)	1	1.25	11548	1.49	0.12
+100 samples, BGZF: mmvt count -j 1	1	1.19	11668	1.50	0.10
+100 samples, BGZF: mmvt count -j 1 (old)	2	1.24	11516	1.72	0.12
+100 samples, BGZF: mmvt count -j 1	2	1.18	11476	1.64	0.08
+100 samples, BGZF: mmvt count -j 1 (old)	3	2.07	11492	2.54	0.07
+100 samples, BGZF: mmvt count -j 1	3	1.67	12180	2.21	0.10
+100 samples, BGZF: mmvt count -j 8 (old)	1	0.68	58360	2.69	0.23
+100 samples, BGZF: mmvt count -j 8	1	0.45	56788	2.09	0.16
+100 samples, BGZF: mmvt count -j 8 (old)	2	0.78	57552	2.72	0.18
+100 samples, BGZF: mmvt count -j 8	2	0.53	56308	2.53	0.16
+100 samples, BGZF: mmvt count -j 8 (old)	3	0.86	54916	1.93	0.25
+100 samples, BGZF: mmvt count -j 8	3	0.46	61644	2.06	0.23
+100 samples, BGZF: mmvt fields -j 1 (old)	1	7.81	10852	9.37	0.10
+100 samples, BGZF: mmvt fields -j 1	1	6.19	10916	8.13	0.14
+100 samples, BGZF: mmvt fields -j 1 (old)	2	6.65	10876	8.04	0.12
+100 samples, BGZF: mmvt fields -j 1	2	6.16	10868	7.54	0.11
+100 samples, BGZF: mmvt fields -j 1 (old)	3	8.79	10872	10.26	0.16
+100 samples, BGZF: mmvt fields -j 1	3	6.07	10904	7.43	0.09
+100 samples, BGZF: mmvt fields -j 8 (old)	1	1.64	72088	12.25	0.19
+100 samples, BGZF: mmvt fields -j 8	1	1.45	71076	11.18	0.10
+100 samples, BGZF: mmvt fields -j 8 (old)	2	1.67	71704	12.03	0.25
+100 samples, BGZF: mmvt fields -j 8	2	1.48	71820	11.29	0.23
+100 samples, BGZF: mmvt fields -j 8 (old)	3	1.55	73480	12.09	0.11
+100 samples, BGZF: mmvt fields -j 8	3	1.50	74604	11.51	0.18
+100 samples, BGZF: mmvt gt -j 1 (old)	1	1.94	11548	3.15	0.11
+100 samples, BGZF: mmvt gt -j 1	1	1.96	11568	3.22	0.06
+100 samples, BGZF: mmvt gt -j 1 (old)	2	1.96	11324	3.22	0.09
+100 samples, BGZF: mmvt gt -j 1	2	2.59	11664	4.73	0.10
+100 samples, BGZF: mmvt gt -j 1 (old)	3	2.83	11672	4.32	0.12
+100 samples, BGZF: mmvt gt -j 1	3	1.96	11668	3.18	0.07
+100 samples, BGZF: mmvt gt -j 8 (old)	1	0.68	71280	4.39	0.32
+100 samples, BGZF: mmvt gt -j 8	1	0.77	70920	4.67	0.25
+100 samples, BGZF: mmvt gt -j 8 (old)	2	0.96	69160	4.73	0.26
+100 samples, BGZF: mmvt gt -j 8	2	0.71	71100	4.47	0.31
+100 samples, BGZF: mmvt gt -j 8 (old)	3	0.67	70336	4.55	0.29
+100 samples, BGZF: mmvt gt -j 8	3	0.79	65532	4.76	0.27
+100 samples, plain: bcftools view -Ou	1	9.47	3812	8.22	0.82
+100 samples, plain: bcftools view -Ou	2	7.69	3680	7.39	0.29
+100 samples, plain: bcftools view -Ou	3	6.49	3928	6.14	0.35
+100 samples, plain: mmvt count -j 1 (old)	1	0.45	4164	0.17	0.27
+100 samples, plain: mmvt count -j 1	1	0.36	4224	0.17	0.16
+100 samples, plain: mmvt count -j 1 (old)	2	0.45	4280	0.15	0.17
+100 samples, plain: mmvt count -j 1	2	0.46	4280	0.11	0.30
+100 samples, plain: mmvt count -j 1 (old)	3	0.42	4208	0.15	0.26
+100 samples, plain: mmvt count -j 1	3	0.44	4240	0.14	0.18
+100 samples, plain: mmvt count -j 8 (old)	1	0.25	7124	0.20	0.23
+100 samples, plain: mmvt count -j 8	1	0.70	9052	0.55	0.28
+100 samples, plain: mmvt count -j 8 (old)	2	0.31	7248	0.25	0.27
+100 samples, plain: mmvt count -j 8	2	0.27	7100	0.20	0.22
+100 samples, plain: mmvt count -j 8 (old)	3	0.25	7160	0.21	0.21
+100 samples, plain: mmvt count -j 8	3	0.29	7016	0.20	0.24
+100 samples, plain: mmvt fields -j 1 (old)	1	7.74	4320	7.43	0.29
+100 samples, plain: mmvt fields -j 1	1	6.30	4316	5.83	0.47
+100 samples, plain: mmvt fields -j 1 (old)	2	6.90	4224	6.45	0.44
+100 samples, plain: mmvt fields -j 1	2	7.19	4216	6.98	0.20
+100 samples, plain: mmvt fields -j 1 (old)	3	7.66	4220	7.46	0.19
+100 samples, plain: mmvt fields -j 1	3	7.99	4256	7.72	0.27
+100 samples, plain: mmvt fields -j 8 (old)	1	1.45	30780	10.63	0.20
+100 samples, plain: mmvt fields -j 8	1	1.70	30816	9.60	0.13
+100 samples, plain: mmvt fields -j 8 (old)	2	1.38	30760	10.44	0.09
+100 samples, plain: mmvt fields -j 8	2	1.30	30628	9.83	0.17
+100 samples, plain: mmvt fields -j 8 (old)	3	1.32	30772	10.19	0.16
+100 samples, plain: mmvt fields -j 8	3	1.29	30844	9.45	0.14
+100 samples, plain: mmvt gt -j 1 (old)	1	2.25	4200	2.06	0.18
+100 samples, plain: mmvt gt -j 1	1	2.11	4252	1.78	0.32
+100 samples, plain: mmvt gt -j 1 (old)	2	2.08	4296	1.81	0.26
+100 samples, plain: mmvt gt -j 1	2	2.13	4216	1.80	0.30
+100 samples, plain: mmvt gt -j 1 (old)	3	2.09	4216	1.77	0.30
+100 samples, plain: mmvt gt -j 1	3	2.19	4248	1.74	0.41
+100 samples, plain: mmvt gt -j 8 (old)	1	0.47	27692	2.60	0.35
+100 samples, plain: mmvt gt -j 8	1	0.45	23768	2.60	0.30
+100 samples, plain: mmvt gt -j 8 (old)	2	0.48	20520	2.64	0.24
+100 samples, plain: mmvt gt -j 8	2	0.46	19604	2.58	0.27
+100 samples, plain: mmvt gt -j 8 (old)	3	0.44	25968	2.68	0.24
+100 samples, plain: mmvt gt -j 8	3	0.45	26516	2.62	0.26
+100 samples, BCF: bcftools view -Ou	1	2.99	4068	2.15	0.39
+100 samples, BCF: bcftools view -Ou	2	1.69	4004	1.60	0.08
+100 samples, BCF: bcftools view -Ou	3	1.75	3900	1.61	0.13
+100 samples, BCF: bcftools view -Ou --threads 8	1	1.11	8008	2.53	0.27
+100 samples, BCF: bcftools view -Ou --threads 8	2	0.72	7048	2.17	0.23
+100 samples, BCF: bcftools view -Ou --threads 8	3	0.78	6812	2.35	0.26
+100 samples, BCF: bcftools query, every field	1	12.64	3924	9.38	3.25
+100 samples, BCF: bcftools query, every field	2	15.77	3868	11.47	4.29
+100 samples, BCF: bcftools query, every field	3	15.72	3760	11.50	4.21
+100 samples, BCF: bcftools query, GT	1	5.59	3748	4.10	1.49
+100 samples, BCF: bcftools query, GT	2	10.51	3708	4.46	1.37
+100 samples, BCF: bcftools query, GT	3	8.76	3700	6.23	2.36
+100 samples, BCF: mmvt count -j 1 (old)	1	1.29	21020	1.75	0.28
+100 samples, BCF: mmvt count -j 1	1	1.36	14996	1.50	0.13
+100 samples, BCF: mmvt count -j 1 (old)	2	1.44	21288	2.04	0.23
+100 samples, BCF: mmvt count -j 1	2	1.11	15348	1.56	0.13
+100 samples, BCF: mmvt count -j 1 (old)	3	1.01	21036	1.58	0.23
+100 samples, BCF: mmvt count -j 1	3	1.00	15004	1.34	0.12
+100 samples, BCF: mmvt count -j 8 (old)	1	0.41	63768	1.85	0.30
+100 samples, BCF: mmvt count -j 8	1	0.35	64844	1.72	0.20
+100 samples, BCF: mmvt count -j 8 (old)	2	0.49	64236	1.80	0.36
+100 samples, BCF: mmvt count -j 8	2	0.35	64164	1.69	0.24
+100 samples, BCF: mmvt count -j 8 (old)	3	0.38	68036	1.76	0.29
+100 samples, BCF: mmvt count -j 8	3	0.40	66664	1.65	0.30
+100 samples, BCF: mmvt fields -j 1 (old)	1	6.10	20068	7.13	0.23
+100 samples, BCF: mmvt fields -j 1	1	5.33	14136	6.41	0.12
+100 samples, BCF: mmvt fields -j 1 (old)	2	4.68	20060	5.65	0.27
+100 samples, BCF: mmvt fields -j 1	2	4.55	14184	5.54	0.15
+100 samples, BCF: mmvt fields -j 1 (old)	3	4.74	20096	5.67	0.27
+100 samples, BCF: mmvt fields -j 1	3	4.56	14184	5.53	0.13
+100 samples, BCF: mmvt fields -j 8 (old)	1	1.16	113648	8.41	0.11
+100 samples, BCF: mmvt fields -j 8	1	1.13	88664	8.29	0.22
+100 samples, BCF: mmvt fields -j 8 (old)	2	1.15	113428	8.36	0.34
+100 samples, BCF: mmvt fields -j 8	2	1.19	81804	8.45	0.25
+100 samples, BCF: mmvt fields -j 8 (old)	3	1.17	111564	8.53	0.21
+100 samples, BCF: mmvt fields -j 8	3	1.22	77060	8.37	0.15
+100 samples, BCF: mmvt gt -j 1 (old)	1	1.30	21276	2.17	0.22
+100 samples, BCF: mmvt gt -j 1	1	1.60	15352	2.53	0.13
+100 samples, BCF: mmvt gt -j 1 (old)	2	1.23	21320	2.02	0.18
+100 samples, BCF: mmvt gt -j 1	2	1.85	15316	3.02	0.09
+100 samples, BCF: mmvt gt -j 1 (old)	3	1.57	21304	2.39	0.29
+100 samples, BCF: mmvt gt -j 1	3	1.15	15364	2.14	0.13
+100 samples, BCF: mmvt gt -j 8 (old)	1	0.53	82284	3.09	0.30
+100 samples, BCF: mmvt gt -j 8	1	0.43	76776	2.62	0.28
+100 samples, BCF: mmvt gt -j 8 (old)	2	0.44	83072	2.89	0.25
+100 samples, BCF: mmvt gt -j 8	2	0.54	82272	2.66	0.28
+100 samples, BCF: mmvt gt -j 8 (old)	3	0.48	84852	2.88	0.26
+100 samples, BCF: mmvt gt -j 8	3	0.41	75644	2.62	0.24

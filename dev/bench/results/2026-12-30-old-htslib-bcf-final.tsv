@@ -1,0 +1,16 @@
+# The same check on the final build (5cfd1b6): dev/reader/old_bcf.sh, job 867421 (16 tasks x 50 seeds, seeds 721000..736049 in steps of 1000, 300 records per VCF), 2026-12-30; writers and columns as in 2026-12-29-old-htslib-bcf.tsv
+writer	seeds	bcfs	bytes_differ	not_fixpoint	records	differ	refused_by_both	not_written
+1.9	800	796	796	393	208092	0	0	4
+1.10.2	800	796	746	0	208092	0	0	4
+1.19.1-spack	800	749	699	0	193992	0	0	51
+1.20-container	800	749	699	0	193992	0	0	51
+1.20	800	749	699	0	193992	0	0	51
+1.21	800	749	699	0	193992	0	0	51
+1.21.1	800	749	699	0	193992	0	0	51
+1.21.2	800	749	699	0	193992	0	0	51
+1.22	800	796	656	0	208092	0	0	4
+1.22.1	800	796	656	0	208092	0	0	4
+1.22.2	800	796	656	0	208092	0	0	4
+1.23.1	800	796	0	0	208092	0	0	4
+1.23.2	800	796	0	0	208092	0	0	4
+1.24	800	796	0	0	208092	0	0	4

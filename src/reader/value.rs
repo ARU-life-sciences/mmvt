@@ -12,7 +12,7 @@
 use super::Loc;
 use super::bcf::{BcfCtx, BcfRef, fmt_str};
 use crate::bcf::{BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, FLOAT_END, FLOAT_MISSING, Float, INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, Int, Values};
-use super::parse::{MAX_INT, MIN_INT, str2int, strtod};
+use super::parse::{MAX_INT, MIN_INT, plain_decimal, str2int, strtod};
 use crate::header::{InfoKey, Number, Type};
 use anyhow::{Result, anyhow};
 
@@ -144,7 +144,11 @@ impl<'a> Info<'a> {
 /// `reader_bench fields` (cachegrind, 100 samples), it costs the VCF path
 /// about 8%; a check before each value costs 11%, and the BCF code out of
 /// line (a call, even one marked cold) 17 to 20%, as the calls make the
-/// loops spill their registers.
+/// loops spill their registers. The same holds for the BCF tail of
+/// `SampleFields::next` (out of line, 14% more). Plain numbers read in one
+/// pass (`plain_int`, `plain_float`) win back more than the BCF code costs:
+/// 1,438M instructions where 0.1.1 took 1,576M and 239d906, before BCF,
+/// 1,456M.
 #[derive(Clone, Debug)]
 pub(crate) struct Elems<'a> {
     rest: &'a [u8],
@@ -266,6 +270,61 @@ impl<'a> Iterator for Elems<'a> {
     }
 }
 
+impl<'a> Elems<'a> {
+    /// The next element if it is a plain number of 1 to 9 digits (what
+    /// [`info_int`] and [`fmt_int`] read first): its value, read as the
+    /// element is found, in one pass instead of three (find the comma, check
+    /// the digits, add them up). None leaves the element to [`Elems::next`].
+    #[inline(always)]
+    fn plain_int(&mut self) -> Option<i32> {
+        if self.done {
+            return None;
+        }
+        let r = self.rest;
+        let (mut v, mut i) = (0i32, 0usize);
+        while i < r.len() && i < 9 {
+            let d = r[i].wrapping_sub(b'0');
+            if d > 9 {
+                break;
+            }
+            v = v * 10 + d as i32;
+            i += 1;
+        }
+        if i == 0 {
+            return None;
+        }
+        match r.get(i) {
+            None => {
+                self.rest = b"";
+                self.done = true;
+            }
+            Some(b',') => self.rest = &r[i + 1..],
+            Some(_) => return None,
+        }
+        Some(v)
+    }
+
+    /// The next element if it is a plain decimal ([`plain_decimal`], what
+    /// [`info_float`] and [`fmt_float`] read first), read as it is found.
+    #[inline(always)]
+    fn plain_float(&mut self) -> Option<f32> {
+        if self.done {
+            return None;
+        }
+        let r = self.rest;
+        let (v, i) = plain_decimal(r)?;
+        match r.get(i) {
+            None => {
+                self.rest = b"";
+                self.done = true;
+            }
+            Some(b',') => self.rest = &r[i + 1..],
+            Some(_) => return None,
+        }
+        Some(v as f32)
+    }
+}
+
 /// INFO Integers as htslib reads them ([`Info::ints`]).
 #[derive(Clone, Debug)]
 pub struct InfoInts<'a>(Elems<'a>);
@@ -274,6 +333,9 @@ impl Iterator for InfoInts<'_> {
     type Item = Option<i32>;
     #[inline]
     fn next(&mut self) -> Option<Option<i32>> {
+        if let Some(x) = self.0.plain_int() {
+            return Some(Some(x));
+        }
         if let Some(e) = self.0.next() {
             return Some(info_int(e));
         }
@@ -292,6 +354,9 @@ impl Iterator for InfoFloats<'_> {
     type Item = Option<f32>;
     #[inline]
     fn next(&mut self) -> Option<Option<f32>> {
+        if let Some(x) = self.0.plain_float() {
+            return Some(Some(x));
+        }
         if let Some(e) = self.0.next() {
             return Some(info_float(e));
         }
@@ -481,6 +546,9 @@ impl Iterator for FieldInts<'_> {
     type Item = Result<Option<i32>>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(x) = self.e.plain_int() {
+            return Some(Ok(Some(x)));
+        }
         if let Some(e) = self.e.next() {
             return Some(fmt_int(e).map_err(|_| self.f.error("an Integer")));
         }
@@ -502,6 +570,9 @@ impl Iterator for FieldFloats<'_> {
     type Item = Result<Option<f32>>;
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if let Some(x) = self.e.plain_float() {
+            return Some(Ok(Some(x)));
+        }
         if let Some(e) = self.e.next() {
             return Some(fmt_float(e).map_err(|_| self.f.error("a Float")));
         }
@@ -515,6 +586,46 @@ impl Iterator for FieldFloats<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Integers and Floats read in one pass (`plain_int`, `plain_float`)
+    /// give what splitting at commas and reading each element gives, INFO
+    /// and FORMAT, on 50,000 seeded lists of number-like text.
+    #[test]
+    fn one_pass_numbers_read_as_split_ones() {
+        let mut x = 0x2c2e_8d4f_9a3b_1e07u64;
+        let mut rnd = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        let mut y = 0x7f4a_7c15_9e37_79b9u64;
+        for _ in 0..50_000 {
+            let mut v = Vec::new();
+            for i in 0..1 + rnd(4) {
+                if i > 0 {
+                    v.push(b',');
+                }
+                match rnd(4) {
+                    0 => v.extend_from_slice(&super::super::parse::tests::decimal_like(&mut y)),
+                    1 => v.extend((0..rnd(12)).map(|_| b'0' + rnd(10) as u8)),
+                    2 => v.extend_from_slice([&b"."[..], b"", b"-12", b"2147483647", b"99999999999", b"1x"][rnd(6) as usize]),
+                    _ => v.extend((0..1 + rnd(3)).map(|_| b'0' + rnd(10) as u8)),
+                }
+            }
+            let parts = || v.split(|&c| c == b',');
+            let ints: Vec<_> = InfoInts(Elems::new(&v)).collect();
+            assert_eq!(ints, parts().map(info_int).collect::<Vec<_>>(), "{:?}", String::from_utf8_lossy(&v));
+            let floats: Vec<_> = InfoFloats(Elems::new(&v)).map(|f| f.map(f32::to_bits)).collect();
+            assert_eq!(floats, parts().map(|e| info_float(e).map(f32::to_bits)).collect::<Vec<_>>());
+            let f = Field { raw: &v, name: b"X", ty: Type::Integer, k: 0, loc: Loc::line(1), sample: 0, bcf: None };
+            let ints: Vec<_> = f.ints().map(|r| r.ok()).collect();
+            assert_eq!(ints, parts().map(|e| fmt_int(e).ok()).collect::<Vec<_>>(), "{:?}", String::from_utf8_lossy(&v));
+            let f = Field { ty: Type::Float, ..f };
+            let floats: Vec<_> = f.floats().map(|r| r.ok().map(|x| x.map(f32::to_bits))).collect();
+            assert_eq!(floats, parts().map(|e| fmt_float(e).ok().map(|x| x.map(f32::to_bits))).collect::<Vec<_>>());
+        }
+    }
 
     #[test]
     fn info_numbers_as_bcftools_reads_them() {

@@ -72,7 +72,7 @@ mod write;
 pub use encode::Encoder;
 pub(crate) use encode::{Patch, enc_int1, enc_size, enc_vchar, enc_vint, patch_record, put_fixed};
 pub use format::{format_record, format_sites};
-pub(crate) use format::fmt_gt;
+pub(crate) use format::{fmt_gt, format_samples};
 pub use header::{BcfHeader, TagDef, TagNumber, TagType};
 pub use read::{BcfReader, MAGIC, records};
 pub use undeclared::{LiveHeader, Missing, Undeclared};
@@ -83,7 +83,8 @@ pub use record::{
     FormatField, Float, InfoField, Int, Kind, Values, gt_allele,
 };
 pub(crate) use record::{
-    INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, INT32_MISSING, dec_size, dec_typed_int1, get_rlen, shift,
+    FIXED, INT8_END, INT8_MISSING, INT16_END, INT16_MISSING, INT32_END, INT32_MISSING, RawField, dec_size, dec_typed_int1,
+    get_rlen, shift, update_phasing,
 };
 pub use write::{header_bytes, htslib_level, is_bcf_name};
 pub(crate) use write::sink;
