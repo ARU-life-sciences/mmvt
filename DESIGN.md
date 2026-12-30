@@ -19,7 +19,11 @@ ones are stratte's insertion events, apples/haplotype-windows and tidypopgen inp
   docs/divergences.md).
 - **Indexing is mmbt's.** mmbt adds `index -p vcf` (tabix's VCF preset, .tbi and .csi). mmvt v1
   writes BGZF and leaves the index to `mmbt index` or `tabix -p vcf`. Once mmbt has a public push
-  API, the Writer can index while it writes.
+  API, the Writer can index while it writes. **Changed 2026-12-30:** mmvt indexes while it writes
+  (`--write-index`, `WriterOpts::write_index`), as bcftools 1.25 does. The builder,
+  `mmvt::index::build`, knows no VCF types (sequence, span and virtual offset in, CSI or tabix bytes
+  out), so that it can move to mmbt as its streaming index API; mmvt's BGZF writer (`src/bgzf.rs`)
+  reports each record's virtual offset as blocks are written. docs/index.md.
 - **One reader for VCF and BCF.** `mmvt::reader` reads VCF text, and BCF behind the same API
   (`Reader`, `RecordView`, `Info`, `Field`, `Genotypes`), giving for a BCF what it gives for the VCF
   `bcftools view` writes from it. A BCF record's values come straight from its typed vectors when

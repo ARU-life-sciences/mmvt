@@ -20,7 +20,7 @@ use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, format_record, format
 use crate::norm::{AlleleCase, Facts, Normaliser, Outcome, Stats, parse_i64, set_alt_case, set_sequence_case, variant_type};
 use crate::run::{NormOpts, bcf_facts, patch};
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::writer::{Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use buffer::{Incoming, OpsBuffer};
 use mmft::Indexed;
@@ -635,6 +635,7 @@ pub fn normalise_ops(
         Input::Vcf(VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?)
     };
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
 
     // the header as htslib reads it, with --old-rec-tag's line added
@@ -700,9 +701,14 @@ pub fn normalise_ops(
         None
     };
     let mut out = match &out_hdr {
-        Some(h) => crate::bcf::sink(w, h, threads, if bgzf { opts.level } else { 0 })?,
+        Some(h) => {
+            let mut s = crate::bcf::sink(w, h, threads, if bgzf { opts.level } else { 0 })?;
+            s.index(index.as_ref(), Some(h))?;
+            s
+        }
         None => {
             let mut s = Sink::new(w, bgzf, threads, opts.level);
+            s.index(index.as_ref(), None)?;
             let (meta, columns) = match &inp {
                 Input::Vcf(v) => (v.meta.clone(), v.columns.clone()),
                 Input::Bcf(_) => (hdr.meta_text(false), hdr.columns_text()),

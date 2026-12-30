@@ -9,7 +9,7 @@ use crate::bcf::{
 use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, info_value, parse_i64};
 use crate::sort::SiteBuffer;
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::writer::{Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use mmft::Indexed;
 use crate::region::{IndexedFile, Regions, StreamRead};
@@ -39,6 +39,9 @@ pub struct NormOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of lines handed to a thread
     pub chunk: usize,
+    /// write a CSI or tabix index of the BGZF output as it is written
+    /// (`--write-index`, [`crate::WriterOpts::write_index`])
+    pub write_index: Option<crate::index::IndexFormat>,
 }
 
 impl Default for NormOpts {
@@ -53,6 +56,7 @@ impl Default for NormOpts {
             bcf: None,
             provenance: None,
             chunk: 1 << 20,
+            write_index: None,
         }
     }
 }
@@ -161,6 +165,7 @@ fn run_on(
         Input::Vcf(VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?)
     };
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
 
     // the header as htslib reads it: of a BCF, or of a VCF whose records
@@ -202,12 +207,14 @@ fn run_on(
     let mut out: Option<Sink> = match &out_hdr {
         _ if hold => None,
         Some(h) => {
-            let (s, n) = bcf_sink(w.take().expect("not yet used"), h, threads, bcf_level)?;
+            let (mut s, n) = bcf_sink(w.take().expect("not yet used"), h, threads, bcf_level)?;
+            s.index(index.as_ref(), Some(h))?;
             header_len = n;
             Some(s)
         }
         None => {
             let mut s = Sink::new(w.take().expect("not yet used"), bgzf, threads, opts.level);
+            s.index(index.as_ref(), None)?;
             let (meta, columns) = match (&inp, &in_hdr) {
                 (_, Some(h)) => (h.meta_text(false), h.columns_text()),
                 (Input::Vcf(v), None) => (v.meta.clone(), v.columns.clone()),
@@ -394,7 +401,9 @@ fn run_on(
                     return Ok(());
                 }
                 let live = live.as_ref().expect("held only for VCF in");
-                let (s, _) = bcf_sink(w.take().expect("not yet used"), &with_prov(live.header())?, threads, bcf_level)?;
+                let h = with_prov(live.header())?;
+                let (mut s, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+                s.index(index.as_ref(), Some(&h))?;
                 let o = out.insert(s);
                 for d in held.drain(..) {
                     emit(&d, view, to_bcf, Some(live.header()), &mut buf, o, &mut written)?;
@@ -412,7 +421,9 @@ fn run_on(
         None => {
             // the input ended while the first records were held back
             let live = live.as_ref().expect("held only for VCF in");
-            let (mut o, _) = bcf_sink(w.take().expect("not yet used"), &with_prov(live.header())?, threads, bcf_level)?;
+            let h = with_prov(live.header())?;
+            let (mut o, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+            o.index(index.as_ref(), Some(&h))?;
             for d in held.drain(..) {
                 emit(&d, view, to_bcf, Some(live.header()), &mut buf, &mut o, &mut written)?;
             }
@@ -420,17 +431,23 @@ fn run_on(
         }
     };
     buf.finish(&mut out)?;
-    out.finish().with_context(|| match &path {
+    let finished = out.finish_index().with_context(|| match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
     })?;
+    let mut shift = 0i64;
     if let (Some(live), Some(p)) = (&live, &path)
         && to_bcf
         && rewritable
         && !live.added().is_empty()
     {
-        rewrite_header(p, header_len, &with_prov(live.header())?, bcf_level)
+        let new_len = rewrite_header(p, header_len, &with_prov(live.header())?, bcf_level)
             .with_context(|| format!("cannot write the header of {} again", p.display()))?;
+        // the records moved with the header's new length
+        shift = new_len as i64 - header_len as i64;
+    }
+    if let Some(f) = finished {
+        f.write(shift)?;
     }
     let mut norm = Stats::default();
     let mut warnings = Vec::new();

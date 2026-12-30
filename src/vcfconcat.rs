@@ -34,7 +34,7 @@ use crate::bcf::{
 };
 use crate::par::ordered_map;
 use crate::text::{VcfText, open_sniffed};
-use crate::writer::{Sink, open_output};
+use crate::writer::{Sink, index_target, open_output};
 use anyhow::{Context, Result, anyhow, bail};
 use std::fs::File;
 use std::io::{BufReader, Read, Write};
@@ -64,6 +64,9 @@ pub struct ConcatOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of input handed to a thread
     pub chunk: usize,
+    /// write a CSI or tabix index of the BGZF output as it is written
+    /// (`-W`, [`crate::WriterOpts::write_index`]); not with `naive`
+    pub write_index: Option<crate::index::IndexFormat>,
 }
 
 impl Default for ConcatOpts {
@@ -78,6 +81,7 @@ impl Default for ConcatOpts {
             explicit_type: false,
             provenance: None,
             chunk: 1 << 20,
+            write_index: None,
         }
     }
 }
@@ -123,6 +127,9 @@ pub fn concat_files(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Res
     }
     if let Some(p) = inputs.iter().find(|p| p.as_os_str() == "-") {
         bail!("{}: concat reads each file twice (headers first), so it can't read stdin", p.display());
+    }
+    if opts.naive && opts.write_index.is_some() {
+        bail!("cannot --write-index in the {} mode", if opts.naive_force { "--naive-force" } else { "--naive" });
     }
     if opts.naive { naive(inputs, output, opts) } else { plain(inputs, output, opts) }
 }
@@ -294,10 +301,12 @@ fn translate(raw: &[u8], t: &Transl, out: &mut Vec<u8>) -> Result<()> {
 }
 
 /// A chunk done: the output, each record's contig, position and end in
-/// the output, and the error that stopped the chunk (after those records).
+/// the output, each record's rlen (as read; for the index), and the error
+/// that stopped the chunk (after those records).
 struct Done {
     out: Vec<u8>,
     recs: Vec<(i32, i64, usize)>,
+    rlens: Vec<i64>,
     err: Option<anyhow::Error>,
 }
 
@@ -349,6 +358,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
         }
     }
     let out_hdr = out_hdr.expect("one file at least");
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
     let mut out = if to_bcf {
@@ -356,9 +366,12 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
         if let Some(p) = &prov {
             h.append(p)?;
         }
-        bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0
+        let mut s = bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0;
+        s.index(index.as_ref(), Some(&h))?;
+        s
     } else {
         let mut s = Sink::new(w, bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
         s.write_all(&out_hdr.meta_text(false))?;
         if let Some(p) = &prov {
             s.write_all(p)?;
@@ -379,7 +392,12 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
     for p in inputs {
         let (mut inp, src) = open(p, threads, opts.chunk)?;
         let is_bcf_in = matches!(inp, Input::Bcf(_));
-        let raw_path = !is_bcf_in && !to_bcf;
+        // VCF to VCF, lines are copied as they are (`vcf_write_line`, which
+        // cuts blocks where they fill), unless indexed: then bcftools reads
+        // and writes the records again (`bcf_write`)
+        let raw_path = !is_bcf_in && !to_bcf && index.is_none();
+        out.whole_lines(!raw_path)?;
+        let spans = out.indexes_vcf();
         let tr = transl(&src, &out_hdr);
         let nsamples = src.samples().len();
         let name = p.display().to_string();
@@ -392,7 +410,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                 Input::Bcf(r) => r.next_chunk(),
             },
             |enc: &mut Encoder, mut chunk: Vec<u8>| -> Result<Done> {
-                let mut d = Done { out: Vec::with_capacity(chunk.len() + chunk.len() / 2), recs: Vec::new(), err: None };
+                let mut d = Done { out: Vec::with_capacity(chunk.len() + chunk.len() / 2), recs: Vec::new(), rlens: Vec::new(), err: None };
                 if raw_path {
                     let mut lines: Vec<&[u8]> = chunk.split(|&b| b == b'\n').collect();
                     if lines.last().is_some_and(|l| l.is_empty()) {
@@ -432,6 +450,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                     let (rid, pos) = {
                         (le_u32(r, 8) as i32, le_u32(r, 12) as i32 as i64)
                     };
+                    d.rlens.push(le_u32(r, 16) as i32 as i64);
                     if to_bcf {
                         d.out.extend_from_slice(r);
                     } else {
@@ -492,6 +511,7 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
             |d: Done| {
                 progress.add(d.recs.len() as u64);
                 let mut ok_end = 0;
+                let mut n_ok = 0;
                 let mut fail = None;
                 for &(rid, pos, end) in &d.recs {
                     let chrom = || String::from_utf8_lossy(out_h.contig_name(rid.max(0) as usize).unwrap_or(b"?")).into_owned();
@@ -521,7 +541,12 @@ fn plain(inputs: &[PathBuf], output: &Path, opts: &ConcatOpts) -> Result<ConcatS
                     prev_rid = rid;
                     prev_pos = pos;
                     ok_end = end;
+                    n_ok += 1;
                     n_records += 1;
+                }
+                if spans && !raw_path {
+                    let sp: Vec<(i64, i64)> = d.recs.iter().zip(&d.rlens).take(n_ok).map(|(&(_, pos, _), &rlen)| (pos, pos + rlen)).collect();
+                    out.spans(&sp);
                 }
                 out.write_all(&d.out[..ok_end]).with_context(wrote)?;
                 match fail.or(d.err) {

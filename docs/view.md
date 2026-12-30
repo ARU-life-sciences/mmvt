@@ -105,8 +105,8 @@ because bcftools then reads it through the index, with different column rules.
 - **Errors** have mmvt's messages and exit status 1 (2 for clashing options), not 255. The
   messages for unknown samples are bcftools'.
 - **Not supported:** `-i`/`-e` expressions, `-h`, `-H`,
-  `--with-header`, `-l` (use `-O z0`..`z9` or `-O b0`..`b9`), `--write-index`, `--threads` (use
-  `-j`), and a targets file read through its index.
+  `--with-header`, `-l` (use `-O z0`..`z9` or `-O b0`..`b9`), `--threads` (use `-j`), and a
+  targets file read through its index. `-W`/`--write-index` is supported (docs/index.md).
 - **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these options.
   bcftools reads it with a dummy header line, as mmvt's plain conversion and `-r`/`-R` alone do
   (docs/bcf.md).

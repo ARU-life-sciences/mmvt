@@ -41,7 +41,7 @@ pub use targets::{Overlap, Targets};
 use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, format_record, records};
 use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::writer::{Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use filter::{Kept, Plan, Scratch};
 use std::collections::{HashMap, HashSet};
@@ -354,6 +354,9 @@ pub struct ViewOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of input handed to a thread
     pub chunk: usize,
+    /// write a CSI or tabix index of the BGZF output as it is written
+    /// (`-W`, [`crate::WriterOpts::write_index`])
+    pub write_index: Option<crate::index::IndexFormat>,
 }
 
 impl Default for ViewOpts {
@@ -388,6 +391,7 @@ impl Default for ViewOpts {
             bcf: n.bcf,
             provenance: None,
             chunk: n.chunk,
+            write_index: None,
         }
     }
 }
@@ -603,6 +607,8 @@ struct Worker {
 
 struct Done {
     out: Vec<u8>,
+    /// each VCF line's span as htslib indexes it, when indexed
+    spans: Vec<(i64, i64)>,
     records: u64,
     written: u64,
     warnings: Vec<String>,
@@ -658,6 +664,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         mmio::log::warn!("{w}");
     }
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
     let out_hdr = plan.out_hdr();
     let mut out = if to_bcf {
@@ -665,9 +672,12 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         if let Some(p) = &prov {
             h.append(p)?;
         }
-        crate::bcf::sink(w, &h, threads, if bgzf { opts.level } else { 0 })?
+        let mut s = crate::bcf::sink(w, &h, threads, if bgzf { opts.level } else { 0 })?;
+        s.index(index.as_ref(), Some(&h))?;
+        s
     } else {
         let mut s = Sink::new(w, bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
         s.write_all(&out_hdr.meta_text(false))?;
         if let Some(p) = &prov {
             s.write_all(p)?;
@@ -686,18 +696,29 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
     let mut all_warnings = warnings;
     let unit = if is_bcf { "records" } else { "lines" };
     let progress = mmio::log::progress("filtering", None, mmio::log::Unit::Count(unit));
+    // VCF indexed: each line's span from its record (whose rlen bcftools
+    // keeps when it drops samples, as the text may not say)
+    let spans = out.indexes_vcf();
     // writes one kept record: `rec` as it came, or the scratch's edit
-    let emit = |w: &mut Worker, rec: &BcfRecord, kept: Kept, out: &mut Vec<u8>| -> Result<bool> {
+    let emit = |w: &mut Worker, rec: &BcfRecord, kept: Kept, out: &mut Vec<u8>, sp: &mut Vec<(i64, i64)>| -> Result<bool> {
         match kept {
             Kept::Drop => return Ok(false),
             Kept::Same if to_bcf => out.extend_from_slice(rec.raw()),
-            Kept::Same => format_record(rec, out_hdr, out)?,
+            Kept::Same => {
+                format_record(rec, out_hdr, out)?;
+                if spans {
+                    sp.push((rec.pos(), rec.pos() + rec.rlen()));
+                }
+            }
             Kept::Edited if to_bcf => w.s.er.write(out),
             Kept::Edited => {
                 w.edited.clear();
                 w.s.er.write(&mut w.edited);
                 let r = BcfRecord::parse(&w.edited, out_hdr)?;
                 format_record(&r, out_hdr, out)?;
+                if spans {
+                    sp.push((r.pos(), r.pos() + r.rlen()));
+                }
             }
         }
         if !to_bcf {
@@ -713,6 +734,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         },
         |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
             let mut out = Vec::new();
+            let mut sp = Vec::new();
             let (mut n, mut kept_n) = (0u64, 0u64);
             if is_bcf {
                 let hdr = &plan.hdr;
@@ -728,7 +750,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                         bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
                     }
                     let kept = plan.keep(&rec, &mut w.s).with_context(|| at_bcf(&rec, hdr))?;
-                    if emit(w, &rec, kept, &mut out)? {
+                    if emit(w, &rec, kept, &mut out, &mut sp)? {
                         kept_n += 1;
                     }
                 }
@@ -741,15 +763,16 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     w.enc.encode(hdr, line, &mut rec_buf).with_context(|| at(line))?;
                     let rec = BcfRecord::parse(&rec_buf, hdr).with_context(|| at(line))?;
                     let kept = plan.keep(&rec, &mut w.s).with_context(|| at(line))?;
-                    if emit(w, &rec, kept, &mut out)? {
+                    if emit(w, &rec, kept, &mut out, &mut sp)? {
                         kept_n += 1;
                     }
                 }
                 w.rec = rec_buf;
             }
-            Ok(Done { out, records: n, written: kept_n, warnings: std::mem::take(&mut w.s.warnings) })
+            Ok(Done { out, spans: sp, records: n, written: kept_n, warnings: std::mem::take(&mut w.s.warnings) })
         },
         |d: Done| {
+            out.spans(&d.spans);
             out.write_all(&d.out)?;
             written += d.written;
             read += d.records;

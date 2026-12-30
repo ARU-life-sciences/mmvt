@@ -33,7 +33,8 @@
 use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, Undeclared, bcf_sink, dec_size, format_record, records, shift};
 use crate::par::ordered_map;
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, open_output};
+use crate::index::otf::Target;
+use crate::writer::{Sink, index_target, open_output};
 use anyhow::{Context, Result, anyhow, bail};
 use std::cmp::Ordering;
 use std::fs::File;
@@ -75,6 +76,9 @@ pub struct SortOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of input handed to a thread
     pub chunk: usize,
+    /// write a CSI or tabix index of the BGZF output as it is written
+    /// (`-W`, [`crate::WriterOpts::write_index`])
+    pub write_index: Option<crate::index::IndexFormat>,
 }
 
 impl Default for SortOpts {
@@ -88,6 +92,7 @@ impl Default for SortOpts {
             bcf: None,
             provenance: None,
             chunk: 1 << 20,
+            write_index: None,
         }
     }
 }
@@ -823,6 +828,8 @@ fn at(line: &[u8]) -> String {
 pub fn sort_file(input: &Path, output: &Path, opts: &SortOpts) -> Result<SortSummary> {
     let threads = opts.threads.max(1);
     let what = if input.as_os_str() == "-" { "stdin".to_string() } else { input.display().to_string() };
+    // refused before sorting (bcftools sorts, then fails)
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (src, is_bcf) = open_sniffed(input, threads)?;
     let mut inp = if is_bcf {
         Input::Bcf(Box::new(BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?))
@@ -959,7 +966,7 @@ pub fn sort_file(input: &Path, output: &Path, opts: &SortOpts) -> Result<SortSum
             srcs.push(Src::Mem { block: &cur, next: 0, cur: 0 });
         }
         let mut m = Merger::new(srcs)?;
-        summary.path = write_sorted(&mut m, hdr_ref, output, opts, threads)?;
+        summary.path = write_sorted(&mut m, hdr_ref, output, opts, threads, index.as_ref())?;
         drop(m);
         drop(sp);
         Ok(summary)
@@ -967,7 +974,14 @@ pub fn sort_file(input: &Path, output: &Path, opts: &SortOpts) -> Result<SortSum
 }
 
 /// Writes the header and the merged records to `output`.
-fn write_sorted(m: &mut Merger, hdr: &BcfHeader, output: &Path, opts: &SortOpts, threads: usize) -> Result<Option<PathBuf>> {
+fn write_sorted(
+    m: &mut Merger,
+    hdr: &BcfHeader,
+    output: &Path,
+    opts: &SortOpts,
+    threads: usize,
+    index: Option<&Target>,
+) -> Result<Option<PathBuf>> {
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
     let mut out = if to_bcf {
@@ -975,9 +989,12 @@ fn write_sorted(m: &mut Merger, hdr: &BcfHeader, output: &Path, opts: &SortOpts,
         if let Some(p) = &prov {
             h.append(p)?;
         }
-        bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0
+        let mut s = bcf_sink(w, &h, threads, if bgzf { opts.level } else { 0 })?.0;
+        s.index(index, Some(&h))?;
+        s
     } else {
         let mut s = Sink::new(w, bgzf, threads, opts.level);
+        s.index(index, None)?;
         s.write_all(&hdr.meta_text(false))?;
         if let Some(p) = &prov {
             s.write_all(p)?;
@@ -1002,7 +1019,9 @@ fn write_sorted(m: &mut Merger, hdr: &BcfHeader, output: &Path, opts: &SortOpts,
         }
         out.write_all(&batch).with_context(what)?;
     } else {
-        // VCF: formatted on all threads, in batches of records
+        // VCF: formatted on all threads, in batches of records (with each
+        // record's span for the index, from its rlen as read)
+        let spans = out.indexes_vcf();
         ordered_map(
             vec![(); threads],
             || -> Result<Option<Vec<u8>>> {
@@ -1016,19 +1035,26 @@ fn write_sorted(m: &mut Merger, hdr: &BcfHeader, output: &Path, opts: &SortOpts,
                 }
                 Ok((!batch.is_empty()).then_some(batch))
             },
-            |_, batch: Vec<u8>| -> Result<Vec<u8>> {
+            |_, batch: Vec<u8>| -> Result<(Vec<u8>, Vec<(i64, i64)>)> {
                 let mut text = Vec::with_capacity(batch.len() * 2);
+                let mut sp = Vec::new();
                 let mut p = 0;
                 while p < batch.len() {
                     let len = rec_len(&batch[p..]);
                     let rec = BcfRecord::parse(&batch[p..p + len], hdr)?;
                     format_record(&rec, hdr, &mut text)?;
                     text.push(b'\n');
+                    if spans {
+                        sp.push((rec.pos(), rec.pos() + rec.rlen()));
+                    }
                     p += len;
                 }
-                Ok(text)
+                Ok((text, sp))
             },
-            |text| out.write_all(&text).with_context(what),
+            |(text, sp)| {
+                out.spans(&sp);
+                out.write_all(&text).with_context(what)
+            },
         )?;
     }
     out.finish().with_context(what)?;

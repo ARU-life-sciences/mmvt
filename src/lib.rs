@@ -50,12 +50,14 @@
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 //!
-//! Writing indexes (`.tbi`/`.csi`) is mmbt's job: `mmbt index` (from its
-//! VCF release), or `tabix -p vcf`; [`region`] reads them.
+//! - [`index`] builds a CSI or tabix index while BGZF is written, byte for
+//!   byte as `bcftools --write-index` (htslib 1.25) builds it
+//!   ([`WriterOpts::write_index`], [`index::IndexBuilder`]), and reads one.
 
 pub mod bcf;
+mod bgzf;
 pub mod header;
-mod index;
+pub mod index;
 pub mod norm;
 pub mod normops;
 pub mod num;

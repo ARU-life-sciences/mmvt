@@ -171,27 +171,29 @@ fn header_blocks(hdr: &BcfHeader, level: u32) -> Vec<u8> {
 pub(crate) fn bcf_sink(mut w: Box<dyn Write + Send>, hdr: &BcfHeader, threads: usize, level: u32) -> io::Result<(Sink, u64)> {
     let blocks = header_blocks(hdr, level);
     w.write_all(&blocks)?;
-    Ok((Sink::Bgzf(mmio::bgzf::ParWriter::new(w, threads.max(1), level)), blocks.len() as u64))
+    Ok((Sink::bgzf_records(w, threads, level, blocks.len() as u64), blocks.len() as u64))
 }
 
 /// Puts `hdr` in place of the header of the BCF file at `path`, whose first
 /// `old_len` bytes are the old header's BGZF blocks: the new header and the
 /// rest of the file go to a temporary file beside it (beside the file a
-/// link points to), which then takes its place.
-pub(crate) fn rewrite_header(path: &Path, old_len: u64, hdr: &BcfHeader, level: u32) -> Result<()> {
+/// link points to), which then takes its place. Returns the new header's
+/// length in blocks.
+pub(crate) fn rewrite_header(path: &Path, old_len: u64, hdr: &BcfHeader, level: u32) -> Result<u64> {
     let target = std::fs::canonicalize(path)?;
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = target.with_file_name(format!(".{name}.mmvt-{}.tmp", std::process::id()));
-    let copy = || -> Result<()> {
+    let copy = || -> Result<u64> {
         let mut src = File::open(&target)?;
         src.seek(SeekFrom::Start(old_len))?;
         let mut dst = File::create_new(&tmp)?;
-        dst.write_all(&header_blocks(hdr, level))?;
+        let blocks = header_blocks(hdr, level);
+        dst.write_all(&blocks)?;
         io::copy(&mut src, &mut dst)?;
         drop(dst);
         std::fs::set_permissions(&tmp, std::fs::metadata(&target)?.permissions())?;
         std::fs::rename(&tmp, &target)?;
-        Ok(())
+        Ok(blocks.len() as u64)
     };
     let r = copy();
     if r.is_err() {

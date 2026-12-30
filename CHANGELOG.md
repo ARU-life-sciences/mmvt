@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- `mmvt view`, `norm`, `sort` and `concat` write an index with their output: `-W`/`--write-index`
+  (a CSI, `OUT.csi`) or `--write-index=tbi` (tabix, `OUT.tbi`, for BGZF VCF; BCF gets a CSI), and
+  `-o 'OUT##idx##NAME'`, as bcftools 1.25 does, with the index bytes bcftools writes. It is built
+  while the output is written, at any thread count. Stdout, output that is not BGZF and `concat
+  --naive` are refused before anything is written (exit status 2); unsorted records stop with
+  htslib's message. In the library, `WriterOpts::write_index` indexes what `Writer::create`
+  writes, and `mmvt::index::IndexBuilder` builds a CSI or tabix index from positions and virtual
+  offsets alone. See docs/index.md.
+- **Changed:** BGZF VCF output is cut into blocks as htslib cuts it (the header in blocks of its
+  own, a line that would not fit in a block starting a new one) and compressed at htslib's level
+  (`-O z` is libdeflate's 7, `-O z5` its 6, as for BCF). The decompressed output is unchanged; the
+  compressed bytes are now bcftools', given the same libdeflate. `concat` keeps copying VCF lines
+  into full blocks, as bcftools concat does, unless it indexes.
+- A bcftools 1.25 bug found on the way is in notes/bcftools_repros.md: BCF-85 (`--write-index` on
+  BGZF VCF lists a sequence that comes back after others twice, so `-r` misses its later records;
+  copied, with a warning).
+
 ## 0.2.0 (Microchloa)
 
 - Region queries, as `bcftools view -r/-R` (bcftools 1.25) makes them, byte for byte: `mmvt view -r

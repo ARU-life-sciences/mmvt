@@ -27,7 +27,7 @@ decompression. `mmvt view` converts between VCF and BCF as `bcftools view --no-v
   can be turned into what bcftools would write, and it is the test hook for the encoder and
   formatter (`dev/golden/bcf.sh`). Its subsetting and filtering options are in docs/view.md.
 - `mmvt norm` adds its `##mm=` provenance line to a BCF header too (`--no-provenance` to leave it
-  out). Index BCF with `bcftools index` (`.csi`); mmbt will index BCF later.
+  out). `-W` writes the BCF's CSI index as bcftools does (docs/index.md).
 
 ## The library
 

@@ -114,7 +114,7 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **A targets file with an index beside it** is refused (bcftools reads it through the index).
 - **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these
   options; bcftools reads it with a dummy header line, as plain `mmvt view` and `view -r` do.
-- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
+- **Not supported:** `-i`, `-e`, `-h`, `-H`, `--with-header`, `-l`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
 
 ## mmvt sort and bcftools sort
@@ -148,6 +148,25 @@ every `-m` (docs/sort.md). It differs in:
 - **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
   the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
   differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
+
+## --write-index
+
+`-W`/`--write-index` on `view`, `norm`, `sort` and `concat` writes the index bcftools 1.25 writes,
+byte for byte (docs/index.md), but:
+
+- **Refused before anything is written:** standard output, output that would not be BGZF, and
+  `concat --naive`, with exit status 2. bcftools finds out after creating the output file (for
+  `sort`, after sorting) and exits 255.
+- **Unsorted records** stop mmvt with htslib's message ("Unsorted positions on sequence #1: 300
+  followed by 200") and exit status 1, 255 in bcftools; neither writes the index.
+- **BCF-85, copied.** In BGZF VCF, a sequence that comes back after others is listed twice in the
+  index, as bcftools lists it, and a region query finds only its first block; mmvt warns. For BCF
+  both refuse it. Test: `bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning`.
+- **`mmvt norm` takes spans from the text it writes,** where bcftools takes the record's `rlen` in
+  memory. They agree on every case the harness makes (dev/index/fuzz_diff.sh, `norm -f` and `-m-`
+  on realigned SVs among them); `view`, `sort` and `concat` take the record's `rlen`, as bcftools.
+- **Compressed bytes** are bcftools' when bcftools is built with libdeflate 1.27 (mmvt's); with
+  another libdeflate the blocks compress to other bytes and the index's offsets follow them.
 
 ## mmvt query
 
