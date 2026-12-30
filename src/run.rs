@@ -3,9 +3,10 @@
 //! REF --no-version` writes it (VCF, or BCF with `-O b`/`-O u`).
 
 use crate::bcf::{
-    BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, Patch, TagType, Undeclared, bcf_sink, format_record, format_sites,
-    patch_record, records, rewrite_header,
+    BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, Patch, RawField, TagType, Undeclared, bcf_sink, format_record,
+    format_sites, patch_record, record_len, rewrite_header,
 };
+use crate::par::Pool;
 use crate::norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, info_value, parse_i64};
 use crate::sort::SiteBuffer;
 use crate::text::{VcfText, lines, open_sniffed};
@@ -82,6 +83,9 @@ struct Worker {
     scratch: Vec<u8>,
     text: Vec<u8>,
     enc: Option<Encoder>,
+    /// where a BCF record's fields are ([`BcfRecord::parse_fields`])
+    infos: Vec<RawField>,
+    fmts: Vec<RawField>,
 }
 
 enum Input {
@@ -225,7 +229,14 @@ fn run_on(
     let bcf_hdr: Option<&BcfHeader> = if is_bcf { in_hdr.as_ref() } else { None };
 
     let mut workers = Vec::with_capacity(threads);
-    let new_worker = |norm| Worker { norm, scratch: Vec::new(), text: Vec::new(), enc: enc_hdr.map(|_| Encoder::new()) };
+    let new_worker = |norm| Worker {
+        norm,
+        scratch: Vec::new(),
+        text: Vec::new(),
+        enc: enc_hdr.map(|_| Encoder::new()),
+        infos: Vec::new(),
+        fmts: Vec::new(),
+    };
     match reference {
         Some(reference) => {
             let facts = match (&inp, bcf_hdr) {
@@ -256,17 +267,24 @@ fn run_on(
     let progress = mmio::log::progress(if view { "converting" } else { "normalising" }, None, mmio::log::Unit::Count(unit));
     let out_bcf = out_hdr.as_ref();
     let nsamples = bcf_hdr.map_or(0, |h| h.samples().len());
+    let gt_phasing = bcf_hdr.and_then(BcfRecord::phasing_gt);
     let (mut sink_enc, mut sink_rec) = (Encoder::new(), Vec::new());
     let mut undeclared: Vec<(Undeclared, String)> = Vec::new();
     let mut held = Vec::new();
+    // input chunks and output buffers, used again once written
+    let (chunks, outs) = (Pool::default(), Pool::default());
+    let recycle = |d: Done| {
+        chunks.put(d.chunk);
+        outs.put(d.out);
+    };
     let workers = crate::par::ordered_map(
         workers,
         || match &mut inp {
-            Input::Vcf(v) => Ok(v.next_chunk()?),
-            Input::Bcf(r) => r.next_chunk(),
+            Input::Vcf(v) => Ok(v.next_chunk_in(chunks.get())?),
+            Input::Bcf(r) => r.next_chunk_in(chunks.get()),
         },
         |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
-            let mut out = Vec::new();
+            let mut out = outs.get_empty();
             let mut items = Vec::new();
             let mut n = 0u64;
             let Some(hdr) = bcf_hdr else {
@@ -301,9 +319,11 @@ fn run_on(
                             match e {
                                 Ok(()) if to_bcf => {}
                                 Ok(()) => {
-                                    // view: VCF as htslib writes it again
+                                    // view: VCF as htslib writes it again,
+                                    // with its newline
                                     let rec = BcfRecord::parse(&w.text, h)?;
                                     format_record(&rec, h, &mut out)?;
+                                    out.push(b'\n');
                                 }
                                 // a name the header lacks: the sink encodes it
                                 Err(e) if e.is::<Undeclared>() => {
@@ -325,26 +345,31 @@ fn run_on(
                 }
                 return Ok(Done { chunk, out, items, records: n });
             };
-            let lens: Vec<usize> = records(&chunk).map(|r| r.len()).collect();
             let mut chunk = chunk;
             let mut at_rec = 0;
-            for len in lens {
+            // the chunk holds whole records ([`BcfReader::next_chunk_in`])
+            while let Some(len) = record_len(&chunk[at_rec..]) {
+                let len = len as usize;
+                if at_rec + len > chunk.len() {
+                    break;
+                }
                 n += 1;
                 let raw = &mut chunk[at_rec..at_rec + len];
                 at_rec += len;
-                let rec = BcfRecord::parse_mut(raw, hdr)?;
+                // checked, and changed in place as htslib changes a record it reads
+                let rec = BcfRecord::parse_fields(raw, hdr, gt_phasing, &mut w.infos, &mut w.fmts)?;
                 let raw = rec.raw();
                 if rec.n_sample() != nsamples {
                     bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
                 }
                 let start = out.len();
                 let Some(norm) = &mut w.norm else {
-                    if to_bcf {
-                        out.extend_from_slice(raw);
-                    } else {
+                    // view: BCF goes out as it is now, the whole chunk at once
+                    if !to_bcf {
                         format_record(&rec, hdr, &mut out)?;
+                        out.push(b'\n');
+                        items.push(Item { start, end: out.len(), in_out: true, pos0: 0, pending: false });
                     }
-                    items.push(Item { start, end: out.len(), in_out: true, pos0: 0, pending: false });
                     continue;
                 };
                 w.text.clear();
@@ -368,12 +393,15 @@ fn run_on(
                 }
                 items.push(Item { start, end: out.len(), in_out: true, pos0: step.pos0, pending: false });
             }
+            if w.norm.is_none() && to_bcf && at_rec > 0 {
+                items.push(Item { start: 0, end: at_rec, in_out: false, pos0: 0, pending: false });
+            }
             Ok(Done { chunk, out, items, records: n })
         },
         |mut d: Done| {
             if let Some(live) = &mut live {
                 let before = live.added().len();
-                resolve(&mut d, live, &mut sink_enc, to_bcf, &mut sink_rec, &mut undeclared)?;
+                resolve(&mut d, live, &mut sink_enc, to_bcf, view, &mut sink_rec, &mut undeclared)?;
                 if live.added().len() > before {
                     if let Some(s) = &snap {
                         *s.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(live.header().clone());
@@ -398,11 +426,14 @@ fn run_on(
                 let o = out.insert(s);
                 for d in held.drain(..) {
                     emit(&d, view, to_bcf, Some(live.header()), &mut buf, o, &mut written)?;
+                    recycle(d);
                 }
                 return Ok(());
             }
             let names = live.as_ref().map(LiveHeader::header).or(out_bcf);
-            emit(&d, view, to_bcf, names, &mut buf, out.as_mut().expect("open"), &mut written)
+            emit(&d, view, to_bcf, names, &mut buf, out.as_mut().expect("open"), &mut written)?;
+            recycle(d);
+            Ok(())
         },
     )
     .with_context(|| what.clone())?;
@@ -452,13 +483,14 @@ const HOLD_CHUNKS: usize = 32;
 /// Encodes the records of `d` that a worker left to the sink (they use a
 /// name its copy of the header lacked) against `live`, which adds the
 /// lines htslib assumes, in file order; for VCF output (view) formats them
-/// again. Each name added is noted in `firsts` with the record that first
-/// used it.
+/// again, with their newline. Each name added is noted in `firsts` with the
+/// record that first used it.
 fn resolve(
     d: &mut Done,
     live: &mut LiveHeader,
     enc: &mut Encoder,
     to_bcf: bool,
+    view: bool,
     scratch: &mut Vec<u8>,
     firsts: &mut Vec<(Undeclared, String)>,
 ) -> Result<()> {
@@ -480,14 +512,18 @@ fn resolve(
         } else {
             let rec = BcfRecord::parse(scratch, live.header())?;
             format_record(&rec, live.header(), &mut d.out)?;
+            if view {
+                d.out.push(b'\n');
+            }
         }
         d.items[i] = Item { start, end: d.out.len(), in_out: true, pos0, pending: false };
     }
     Ok(())
 }
 
-/// Writes the records of `d` to `out`: as they come for view, else through
-/// the sort buffer (`names` gives BCF records' contig names).
+/// Writes the records of `d` to `out`: as they come for view (each item
+/// whole: BCF, or VCF with its newline), else through the sort buffer
+/// (`names` gives BCF records' contig names).
 fn emit(
     d: &Done,
     view: bool,
@@ -497,18 +533,31 @@ fn emit(
     out: &mut Sink,
     written: &mut u64,
 ) -> Result<()> {
+    if view {
+        // records are written as they come, each run of them that lies
+        // together in one buffer at once; every record is one item, or
+        // (BCF to BCF) the chunk is
+        let mut run: Option<(bool, usize, usize)> = None;
+        for it in &d.items {
+            match run {
+                Some((io, s, e)) if io == it.in_out && e == it.start => run = Some((io, s, it.end)),
+                _ => {
+                    if let Some((io, s, e)) = run {
+                        out.write_all(&(if io { &d.out } else { &d.chunk })[s..e])?;
+                    }
+                    run = Some((it.in_out, it.start, it.end));
+                }
+            }
+        }
+        if let Some((io, s, e)) = run {
+            out.write_all(&(if io { &d.out } else { &d.chunk })[s..e])?;
+        }
+        *written += d.records;
+        return Ok(());
+    }
     for it in &d.items {
         let src = if it.in_out { &d.out } else { &d.chunk };
         let rec = &src[it.start..it.end];
-        if view {
-            // records are written as they come
-            out.write_all(rec)?;
-            if !to_bcf {
-                out.write_all(b"\n")?;
-            }
-            *written += 1;
-            continue;
-        }
         match names {
             Some(h) if to_bcf => {
                 let rid = i32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]);

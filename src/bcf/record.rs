@@ -667,6 +667,13 @@ impl<'a> BcfRecord<'a> {
         BcfRecord::parse(raw, hdr)
     }
 
+    /// GT's dictionary number if records read with `hdr` get htslib's
+    /// phasing update (a header before VCFv4.4), for
+    /// [`BcfRecord::parse_fields`].
+    pub(crate) fn phasing_gt(hdr: &BcfHeader) -> Option<usize> {
+        if hdr.version() < VCF44 { hdr.tag_id(b"GT") } else { None }
+    }
+
     /// [`BcfRecord::parse_mut`] in one walk over the record instead of two,
     /// for the reader, which also gets where each INFO and FORMAT field is
     /// (`infos` and `fmts`, cleared first; FORMAT fields only if the record
@@ -752,10 +759,23 @@ fn err_at(hdr: &BcfHeader, rid: i32, pos: i64, what: &str) -> anyhow::Error {
 }
 
 /// Diploid GT values `W` bytes wide: each sample's first is phased if its
-/// second is.
+/// second is. Eight bytes at a time (one to four samples): the low bit of
+/// each second value, shifted onto its first.
 #[inline]
 fn phase2<const W: usize>(d: &mut [u8]) {
-    for s in d.chunks_exact_mut(2 * W) {
+    const fn mask(w: usize) -> u64 {
+        match w {
+            1 => 0x0001_0001_0001_0001,
+            2 => 0x0000_0001_0000_0001,
+            _ => 1,
+        }
+    }
+    let (words, rest) = d.as_chunks_mut::<8>();
+    for c in words {
+        let w = u64::from_le_bytes(*c);
+        *c = (w | ((w >> (8 * W)) & mask(W))).to_le_bytes();
+    }
+    for s in rest.chunks_exact_mut(2 * W) {
         s[0] |= s[W] & 1;
     }
 }
@@ -1028,6 +1048,38 @@ pub(crate) fn get_rlen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Eight bytes at a time, the phasing update gives what one sample at a
+    /// time gives, at every width and length.
+    #[test]
+    fn diploid_phasing_by_words_matches_by_samples() {
+        fn by_samples<const W: usize>(d: &mut [u8]) {
+            for s in d.chunks_exact_mut(2 * W) {
+                s[0] |= s[W] & 1;
+            }
+        }
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for len in 0..80 {
+            let d: Vec<u8> = (0..len)
+                .map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    seed as u8
+                })
+                .collect();
+            for w in [1, 2, 4] {
+                let n = len / (2 * w) * (2 * w);
+                let (mut a, mut b) = (d[..n].to_vec(), d[..n].to_vec());
+                match w {
+                    1 => (phase2::<1>(&mut a), by_samples::<1>(&mut b)),
+                    2 => (phase2::<2>(&mut a), by_samples::<2>(&mut b)),
+                    _ => (phase2::<4>(&mut a), by_samples::<4>(&mut b)),
+                };
+                assert_eq!(a, b, "width {w}, {n} bytes");
+            }
+        }
+    }
 
     /// `updatephasing` as htslib writes it: sample by sample, index by index.
     fn update_phasing_plain(d: &mut [u8], at: usize, samples: usize, ploidy: usize, t: u8) {

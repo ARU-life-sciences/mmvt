@@ -195,6 +195,9 @@ pub(crate) enum Kept {
     Same,
     /// the record edited, in the scratch's [`EditRec`]
     Edited,
+    /// the record's sites alone, without samples or FORMAT (`-G` with
+    /// nothing else to do: what [`EditRec`] would write, made directly)
+    Sites,
 }
 
 /// A thread's buffers.
@@ -247,6 +250,8 @@ pub(crate) struct Plan {
     gt_fmt: Option<i32>,
     /// whether anything past the allele, ID and type checks is needed
     deep: bool,
+    /// whether that is only dropping the samples ([`Kept::Sites`])
+    sites_alone: bool,
 }
 
 impl Plan {
@@ -264,6 +269,19 @@ impl Plan {
             || self.phased.is_some()
             || self.trim_alts
             || self.trim_unseen > 0;
+        self.sites_alone = self.sites_only
+            && !self.calc_ac
+            && self.imap.is_empty()
+            && self.genotype.is_none()
+            && self.phased.is_none()
+            && !self.trim_alts
+            && self.trim_unseen == 0
+            && self.private.is_none()
+            && self.uncalled.is_none()
+            && self.min_ac.is_none()
+            && self.max_ac.is_none()
+            && self.min_af.is_none()
+            && self.max_af.is_none();
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -299,6 +317,7 @@ impl Plan {
             gt_any: None,
             gt_fmt: None,
             deep: false,
+            sites_alone: false,
         }
     }
 
@@ -376,6 +395,9 @@ impl Plan {
         }
         if !self.deep {
             return Ok(Kept::Same);
+        }
+        if self.sites_alone {
+            return Ok(Kept::Sites);
         }
         s.er.load(rec);
         if self.deep_keep(s)? { Ok(Kept::Edited) } else { Ok(Kept::Drop) }

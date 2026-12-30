@@ -86,35 +86,51 @@ impl VcfText {
     /// The next chunk of whole data lines (the last may lack its newline);
     /// None at the end.
     pub fn next_chunk(&mut self) -> io::Result<Option<Vec<u8>>> {
-        let mut buf = std::mem::take(&mut self.carry);
+        self.next_chunk_in(Vec::new())
+    }
+
+    /// [`VcfText::next_chunk`] into `buf`, a buffer handed back from an
+    /// earlier chunk (its bytes are overwritten): its memory is used again,
+    /// so a steady stream of chunks allocates nothing and touches no fresh
+    /// pages. The chunks are the same whatever buffer is given.
+    pub fn next_chunk_in(&mut self, mut buf: Vec<u8>) -> io::Result<Option<Vec<u8>>> {
+        // `buf` is kept at its full length and `n` bytes of it are filled,
+        // so only bytes past an earlier chunk's end are ever zeroed
+        let carried = self.carry.len();
         let mut size = self.chunk;
+        buf.resize(size.max(carried + 1), 0);
+        buf[..carried].copy_from_slice(&self.carry);
+        self.carry.clear();
+        let mut n = carried;
         loop {
             if self.eof {
-                return Ok((!buf.is_empty()).then_some(buf));
+                buf.truncate(n);
+                return Ok((n > 0).then_some(buf));
             }
-            let have = buf.len();
+            let have = n;
             let want = size.max(have + 1);
-            buf.resize(want, 0);
-            let mut n = have;
+            if buf.len() < want {
+                buf.resize(want, 0);
+            }
             while n < want {
-                let k = read_some(&mut self.src, &mut buf[n..])?;
+                let k = read_some(&mut self.src, &mut buf[n..want])?;
                 if k == 0 {
                     self.eof = true;
                     break;
                 }
                 n += k;
             }
-            buf.truncate(n);
             if self.eof {
-                return Ok((!buf.is_empty()).then_some(buf));
+                buf.truncate(n);
+                return Ok((n > 0).then_some(buf));
             }
-            if let Some(i) = memchr::memrchr(b'\n', &buf[have..]) {
-                self.carry.extend_from_slice(&buf[have + i + 1..]);
+            if let Some(i) = memchr::memrchr(b'\n', &buf[have..n]) {
+                self.carry.extend_from_slice(&buf[have + i + 1..n]);
                 buf.truncate(have + i + 1);
                 return Ok(Some(buf));
             }
             // a line longer than the chunk
-            size = size.max(buf.len() * 2);
+            size = size.max(n * 2);
         }
     }
 }
@@ -143,10 +159,22 @@ fn read_some(src: &mut Box<dyn Read + Send>, buf: &mut [u8]) -> io::Result<usize
 /// The lines of a chunk, without newlines (a `\r` before one is dropped,
 /// as htslib drops it) and empty lines passed over.
 pub fn lines(chunk: &[u8]) -> impl Iterator<Item = &[u8]> {
-    chunk
-        .split(|&b| b == b'\n')
-        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
-        .filter(|l| !l.is_empty())
+    // memchr finds each newline (a line of thousands of samples is long)
+    let mut rest = chunk;
+    std::iter::from_fn(move || {
+        while !rest.is_empty() {
+            let (l, r) = match memchr::memchr(b'\n', rest) {
+                Some(i) => (&rest[..i], &rest[i + 1..]),
+                None => (rest, &rest[rest.len()..]),
+            };
+            rest = r;
+            let l = l.strip_suffix(b"\r").unwrap_or(l);
+            if !l.is_empty() {
+                return Some(l);
+            }
+        }
+        None
+    })
 }
 
 #[cfg(test)]

@@ -8,6 +8,42 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
+/// Byte buffers handed back to be used again (chunks once written, output
+/// buffers once copied out), so a steady stream allocates nothing and
+/// touches no fresh pages: freed buffers of a megabyte go back to the
+/// system, and each page of a new one costs a fault.
+#[derive(Default)]
+pub(crate) struct Pool(Mutex<Vec<Vec<u8>>>);
+
+impl Pool {
+    /// At most this many buffers are kept.
+    const KEEP: usize = 256;
+
+    /// A buffer handed back earlier (its contents left as they were), or a
+    /// new one.
+    pub(crate) fn get(&self) -> Vec<u8> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).pop().unwrap_or_default()
+    }
+
+    /// An empty buffer (cleared).
+    pub(crate) fn get_empty(&self) -> Vec<u8> {
+        let mut v = self.get();
+        v.clear();
+        v
+    }
+
+    /// Hands `v` back.
+    pub(crate) fn put(&self, v: Vec<u8>) {
+        if v.capacity() == 0 {
+            return;
+        }
+        let mut p = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if p.len() < Self::KEEP {
+            p.push(v);
+        }
+    }
+}
+
 /// Runs `work` on each job `next` gives, on one thread per state in
 /// `states`, and hands the results to `sink` in job order. The first error
 /// (from reading, a job or the sink, in job order) stops it and is

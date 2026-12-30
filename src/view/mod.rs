@@ -38,7 +38,8 @@ mod targets;
 
 pub use targets::{Overlap, Targets};
 
-use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, format_record, records};
+use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, RawField, format_record, format_sites, record_len};
+use crate::par::Pool;
 use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::text::{VcfText, lines, open_sniffed};
 use crate::writer::{Sink, Summary, open_output};
@@ -599,13 +600,33 @@ struct Worker {
     s: Scratch,
     rec: Vec<u8>,
     edited: Vec<u8>,
+    /// where a BCF record's fields are ([`BcfRecord::parse_fields`])
+    infos: Vec<RawField>,
+    fmts: Vec<RawField>,
 }
 
 struct Done {
+    /// the input chunk (kept records of BCF to BCF are written from it)
+    chunk: Vec<u8>,
     out: Vec<u8>,
+    /// what to write, in order: (from `out`, else from `chunk`; start, end)
+    segs: Vec<(bool, usize, usize)>,
     records: u64,
     written: u64,
     warnings: Vec<String>,
+}
+
+/// Adds the bytes `s..e` of `out` (`io`) or of the chunk to `segs`,
+/// joining them to the last segment where they follow it.
+fn push_seg(segs: &mut Vec<(bool, usize, usize)>, io: bool, s: usize, e: usize) {
+    if let Some(last) = segs.last_mut()
+        && last.0 == io
+        && last.2 == s
+    {
+        last.2 = e;
+        return;
+    }
+    segs.push((io, s, e));
 }
 
 /// Subsets and filters `input` (VCF or BCF, sniffed) into `output` (`-`:
@@ -677,21 +698,58 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         s
     };
     let workers: Vec<Worker> = (0..threads)
-        .map(|_| Worker { enc: Encoder::new(), s: Scratch::default(), rec: Vec::new(), edited: Vec::new() })
+        .map(|_| Worker {
+            enc: Encoder::new(),
+            s: Scratch::default(),
+            rec: Vec::new(),
+            edited: Vec::new(),
+            infos: Vec::new(),
+            fmts: Vec::new(),
+        })
         .collect();
     let plan = &plan;
     let out_hdr = plan.out_hdr();
+    let gt_phasing = BcfRecord::phasing_gt(&plan.hdr);
     let mut written = 0u64;
     let mut read = 0u64;
     let mut all_warnings = warnings;
     let unit = if is_bcf { "records" } else { "lines" };
     let progress = mmio::log::progress("filtering", None, mmio::log::Unit::Count(unit));
-    // writes one kept record: `rec` as it came, or the scratch's edit
-    let emit = |w: &mut Worker, rec: &BcfRecord, kept: Kept, out: &mut Vec<u8>| -> Result<bool> {
+    // writes one kept record: `rec` as it came (from the chunk at `at`, for
+    // BCF to BCF), or the scratch's edit
+    let emit = |w: &mut Worker,
+                rec: &BcfRecord,
+                at: Option<(usize, usize)>,
+                kept: Kept,
+                out: &mut Vec<u8>,
+                segs: &mut Vec<(bool, usize, usize)>|
+     -> Result<bool> {
+        let start = out.len();
         match kept {
             Kept::Drop => return Ok(false),
-            Kept::Same if to_bcf => out.extend_from_slice(rec.raw()),
+            Kept::Same if to_bcf => match at {
+                Some((s, e)) => {
+                    push_seg(segs, false, s, e);
+                    return Ok(true);
+                }
+                None => out.extend_from_slice(rec.raw()),
+            },
             Kept::Same => format_record(rec, out_hdr, out)?,
+            Kept::Sites if to_bcf => {
+                // as EditRec writes it after dropping every sample
+                let shared = rec.shared();
+                out.extend_from_slice(&(shared.len() as u32 + 24).to_le_bytes());
+                out.extend_from_slice(&0u32.to_le_bytes());
+                out.extend_from_slice(&rec.rid().to_le_bytes());
+                out.extend_from_slice(&(rec.pos() as u32).to_le_bytes());
+                out.extend_from_slice(&(rec.rlen() as u32).to_le_bytes());
+                out.extend_from_slice(&rec.qual_bits().to_le_bytes());
+                out.extend_from_slice(&(rec.n_info() as u16).to_le_bytes());
+                out.extend_from_slice(&(rec.n_allele() as u16).to_le_bytes());
+                out.extend_from_slice(&0u32.to_le_bytes());
+                out.extend_from_slice(shared);
+            }
+            Kept::Sites => format_sites(rec, out_hdr, out)?,
             Kept::Edited if to_bcf => w.s.er.write(out),
             Kept::Edited => {
                 w.edited.clear();
@@ -703,32 +761,41 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         if !to_bcf {
             out.push(b'\n');
         }
+        push_seg(segs, true, start, out.len());
         Ok(true)
     };
+    // input chunks and output buffers, used again once written
+    let (chunks, outs) = (Pool::default(), Pool::default());
     crate::par::ordered_map(
         workers,
         || match &mut inp {
-            Input::Vcf(v) => Ok(v.next_chunk()?),
-            Input::Bcf(r) => r.next_chunk(),
+            Input::Vcf(v) => Ok(v.next_chunk_in(chunks.get())?),
+            Input::Bcf(r) => r.next_chunk_in(chunks.get()),
         },
-        |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
-            let mut out = Vec::new();
+        |w: &mut Worker, mut chunk: Vec<u8>| -> Result<Done> {
+            let mut out = outs.get_empty();
+            let mut segs = Vec::new();
             let (mut n, mut kept_n) = (0u64, 0u64);
             if is_bcf {
                 let hdr = &plan.hdr;
-                let lens: Vec<usize> = records(&chunk).map(|r| r.len()).collect();
-                let mut chunk = chunk;
                 let mut at = 0;
-                for len in lens {
+                // the chunk holds whole records ([`BcfReader::next_chunk_in`])
+                while let Some(len) = record_len(&chunk[at..]) {
+                    let len = len as usize;
+                    if at + len > chunk.len() {
+                        break;
+                    }
                     n += 1;
                     let raw = &mut chunk[at..at + len];
+                    let span = (at, at + len);
                     at += len;
-                    let rec = BcfRecord::parse_mut(raw, hdr)?;
+                    // checked, and changed in place as htslib changes a record it reads
+                    let rec = BcfRecord::parse_fields(raw, hdr, gt_phasing, &mut w.infos, &mut w.fmts)?;
                     if rec.n_sample() != nsamples {
                         bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
                     }
                     let kept = plan.keep(&rec, &mut w.s).with_context(|| at_bcf(&rec, hdr))?;
-                    if emit(w, &rec, kept, &mut out)? {
+                    if emit(w, &rec, Some(span), kept, &mut out, &mut segs)? {
                         kept_n += 1;
                     }
                 }
@@ -741,16 +808,18 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     w.enc.encode(hdr, line, &mut rec_buf).with_context(|| at(line))?;
                     let rec = BcfRecord::parse(&rec_buf, hdr).with_context(|| at(line))?;
                     let kept = plan.keep(&rec, &mut w.s).with_context(|| at(line))?;
-                    if emit(w, &rec, kept, &mut out)? {
+                    if emit(w, &rec, None, kept, &mut out, &mut segs)? {
                         kept_n += 1;
                     }
                 }
                 w.rec = rec_buf;
             }
-            Ok(Done { out, records: n, written: kept_n, warnings: std::mem::take(&mut w.s.warnings) })
+            Ok(Done { chunk, out, segs, records: n, written: kept_n, warnings: std::mem::take(&mut w.s.warnings) })
         },
         |d: Done| {
-            out.write_all(&d.out)?;
+            for &(io, s, e) in &d.segs {
+                out.write_all(&(if io { &d.out } else { &d.chunk })[s..e])?;
+            }
             written += d.written;
             read += d.records;
             for w in d.warnings {
@@ -758,6 +827,8 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                 all_warnings.push(w);
             }
             progress.add(d.records);
+            chunks.put(d.chunk);
+            outs.put(d.out);
             Ok(())
         },
     )
