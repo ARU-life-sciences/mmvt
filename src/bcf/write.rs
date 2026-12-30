@@ -33,7 +33,7 @@ pub(crate) fn sink(mut w: Box<dyn Write + Send>, hdr: &BcfHeader, threads: usize
     let mut blocks = Vec::new();
     mmio::bgzf::compress(&header_bytes(hdr), level, &mut blocks);
     w.write_all(&blocks)?;
-    Ok(Sink::Bgzf(mmio::bgzf::ParWriter::new(w, threads.max(1), level)))
+    Ok(Sink::bgzf_records(w, threads, level, blocks.len() as u64))
 }
 
 /// Whether a name asks for BCF (`.bcf`, in any case, as bcftools reads it).

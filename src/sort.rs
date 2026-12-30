@@ -11,11 +11,15 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
 
+use crate::writer::{NoSpans, RecordOut};
+
 struct Slot {
     rid: u32,
     pos: i64,
     /// the line and its newline (or a BCF record)
     line: Vec<u8>,
+    /// its span for an index ([`RecordOut::span`])
+    span: Option<(i64, i64)>,
 }
 
 /// See the [module docs](self).
@@ -77,6 +81,19 @@ impl SiteBuffer {
     /// Adds a line (without its newline) on `chrom` starting at `pos0`
     /// (0-based), and writes out the records the window lets go.
     pub fn push<W: Write + ?Sized>(&mut self, chrom: &[u8], pos0: i64, line: &[u8], out: &mut W) -> io::Result<()> {
+        self.push_span(chrom, pos0, line, None, &mut NoSpans(out))
+    }
+
+    /// [`SiteBuffer::push`], with the span the record is to be indexed by
+    /// (None: its text's).
+    pub(crate) fn push_span<W: RecordOut + ?Sized>(
+        &mut self,
+        chrom: &[u8],
+        pos0: i64,
+        line: &[u8],
+        span: Option<(i64, i64)>,
+        out: &mut W,
+    ) -> io::Result<()> {
         let rid = self.rid(chrom);
         let mut v = self.pool.pop().unwrap_or_default();
         v.clear();
@@ -84,7 +101,7 @@ impl SiteBuffer {
         if self.newline {
             v.push(b'\n');
         }
-        self.q.push_back(Slot { rid, pos: pos0, line: v });
+        self.q.push_back(Slot { rid, pos: pos0, line: v, span });
         // one pass from the back, as bcftools swaps neighbours (the rest of
         // the buffer is already in order, so the pass can stop early)
         let mut j = self.q.len() - 1;
@@ -112,7 +129,7 @@ impl SiteBuffer {
         self.flush(n, out)
     }
 
-    fn flush<W: Write + ?Sized>(&mut self, n: usize, out: &mut W) -> io::Result<()> {
+    fn flush<W: RecordOut + ?Sized>(&mut self, n: usize, out: &mut W) -> io::Result<()> {
         for _ in 0..n {
             let s = self.q.pop_front().expect("n is within the buffer");
             if let Some((r, p)) = self.last_out
@@ -128,6 +145,7 @@ impl SiteBuffer {
             if self.last_out.is_none_or(|(r, p)| r != s.rid || s.pos > p) {
                 self.last_out = Some((s.rid, s.pos));
             }
+            out.span(s.span);
             out.write_all(&s.line)?;
             self.written += 1;
             self.pool.push(s.line);
@@ -137,6 +155,11 @@ impl SiteBuffer {
 
     /// Writes out everything still held.
     pub fn finish<W: Write + ?Sized>(&mut self, out: &mut W) -> io::Result<()> {
+        self.finish_spans(&mut NoSpans(out))
+    }
+
+    /// [`SiteBuffer::finish`], giving each record's span to `out`.
+    pub(crate) fn finish_spans<W: RecordOut + ?Sized>(&mut self, out: &mut W) -> io::Result<()> {
         self.flush(self.q.len(), out)
     }
 }

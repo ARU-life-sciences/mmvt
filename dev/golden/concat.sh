@@ -11,6 +11,8 @@
 #   - BCF parts (bcftools view -Ob of each), VCF out (-j 3) and -O u out;
 #     -O b out after gzip -dc (compressed bytes apart);
 #   - VCF and BCF parts in turn, VCF out and -O u out;
+#   - -G (sites only): VCF parts to VCF (the lines cut), VCF and BCF parts
+#     to VCF, BCF parts to -O u;
 #   - the same success or failure in each, the same bytes where both succeed;
 #   - -n on BGZF VCF parts and on BCF parts, --naive-force on both: the
 #     same success or failure, the same bytes after gzip -dc, and the
@@ -251,6 +253,8 @@ for seed in $(seq "$first" "$last"); do
             margs=(-j 1)
             pair "$L VCF" same b.vcf m.vcf "${parts[@]}"
             margs=(-j 3 --chunk-bytes 4096)
+            pair "$L -G VCF" same bG.vcf mG.vcf -G "${parts[@]}"
+            margs=(-j 3 --chunk-bytes 4096)
             pair "$L VCF to BGZF (gzip -dc)" same_gz b.vcf.gz m.vcf.gz -Oz "${parts[@]}"
             margs=(-j 2)
             pair "$L -f list" same b.f.vcf m.f.vcf -f list.txt
@@ -281,6 +285,8 @@ for seed in $(seq "$first" "$last"); do
                 margs=(-j 2 --chunk-bytes 4096)
                 pair "$L VCF and BCF to VCF" same bx.vcf mx.vcf "${mixed[@]}"
                 pair "$L VCF and BCF to BCF -O u" same bx.u.bcf mx.u.bcf -Ou "${mixed[@]}"
+                pair "$L -G VCF and BCF to VCF" same bxG.vcf mxG.vcf -G "${mixed[@]}"
+                pair "$L -G BCF to BCF -O u" same bbG.u.bcf mbG.u.bcf -G -Ou "${bparts[@]}"
             fi
             # naive
             margs=()

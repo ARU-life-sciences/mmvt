@@ -25,7 +25,7 @@ impl VcfText {
     /// Opens `path` (`-` for stdin) and reads its header.
     pub fn open(path: &Path, threads: usize, chunk: usize) -> Result<VcfText> {
         let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
-        let (src, _) = mmft::io::input::open(path, threads).with_context(|| format!("cannot open {what}"))?;
+        let (src, _) = mmft::io::input::open(path, threads).map_err(|e| open_error(e, path, format!("cannot open {what}")))?;
         VcfText::from_reader(src, chunk).with_context(|| format!("cannot read {what}"))
     }
 
@@ -135,12 +135,27 @@ impl VcfText {
     }
 }
 
+/// Says once which file could not be opened. mmft's error opening a file
+/// is "cannot open PATH: (the system's error)", so `what` (mmvt's words for
+/// the file, which name it too) takes the place of its first part; to an
+/// error reading the file's first bytes, which doesn't name it, `what` is
+/// added.
+pub(crate) fn open_error(e: anyhow::Error, path: &Path, what: String) -> anyhow::Error {
+    if e.to_string() != format!("cannot open {}", path.display()) {
+        return e.context(what);
+    }
+    match e.downcast::<std::io::Error>() {
+        Ok(io) => anyhow::Error::new(io).context(what),
+        Err(e) => e,
+    }
+}
+
 /// Opens `path` (`-` for stdin), decompressed (plain, gzip, BGZF or zstd,
 /// sniffed by mmft), and says whether it holds BCF rather than VCF text
 /// (sniffed by the `BCF` magic, as htslib does).
 pub fn open_sniffed(path: &Path, threads: usize) -> Result<(Box<dyn Read + Send>, bool)> {
     let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
-    let (mut src, _) = mmft::io::input::open(path, threads).with_context(|| format!("cannot open {what}"))?;
+    let (mut src, _) = mmft::io::input::open(path, threads).map_err(|e| open_error(e, path, format!("cannot open {what}")))?;
     let mut head = [0u8; 3];
     let n = crate::bcf::read_full(&mut src, &mut head).with_context(|| format!("cannot read {what}"))?;
     let is_bcf = &head[..n] == b"BCF";

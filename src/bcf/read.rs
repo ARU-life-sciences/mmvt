@@ -49,7 +49,8 @@ impl BcfReader {
     /// and reads its header.
     pub fn open(path: &Path, threads: usize, chunk: usize) -> Result<BcfReader> {
         let what = if path.as_os_str() == "-" { "stdin".to_string() } else { path.display().to_string() };
-        let (src, _) = mmft::io::input::open(path, threads).with_context(|| format!("cannot open {what}"))?;
+        let (src, _) =
+            mmft::io::input::open(path, threads).map_err(|e| crate::text::open_error(e, path, format!("cannot open {what}")))?;
         BcfReader::from_reader(src, chunk).with_context(|| format!("cannot read {what}"))
     }
 

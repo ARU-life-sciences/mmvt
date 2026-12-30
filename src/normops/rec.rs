@@ -15,6 +15,7 @@ use crate::bcf::{
     BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_NULL, BcfHeader, BcfRecord, FLOAT_END, FLOAT_MISSING, INT32_END,
     INT32_MISSING, TagType, Values, enc_int1, enc_size, enc_vchar, enc_vint, get_rlen, put_fixed,
 };
+use std::sync::Arc;
 
 /// What a getter gives instead of values (htslib's negative returns).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,8 @@ pub(crate) trait Num: Copy + PartialEq + Default {
     fn add(self, o: Self) -> Self;
     /// A word of htslib's getter buffer, read as this type
     fn from_word(w: u32) -> Self;
+    /// The word htslib's buffers hold for this value
+    fn to_word(self) -> u32;
 }
 
 impl Num for i32 {
@@ -51,6 +54,9 @@ impl Num for i32 {
     fn from_word(w: u32) -> i32 {
         w as i32
     }
+    fn to_word(self) -> u32 {
+        self as u32
+    }
 }
 
 impl Num for u32 {
@@ -62,6 +68,9 @@ impl Num for u32 {
     }
     fn from_word(w: u32) -> u32 {
         w
+    }
+    fn to_word(self) -> u32 {
+        self
     }
 }
 
@@ -214,9 +223,29 @@ pub(crate) struct Built {
     rlen_keep: Option<i64>,
     shared: Vec<u8>,
     indiv: Vec<u8>,
+    /// the header the `bcf_update_*` calls are made through, when it is not
+    /// the one the record was read with: bcftools norm builds split and
+    /// joined records through the header it made before reading, so a field
+    /// whose INFO or FORMAT line htslib added since (for a name the input's
+    /// header lacks) is refused and left out (BCF-60). Kept by `clear`.
+    pub gate: Option<Arc<BcfHeader>>,
+    /// the fields `gate` refused, counted over every record (kept by
+    /// `clear`)
+    pub dropped: u64,
 }
 
 impl Built {
+    /// Whether `bcf_update_info` (`info`) or `bcf_update_format` refuses
+    /// `key`, which the header updates go through doesn't define as one.
+    fn refused(&mut self, info: bool, key: i32) -> bool {
+        let r = self.gate.as_ref().is_some_and(|g| {
+            let k = key as usize;
+            if info { g.info(k).is_none() } else { g.format(k).is_none() }
+        });
+        self.dropped += u64::from(r);
+        r
+    }
+
     /// `bcf_clear`: QUAL missing, no fields.
     pub fn clear(&mut self) {
         self.rid = 0;
@@ -354,6 +383,9 @@ impl Built {
 
     /// `bcf_update_info_int32`; no values removes the field.
     pub fn update_info_ints(&mut self, hdr: &BcfHeader, key: i32, v: &[i32]) {
+        if self.refused(true, key) {
+            return;
+        }
         if Self::end_refuses(hdr, key, v.len(), true) {
             return;
         }
@@ -367,6 +399,9 @@ impl Built {
 
     /// `bcf_update_info_float` (bit patterns); no values removes the field.
     pub fn update_info_floats(&mut self, hdr: &BcfHeader, key: i32, v: &[u32]) {
+        if self.refused(true, key) {
+            return;
+        }
         if Self::end_refuses(hdr, key, v.len(), false) {
             return;
         }
@@ -386,6 +421,9 @@ impl Built {
     /// `bcf_update_info_string`: the string up to its first NUL; None
     /// removes the field.
     pub fn update_info_str(&mut self, hdr: &BcfHeader, key: i32, s: Option<&[u8]>) {
+        if self.refused(true, key) {
+            return;
+        }
         if Self::end_refuses(hdr, key, s.map_or(0, |_| 1), false) {
             return;
         }
@@ -404,6 +442,9 @@ impl Built {
 
     /// `bcf_update_info_flag`: set or removed.
     pub fn update_info_flag(&mut self, hdr: &BcfHeader, key: i32, set: bool) {
+        if self.refused(true, key) {
+            return;
+        }
         if Self::end_refuses(hdr, key, set as usize, false) {
             return;
         }
@@ -418,6 +459,9 @@ impl Built {
     /// `bcf_update_format_int32` (`bcf_update_genotypes` for GT), `v`
     /// holding every sample's values; no values removes the field.
     pub fn update_fmt_ints(&mut self, hdr: &BcfHeader, key: i32, v: &[i32]) {
+        if self.refused(false, key) {
+            return;
+        }
         if v.is_empty() || self.n_sample == 0 {
             self.remove(false, key);
         } else {
@@ -430,6 +474,9 @@ impl Built {
 
     /// `bcf_update_format_float` (bit patterns).
     pub fn update_fmt_floats(&mut self, hdr: &BcfHeader, key: i32, v: &[u32]) {
+        if self.refused(false, key) {
+            return;
+        }
         if v.is_empty() || self.n_sample == 0 {
             self.remove(false, key);
         } else {
@@ -448,6 +495,9 @@ impl Built {
 
     /// `bcf_update_format_char`: `v` holds every sample's bytes.
     pub fn update_fmt_chars(&mut self, hdr: &BcfHeader, key: i32, v: &[u8]) {
+        if self.refused(false, key) {
+            return;
+        }
         if v.is_empty() || self.n_sample == 0 {
             self.remove(false, key);
         } else {

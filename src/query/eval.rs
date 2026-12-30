@@ -77,6 +77,16 @@ fn put_f6(out: &mut Vec<u8>, x: f64) {
     }
 }
 
+/// `a / b` as x86 computes it. An invalid division (inf/inf, 0/0) makes a
+/// new NaN: x86 sets its sign bit, so bcftools there prints `-nan`, but ARM
+/// (Apple silicon, aarch64 Linux) leaves it clear and prints `nan`. mmvt
+/// takes x86's, the platform its outputs are checked on, so that its output
+/// does not depend on the CPU. A NaN operand passes through as it is on both.
+fn div_x86(a: f64, b: f64) -> f64 {
+    let r = a / b;
+    if r.is_nan() && !a.is_nan() && !b.is_nan() { -f64::NAN } else { r }
+}
+
 /// Integers as `bcf_fmt_array` prints them (`.` for missing), or element
 /// `sub` (`.` if missing or past the end).
 fn put_ints(out: &mut Vec<u8>, v: &[Option<i32>], sub: i32) {
@@ -261,6 +271,7 @@ impl Query {
             st.fidx[k] = rec.format_index(name);
         }
         st.facts = None;
+        st.csq = None;
         let start = out.len();
         for op in &self.ops {
             self.run(op, rec, None, start, st, out)?;
@@ -371,6 +382,13 @@ impl Query {
                 let v = strtoul(id.get(2..).unwrap_or(b"")) as u32;
                 out.extend_from_slice(format!("{v:08x}").as_bytes());
             }
+            Op::Vkx => {
+                let cstr = |a: &[u8]| -> Vec<u8> { a[..memchr::memchr(0, a).unwrap_or(a.len())].to_vec() };
+                let r = cstr(rec.ref_allele());
+                let a = if rec.n_alleles() > 1 { rec.alts().next().map(cstr).unwrap_or_default() } else { Vec::new() };
+                let k = super::vkx::variantkey(rec.chrom(), rec.pos() as i64 - 1, &r, &a);
+                out.extend_from_slice(format!("{k:016x}").as_bytes());
+            }
             Op::Info { name, sub, defined } => {
                 if *defined {
                     put_info(rec, name, *sub, st, out);
@@ -387,6 +405,7 @@ impl Query {
             Op::GtToHap2 => self.gt_to_hap(rec, true, start, st, out)?,
             Op::Block(ops) => self.block(ops, rec, start, st, out)?,
             Op::Sample => out.extend_from_slice(&self.names[smp.expect("a block").0]),
+            Op::Tbcsq { sub } => self.put_tbcsq(rec, smp.expect("a block").0, *sub, st, out)?,
             // a VCF line without sample columns has no FORMAT fields
             _ if smp.is_some_and(|c| c.1.is_none()) => out.push(b'.'),
             Op::Gt { slot } => self.put_gt(rec, sample(smp), st.fidx[*slot], st, out)?,
@@ -427,8 +446,13 @@ impl Query {
         // fields (from VCF, none at all if the format has none)
         if no_columns(rec) || !ops.iter().any(reads_sample) {
             for &j in &self.samples {
+                let l0 = out.len();
                 for op in ops {
+                    let l = out.len();
                     self.run(op, rec, Some((j, None)), start, st, out)?;
+                    if trims(op, l, out, l0) {
+                        break;
+                    }
                 }
             }
             return Ok(());
@@ -450,8 +474,13 @@ impl Query {
                 if want.peek() == Some(&smp.index()) {
                     want.next();
                     cache_fields(rec, &smp, need, &mut st.fr);
+                    let l0 = out.len();
                     for op in ops {
+                        let l = out.len();
                         self.run_sample(op, rec, smp.index(), &smp, start, st, out)?;
+                        if trims(op, l, out, l0) {
+                            break;
+                        }
                     }
                 }
                 if want.peek().is_none() {
@@ -463,8 +492,13 @@ impl Query {
         let all: Vec<Sample<'_>> = view.samples()?.collect();
         for &j in &self.samples {
             cache_fields(rec, &all[j], need, &mut st.fr);
+            let l0 = out.len();
             for op in ops {
+                let l = out.len();
                 self.run_sample(op, rec, j, &all[j], start, st, out)?;
+                if trims(op, l, out, l0) {
+                    break;
+                }
             }
         }
         Ok(())
@@ -879,6 +913,123 @@ impl Query {
         out
     }
 
+    /// Whether the synced reader passes `rec` by the targets (`-t`/`-T`),
+    /// its length taken as far as htslib parses the record (`unpack`, its
+    /// `max_unpack`).
+    pub(crate) fn in_targets(&self, rec: &RecordView<'_>, st: &mut QueryState, t: &crate::view::Targets, unpack: u8) -> Result<bool> {
+        let rlen = if t.needs_rlen() { self.target_rlen(rec, st, unpack)? } else { 0 };
+        let alleles = std::iter::once(rec.ref_allele()).chain(rec.alts());
+        Ok(t.keeps_site(rec.chrom(), rec.pos() as i64 - 1, rlen, alleles))
+    }
+
+    /// htslib's `rlen` of a record read with `max_unpack` `unpack`: from a
+    /// VCF line without INFO below 4 (REF alone), without FORMAT below 8.
+    fn target_rlen(&self, rec: &RecordView<'_>, st: &mut QueryState, unpack: u8) -> Result<i64> {
+        if rec.bcf.is_some() {
+            return self.rlen(rec, st);
+        }
+        if unpack == 0 || unpack >= 8 {
+            self.encode(rec, st)?;
+        } else if unpack >= 4 {
+            self.encode_site(rec, st)?;
+        } else {
+            return Ok((rec.ref_allele().len() as i64).max(1));
+        }
+        let b = &st.bcf;
+        Ok(i32::from_le_bytes([b[16], b[17], b[18], b[19]]) as i64)
+    }
+
+    /// `%TBCSQ` for header sample `j`, as `process_tbcsq` prints it: each
+    /// set bit pair of FORMAT/BCSQ picks an INFO/BCSQ consequence, the even
+    /// bit for the first haplotype and the odd for the second; nothing at
+    /// all (so the sample prints nothing, see `trims`) when none is set.
+    fn put_tbcsq(&self, rec: &RecordView<'_>, j: usize, sub: i32, st: &mut QueryState, out: &mut Vec<u8>) -> Result<()> {
+        if st.csq.is_none() {
+            let c = if rec.bcf.is_some() {
+                let hdr = &rec.meta.bcf.as_ref().expect("a BCF").hdr;
+                Csq::of(&BcfRecord::parse(rec.line, hdr)?, hdr)
+            } else {
+                let none = self.encode(rec, st)?;
+                let hdr = if none { st.hdr0.as_ref() } else { st.hdr.as_ref() }.expect("encoded");
+                Csq::of(&BcfRecord::parse(&st.bcf, hdr)?, hdr)
+            };
+            st.csq = Some(c);
+        }
+        let c = st.csq.as_ref().expect("just set");
+        let Some((ty, n, data)) = &c.fmt else { return Ok(()) };
+        let n = *n;
+        if c.strs.is_empty() {
+            return Ok(());
+        }
+        let (size, nbits) = match ty {
+            1 => (1, 8),
+            2 => (2, 16),
+            // two bits left for htslib's missing and vector-end values
+            3 => (4, 30),
+            t => return Err(rec.err(format_args!("FORMAT/BCSQ has values of BCF type {t}, %TBCSQ wants integers (bcftools fails here too)"))),
+        };
+        // the sample's place in the record: a VCF line is encoded with the
+        // kept samples only (as htslib reads it); a BCF record has them all
+        let k = if rec.bcf.is_none() && self.kept.len() < self.n_header_samples {
+            self.kept.iter().position(|&x| x == j).unwrap_or(j)
+        } else {
+            j
+        };
+        let row = data.get(k * n * size..(k + 1) * n * size).unwrap_or(&[]);
+        // missing and vector-end values count as their bits, as in convert.c
+        let val = |x: usize| -> u32 {
+            let b = &row[x * size..(x + 1) * size];
+            match size {
+                1 => b[0] as u32,
+                2 => u16::from_le_bytes([b[0], b[1]]) as u32,
+                _ => u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            }
+        };
+        // `{*}` (0) puts both haplotypes' consequences in the first
+        let mask: u32 = if sub == 0 { 3 } else { 1 };
+        let mut haps = [Vec::new(), Vec::new()];
+        for (h, on) in [(0, sub <= 0 || sub == 1), (1, sub < 0 || sub == 2)] {
+            if !on {
+                continue;
+            }
+            let m = if h == 0 { mask } else { 1 };
+            for x in 0..n {
+                let v = val(x);
+                if v == 0 {
+                    continue;
+                }
+                for i in (h..nbits).step_by(2) {
+                    if v & (m << i) == 0 {
+                        continue;
+                    }
+                    // BCF-74: past the list bcftools reads whatever its
+                    // array holds there, in practice a NULL that kputs
+                    // passes over; mmvt prints nothing for it either
+                    let s = c.strs.get((x * 30 + i) / 2).map_or(&b""[..], |v| &v[..]);
+                    haps[h].extend_from_slice(s);
+                    haps[h].push(b',');
+                }
+            }
+        }
+        if haps[0].is_empty() && haps[1].is_empty() {
+            return Ok(());
+        }
+        for h in &mut haps {
+            h.pop();
+        }
+        let dot = |h: &[u8]| -> Vec<u8> { if h.is_empty() { b".".to_vec() } else { h.to_vec() } };
+        if sub < 0 {
+            out.extend_from_slice(&dot(&haps[0]));
+            out.push(b'\t');
+            out.extend_from_slice(&dot(&haps[1]));
+        } else if sub < 2 {
+            out.extend_from_slice(&dot(&haps[0]));
+        } else {
+            out.extend_from_slice(&dot(&haps[1]));
+        }
+        Ok(())
+    }
+
     /// How much of the reference the record covers (htslib's `rlen`).
     fn rlen(&self, rec: &RecordView<'_>, st: &mut QueryState) -> Result<i64> {
         if rec.bcf.is_some() {
@@ -1029,13 +1180,13 @@ impl Query {
             let s = sum as f64;
             if j == rec.n_alleles() {
                 out.push(b' ');
-                put_f6(out, p(at(base)) / s);
+                put_f6(out, div_x86(p(at(base)), s));
                 out.extend_from_slice(b" 0 ");
-                put_f6(out, p(at(base + 1)) / s);
+                put_f6(out, div_x86(p(at(base + 1)), s));
             } else {
                 for k in 0..3 {
                     out.push(b' ');
-                    put_f6(out, p(at(base + k)) / s);
+                    put_f6(out, div_x86(p(at(base + k)), s));
                 }
             }
         }
@@ -1399,6 +1550,66 @@ pub(super) fn reads_sample(op: &Op) -> bool {
     matches!(op, Op::Gt { .. } | Op::Tgt { .. } | Op::Iupac { .. } | Op::Format { .. } | Op::Pbinom { .. })
 }
 
+/// convert.c's hack for `%TBCSQ`: a field in `[...]` that prints nothing
+/// takes back what the sample printed so far, and ends its turn. Any field
+/// does this in convert.c (an empty FORMAT String too, which mmvt prints
+/// as `.`: BCF-06); in mmvt only `%TBCSQ` prints nothing.
+fn trims(op: &Op, l: usize, out: &mut Vec<u8>, l0: usize) -> bool {
+    if out.len() != l || matches!(op, Op::Text(_) | Op::Mask) {
+        return false;
+    }
+    out.truncate(l0);
+    true
+}
+
+/// `%TBCSQ`'s view of a record (`process_tbcsq`): INFO/BCSQ cut at commas
+/// (empty when the header has no such String tag or the record lacks it),
+/// and FORMAT/BCSQ's type code, values per sample and bytes (all the
+/// record's samples).
+#[derive(Debug, Default)]
+pub(crate) struct Csq {
+    strs: Vec<Vec<u8>>,
+    fmt: Option<(u8, usize, Vec<u8>)>,
+}
+
+impl Csq {
+    fn of(r: &BcfRecord<'_>, hdr: &BcfHeader) -> Csq {
+        let mut c = Csq::default();
+        let Some(id) = hdr.tag_id(b"BCSQ") else { return c };
+        if hdr.info(id).is_some_and(|d| d.ty == crate::bcf::TagType::String)
+            && let Some(f) = r.info().find(|f| f.key == id)
+        {
+            // bcf_get_info_string's copy, NUL added; split as convert.c
+            // does, over the NUL too (so "a,b," ends in an empty string)
+            let b = f.values.as_bytes();
+            let b = &b[..f.values.len().min(b.len())];
+            let len = b.len() + 1;
+            let at = |i: usize| b.get(i).copied().unwrap_or(0);
+            let mut i = 0;
+            loop {
+                let s = i;
+                while i < len && at(i) != b',' {
+                    i += 1;
+                }
+                let e = i.min(b.len());
+                if i < len && at(i) == b',' {
+                    i += 1;
+                }
+                c.strs.push(cstr(&b[s.min(b.len())..e]).to_vec());
+                if i >= len {
+                    break;
+                }
+            }
+        }
+        if hdr.format(id).is_some()
+            && let Some(f) = r.format().find(|f| f.key == id)
+        {
+            c.fmt = Some((f.type_code(), f.n, f.values().as_bytes().to_vec()));
+        }
+        c
+    }
+}
+
 /// A VCF line that stops after INFO though the header has samples
 /// (htslib reads it as a record without samples).
 fn no_columns(rec: &RecordView<'_>) -> bool {
@@ -1648,7 +1859,7 @@ fn put_format(f: &Field<'_>, sub: i32, st: &mut QueryState, out: &mut Vec<u8>) -
 /// htslib's dummy header lines (`##INFO=<ID=X,Number=1,Type=String,
 /// Description="Dummy">` and so on) for the contig, FILTERs, INFO and
 /// FORMAT tags of `line` that `hdr` lacks. False if it lacked none.
-fn add_dummies(hdr: &mut BcfHeader, line: &[u8]) -> Result<bool> {
+pub(crate) fn add_dummies(hdr: &mut BcfHeader, line: &[u8]) -> Result<bool> {
     let cols: Vec<&[u8]> = line.splitn(10, |&c| c == b'\t').collect();
     if cols.len() < 8 {
         return Ok(false);
@@ -1690,6 +1901,22 @@ fn add_dummies(hdr: &mut BcfHeader, line: &[u8]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// bcftools on x86 prints `-nan` for PL_TO_PROB3 of a missing PL
+    /// (inf/inf); on ARM the same division gives `nan`. mmvt gives x86's
+    /// everywhere (this failed on Apple silicon before div_x86).
+    #[test]
+    fn invalid_division_gives_x86s_nan_on_every_cpu() {
+        let inf = f64::INFINITY;
+        assert!(div_x86(inf, inf).is_nan() && div_x86(inf, inf).is_sign_negative());
+        assert!(div_x86(0.0, 0.0).is_sign_negative());
+        assert!(div_x86(f64::NAN, 1.0).is_nan() && div_x86(f64::NAN, 1.0).is_sign_positive());
+        assert!(div_x86(1.0, -f64::NAN).is_sign_negative());
+        assert_eq!(div_x86(1.0, 4.0), 0.25);
+        let mut out = Vec::new();
+        put_f6(&mut out, div_x86(inf, inf));
+        assert_eq!(out, b"-nan");
+    }
 
     #[test]
     fn put_small_prints_as_put_int() {

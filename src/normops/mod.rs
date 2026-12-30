@@ -10,23 +10,34 @@
 //!
 //! docs/norm_ops.md says what each option does and where mmvt differs.
 
+mod atomize;
 mod buffer;
+mod fixref;
 mod merge;
 pub(crate) mod rec;
 mod rmdup;
 mod split;
 
-use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, format_record, format_sites, records};
-use crate::norm::{AlleleCase, Facts, Normaliser, Outcome, Stats, parse_i64, set_alt_case, set_sequence_case, variant_type};
+use crate::bcf::{
+    BcfHeader, BcfReader, BcfRecord, Encoder, Snapshot, Undeclared, bcf_sink, format_record, format_sites, nul_in_samples,
+    records, rewrite_header,
+};
+use crate::norm::{
+    AlleleCase, Facts, Normaliser, Outcome, Stats, line_rlen, parse_i64, set_alt_case, set_sequence_case, variant_type,
+};
+use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::run::{NormOpts, bcf_facts, patch};
+use crate::view::Targets;
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::index::otf::Target;
+use crate::writer::{RecordOut, Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use buffer::{Incoming, OpsBuffer};
 use mmft::Indexed;
+use atomize::AtomOpts;
 use rec::Built;
 use split::SplitOpts;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -96,12 +107,38 @@ pub struct NormOps {
     pub no_update_ac: bool,
     /// `--no-update AN`
     pub no_update_an: bool,
+    /// `-a`: decompose complex records (MNPs into SNVs, an SNV next to an
+    /// indel into the two)
+    pub atomize: bool,
+    /// `--atom-overlaps .`: with `-a`, an ALT that holds another atom over a
+    /// new record's bases becomes missing there, not `*`
+    pub atom_overlaps_missing: bool,
+    /// `-c s`: set REF from the reference (swapping it with an ALT that
+    /// is the reference), and drop ALTs equal to REF
+    pub fix_ref: bool,
+    /// `-N`: realign only records shorter than this on the reference
+    /// (None: all; 0: none)
+    pub realign_below: Option<u32>,
+    /// `-S lex`: records at one position in the order of their alleles
+    pub sort_lex: bool,
+    /// `-r`/`-R`: only the records in these regions, read through the index
+    pub regions: Option<Regions>,
+    /// `-t`/`-T`: only the records in these targets, streamed
+    pub targets: Option<Targets>,
 }
 
 impl NormOps {
     /// True if no option is set: plain `norm -f`.
     pub fn is_empty(&self) -> bool {
-        self.multiallelics.is_none() && self.rm_dup.is_none() && self.old_rec_tag.is_none()
+        self.multiallelics.is_none()
+            && self.rm_dup.is_none()
+            && self.old_rec_tag.is_none()
+            && !self.atomize
+            && !self.fix_ref
+            && self.realign_below.is_none()
+            && !self.sort_lex
+            && self.regions.is_none()
+            && self.targets.is_none()
     }
 }
 
@@ -120,7 +157,9 @@ const VCF_SNP: u8 = 1;
 const VCF_INDEL: u8 = 4;
 
 /// Settings every worker reads.
+#[derive(Clone)]
 struct Ctx<'a> {
+    /// the header records are read with
     hdr: &'a BcfHeader,
     to_bcf: bool,
     split: Option<Collapse>,
@@ -129,10 +168,65 @@ struct Ctx<'a> {
     sopts: SplitOpts,
     case: AlleleCase,
     tag: Option<(i32, Vec<u8>)>,
+    /// `-a`
+    atom: Option<AtomOpts>,
+    /// `-c s` (with a reference)
+    fix: bool,
+    /// INFO/AC follows a REF and ALT swapped by `-c s` (not `--no-update AC`)
+    update_ac: bool,
+    gt_id: Option<usize>,
+    ac_id: Option<usize>,
+    /// `-N`: realign only records shorter than this
+    realign_below: Option<i64>,
+    /// `-S lex`
+    lex: bool,
+    /// `-t`/`-T`, and the header's facts to work a line's length out
+    targets: Option<&'a Targets>,
+    facts: Facts,
+}
+
+/// How a record comes to [`Worker::finish`]: which steps are still to
+/// come, and what the record is.
+#[derive(Clone, Copy, Debug)]
+struct Kind {
+    /// `-c s` (`fix_ref`)
+    fix: bool,
+    /// realigned (and tagged, and its ALTs dropped by `-c s` if equal to REF)
+    realign: bool,
+    /// `-a`
+    atomize: bool,
+    /// ALTs checked for letters other than ACGTN when realigned (not in a
+    /// record a split made: bcftools has no BCF data for it yet)
+    check_alt: bool,
+    /// made in memory (by a split, `-c s` or `-a`): its sample bytes are
+    /// kept as they are, without htslib's GT fix on reading BCF
+    mem: bool,
+}
+
+impl Kind {
+    const INPUT: Kind = Kind { fix: true, realign: true, atomize: true, check_alt: true, mem: false };
+    const SPLIT: Kind = Kind { fix: true, realign: true, atomize: true, check_alt: false, mem: true };
+    const ATOM: Kind = Kind { fix: false, realign: false, atomize: false, check_alt: false, mem: true };
+}
+
+/// What the sink still has to do with a record a worker could not finish,
+/// as it uses a name missing from the worker's copy of the header.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Pend {
+    /// nothing: the record is done
+    #[default]
+    No,
+    /// a VCF line (in the chunk) to split or finish from the start
+    Line,
+    /// a record to write as BCF, as VCF text in `out` to encode
+    Text,
+    /// a record `-c x` left out, whose names get their numbers all the same
+    /// (htslib reads every record before bcftools looks at it)
+    Skip,
 }
 
 /// One record as a worker leaves it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Item {
     /// the bytes to write: in the chunk (a line copied as it is) or `out`
     start: usize,
@@ -144,12 +238,19 @@ struct Item {
     text: bool,
     /// its `-d exact` key, in `aux`
     key: (usize, usize),
+    /// its alleles for `-S lex`, in `aux`
+    als: (usize, usize),
     pos0: i64,
     vtype: u8,
     case_changed: bool,
     /// the last record of its input line, after which bcftools looks at
     /// its buffer (not after a line it skipped)
     check: bool,
+    /// its span for an index of VCF text, from a BCF record's `rlen` (the
+    /// read one, kept by bcftools unless it realigns the record, or a
+    /// split's); None reads it from the text
+    span: Option<(i64, i64)>,
+    pend: Pend,
 }
 
 struct Done {
@@ -158,11 +259,15 @@ struct Done {
     aux: Vec<u8>,
     items: Vec<Item>,
     records: u64,
+    /// the error at a record of the chunk, raised once the records before it
+    /// are through the buffer: bcftools works one record at a time, so a
+    /// record joined or written before it can fail first
+    err: Option<anyhow::Error>,
 }
 
 impl Done {
     fn new(chunk: Vec<u8>) -> Done {
-        Done { chunk, out: Vec::new(), aux: Vec::new(), items: Vec::new(), records: 0 }
+        Done { chunk, out: Vec::new(), aux: Vec::new(), items: Vec::new(), records: 0, err: None }
     }
 }
 
@@ -178,7 +283,38 @@ struct Worker {
     cased: Vec<u8>,
     bcf: Vec<u8>,
     tmp: Vec<u8>,
+    ax: atomize::Scratch,
+    abuilt: Vec<Built>,
+    fasta: Vec<u8>,
     stats: Stats,
+}
+
+/// A worker's counts and warnings before a line, to put back when the line
+/// goes to the sink to be done again.
+#[derive(Clone, Copy)]
+struct Mark {
+    stats: Stats,
+    norm: Option<(Stats, usize)>,
+    split_warnings: usize,
+}
+
+impl Worker {
+    fn mark(&self) -> Mark {
+        Mark {
+            stats: self.stats,
+            norm: self.norm.as_ref().map(|n| (n.stats, n.warnings.len())),
+            split_warnings: self.cx.warnings.len(),
+        }
+    }
+
+    fn rewind(&mut self, m: Mark) {
+        self.stats = m.stats;
+        if let (Some(n), Some((stats, warnings))) = (self.norm.as_mut(), m.norm) {
+            n.stats = stats;
+            n.warnings.truncate(warnings);
+        }
+        self.cx.warnings.truncate(m.split_warnings);
+    }
 }
 
 /// Where a record comes from, for [`Worker::finish`].
@@ -273,20 +409,36 @@ fn upper_line(buf: &mut [u8]) -> Result<bool> {
 }
 
 impl Worker {
-    /// A record split from a multiallelic one, or read, or a line: realigned
-    /// (`-f`), tagged (`--old-rec-tag`), its case set (`-c c`, `-c C`) and
-    /// added to `d`. `text` is the record as a VCF line (sites only when
+    /// A record split from a multiallelic one, or read, or a line: REF set
+    /// from the reference (`-c s`), realigned (`-f`), tagged
+    /// (`--old-rec-tag`), decomposed (`-a`), its case set (`-c c`, `-c C`)
+    /// and added to `d`. `text` is the record as a VCF line (sites only when
     /// BCF is written from BCF). False if `-c x` left it out.
-    fn finish(&mut self, cx: &Ctx, text: &[u8], from: From, split: bool, d: &mut Done) -> Result<bool> {
+    fn finish(&mut self, cx: &Ctx, text: &[u8], from: From, kind: Kind, d: &mut Done) -> Result<bool> {
         let hdr = cx.hdr;
+        // -c s first (bcftools' fix_ref)
+        if kind.fix
+            && cx.fix
+            && let Some(r) = self.fix_ref(cx, text, &from, kind, d)?
+        {
+            return Ok(r);
+        }
+        // -N: realign only records shorter than this on the reference
+        let mut realign = kind.realign && self.norm.is_some();
+        if realign && let Some(below) = cx.realign_below {
+            let rlen = match from {
+                From::Bcf(_, r) => r,
+                From::Line(..) => line_rlen(&cx.facts, text)?,
+            };
+            realign = rlen < below;
+        }
         // realign
         // realigned: what the record became; counted: realigned as bcftools
         // counts it (and tags it), which a REF-only record trimmed is not
+        let mut dup = false;
         let (changed, pos0, realigned, counted) = match &mut self.norm {
-            Some(n) => {
-                // a record made by a split has no BCF data yet when bcftools
-                // realigns it, so its ALTs are not checked for odd letters
-                n.check_alt = !split;
+            Some(n) if realign => {
+                n.check_alt = kind.check_alt;
                 let c0 = n.stats.changed;
                 let step = match from {
                     From::Bcf(_, rlen) => n.line_with_rlen(text, rlen, &mut self.scratch),
@@ -295,13 +447,24 @@ impl Worker {
                 n.check_alt = true;
                 let step = step?;
                 let counted = n.stats.changed > c0;
+                dup = n.dup_found;
                 match step.outcome {
-                    Outcome::Excluded => return Ok(false),
+                    Outcome::Excluded => {
+                        // the names it uses get their numbers all the same,
+                        // as htslib reads it before bcftools leaves it out
+                        if let (true, From::Line(s, e)) = (cx.to_bcf, &from) {
+                            self.tmp.clear();
+                            if self.enc.encode(hdr, text, &mut self.tmp).is_err_and(|e| e.is::<Undeclared>()) {
+                                d.items.push(Item { start: *s, end: *e, pend: Pend::Skip, ..Item::default() });
+                            }
+                        }
+                        return Ok(false);
+                    }
                     Outcome::Unchanged => (false, step.pos0, false, false),
                     Outcome::Changed => (true, step.pos0, n.realigned, counted),
                 }
             }
-            None => {
+            _ => {
                 let pos0 = match from {
                     From::Bcf(r, _) => r.pos(),
                     From::Line(..) => {
@@ -312,6 +475,10 @@ impl Worker {
                 (false, pos0, false, false)
             }
         };
+        // -c s: ALTs equal to REF dropped (bcftools' fix_dup_alt)
+        if dup {
+            return self.fix_dup(cx, text, &from, kind, d);
+        }
         // --old-rec-tag on a realigned record that has no such tag yet
         let mut tag_block: Option<Vec<u8>> = None;
         if counted && let Some((id, name)) = &cx.tag {
@@ -329,11 +496,43 @@ impl Worker {
             }
         }
         let changed = changed || tag_block.is_some();
+        // -a: a record of two or more alleles, all ACGTN, is decomposed
+        if kind.atomize
+            && let Some(ao) = &cx.atom
+        {
+            let cur: &[u8] = if changed { &self.scratch } else { text };
+            let (c, _) = cols(cur)?;
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            let alleles = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty()));
+            if atomize::atomizable(alleles) {
+                let mut bytes = Vec::new();
+                match from {
+                    From::Bcf(rec, _) => {
+                        if changed {
+                            patch(rec, hdr, text, cur, pos0, realigned, &mut bytes).with_context(|| at(cur))?;
+                            if kind.mem {
+                                keep_indiv(rec, &mut bytes);
+                            }
+                            if let Some(b) = &tag_block {
+                                append_info(&mut bytes, hdr, b)?;
+                            }
+                        } else {
+                            bytes.extend_from_slice(rec.raw());
+                        }
+                    }
+                    From::Line(..) => self.enc.encode(hdr, cur, &mut bytes).with_context(|| at(cur))?,
+                }
+                return self.atomize(cx, ao, &bytes, d);
+            }
+        }
         // the record before its case is set, as BCF (written, or joined);
         // a VCF line to write as VCF is kept as text for `-m +`, and
         // encoded only if it is joined (most are not)
         let lazy = cx.merge && !cx.to_bcf && matches!(from, From::Line(..));
         let need_bcf = cx.to_bcf || (cx.merge && !lazy);
+        // a VCF line that uses a name this copy of the header lacks: the sink
+        // encodes it, against the header with the lines htslib adds
+        let mut pend = false;
         self.bcf.clear();
         if need_bcf {
             let u: &[u8] = if changed { &self.scratch } else { text };
@@ -341,7 +540,7 @@ impl Worker {
                 From::Bcf(rec, _) => {
                     if changed {
                         patch(rec, hdr, text, u, pos0, realigned, &mut self.bcf).with_context(|| at(u))?;
-                        if split {
+                        if kind.mem {
                             keep_indiv(rec, &mut self.bcf);
                         }
                         if let Some(b) = &tag_block {
@@ -351,7 +550,11 @@ impl Worker {
                         self.bcf.extend_from_slice(rec.raw());
                     }
                 }
-                From::Line(..) => self.enc.encode(hdr, u, &mut self.bcf).with_context(|| at(u))?,
+                From::Line(..) => match self.enc.encode(hdr, u, &mut self.bcf) {
+                    Ok(()) => {}
+                    Err(e) if e.is::<Undeclared>() => pend = true,
+                    Err(e) => return Err(e.context(at(u))),
+                },
             }
         }
         // the letter case (bcftools sets it as it writes)
@@ -371,26 +574,24 @@ impl Worker {
         } else {
             text
         };
-        let mut item = Item {
-            start: 0,
-            end: 0,
-            in_out: true,
-            bcf: (0, 0),
-            text: lazy,
-            key: (0, 0),
-            pos0,
-            vtype: 0,
-            case_changed,
-            check: false,
-        };
+        let mut item = Item { in_out: true, text: lazy || pend, pos0, case_changed, ..Item::default() };
+        if let From::Bcf(_, rlen) = from
+            && !changed
+            && !cx.to_bcf
+        {
+            item.span = Some((pos0, pos0 + rlen));
+        }
         // the bytes written
         let start = d.out.len();
         if cx.to_bcf {
-            if case_changed {
+            if pend {
+                d.out.extend_from_slice(final_text);
+                item.pend = Pend::Text;
+            } else if case_changed {
                 match from {
                     From::Bcf(rec, _) => {
                         patch(rec, hdr, text, final_text, pos0, realigned, &mut d.out).with_context(|| at(text))?;
-                        if split {
+                        if kind.mem {
                             keep_indiv(rec, &mut d.out);
                         }
                         if let Some(b) = &tag_block {
@@ -425,7 +626,7 @@ impl Worker {
         item.vtype = variant_types(alleles);
         if cx.merge {
             let s = d.aux.len();
-            d.aux.extend_from_slice(if lazy { uncased } else { &self.bcf });
+            d.aux.extend_from_slice(if lazy || pend { uncased } else { &self.bcf });
             item.bcf = (s, d.aux.len());
         }
         if cx.exact_keys {
@@ -433,8 +634,174 @@ impl Worker {
             rmdup::key(uncased, hdr, &mut d.aux)?;
             item.key = (s, d.aux.len());
         }
+        if cx.lex {
+            let s = d.aux.len();
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            for a in std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())) {
+                d.aux.extend(a.iter().map(u8::to_ascii_lowercase));
+                d.aux.push(0);
+            }
+            item.als = (s, d.aux.len());
+        }
         d.items.push(item);
         Ok(true)
+    }
+
+    /// The record `from` (its VCF line `text`) as BCF: read, or encoded.
+    fn as_bcf<'b>(&mut self, cx: &Ctx, text: &[u8], from: &From<'b>, buf: &'b mut Vec<u8>) -> Result<BcfRecord<'b>> {
+        match from {
+            From::Bcf(r, _) => Ok(**r),
+            From::Line(..) => {
+                buf.clear();
+                self.enc.encode(cx.hdr, text, buf).with_context(|| at(text))?;
+                BcfRecord::parse(buf, cx.hdr)
+            }
+        }
+    }
+
+    /// Carries on with a record that `-c s` made (`out`, as BCF).
+    fn carry_on(&mut self, cx: &Ctx, out: &[u8], kind: Kind, d: &mut Done) -> Result<bool> {
+        let rec = BcfRecord::parse(out, cx.hdr)?;
+        let mut text = Vec::new();
+        if cx.to_bcf {
+            format_sites(&rec, cx.hdr, &mut text)?;
+        } else {
+            format_record(&rec, cx.hdr, &mut text)?;
+        }
+        self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), kind, d)
+    }
+
+    /// `-c s` (bcftools' `fix_ref`): None if REF needed nothing; else the
+    /// record set right, carried on through [`Worker::finish`].
+    fn fix_ref(&mut self, cx: &Ctx, text: &[u8], from: &From, kind: Kind, d: &mut Done) -> Result<Option<bool>> {
+        let hdr = cx.hdr;
+        let Some(n) = self.norm.as_mut() else { return Ok(None) };
+        let (c, _) = cols(text)?;
+        let pos0 = match from {
+            From::Bcf(r, _) => r.pos(),
+            From::Line(..) => parse_i64(c[1]).map(|p| p - 1).unwrap_or(0),
+        };
+        let mut fasta = std::mem::take(&mut self.fasta);
+        let got = n.fetch_exact(c[0], pos0, c[3].len(), &mut fasta);
+        let fix = got.map(|_| {
+            let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+            let alleles: Vec<&[u8]> =
+                std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())).collect();
+            fixref::fix_ref(&alleles, &fasta)
+        });
+        self.fasta = fasta;
+        let fix = fix?;
+        self.stats.ref_checked += 1;
+        let (als, ialt) = match fix {
+            fixref::Fix::Unchanged => return Ok(None),
+            fixref::Fix::Set(a) => (a, None),
+            fixref::Fix::Swap(a, i) => (a, Some(i)),
+        };
+        let mut buf = Vec::new();
+        let rec = self.as_bcf(cx, text, from, &mut buf)?;
+        let nsmpl = hdr.samples().len();
+        let (mut gt, mut ac) = (Vec::new(), Vec::new());
+        let (mut gtv, mut acv) = (None, None);
+        match ialt {
+            Some(ialt) => {
+                self.stats.ref_swapped += 1;
+                let mut ni = 0;
+                if let Some(g) = cx.gt_id
+                    && let Ok(np) = rec::fmt_nums::<i32>(&rec, hdr, g, &mut gt)
+                    && np * nsmpl > 0
+                {
+                    gt.truncate(np * nsmpl);
+                    ni = fixref::swap_gt(&mut gt, ialt);
+                    gtv = Some((g, &gt[..]));
+                }
+                if cx.update_ac
+                    && let Some(a) = cx.ac_id
+                    && let Ok(nac) = rec::info_nums::<i32>(&rec, hdr, a, &mut ac)
+                    && nac > 0
+                    && ialt <= nac
+                {
+                    ac[ialt - 1] = ni;
+                    acv = Some((a, &ac[..nac]));
+                }
+            }
+            None => self.stats.ref_set += 1,
+        }
+        let refs: Vec<&[u8]> = als.iter().map(Vec::as_slice).collect();
+        let mut out = Vec::new();
+        // looking AC up unpacks INFO, and so FILTER
+        fixref::rewrite(&rec, hdr, &refs, gtv, acv, ialt.is_some() && cx.update_ac, &mut out);
+        // --old-rec-tag: the record as it came, unless it has the tag
+        if let Some((id, name)) = &cx.tag
+            && info_get(c[7], name).is_none()
+        {
+            let mut v = Vec::new();
+            old_rec_text(text, &mut v)?;
+            let mut b = Vec::new();
+            crate::bcf::enc_int1(&mut b, *id);
+            crate::bcf::enc_vchar(&mut b, &v);
+            append_info(&mut out, hdr, &b)?;
+        }
+        self.carry_on(cx, &out, Kind { fix: false, mem: true, ..kind }, d).map(Some)
+    }
+
+    /// `-c s` on a record with an ALT equal to REF (bcftools'
+    /// `fix_dup_alt`): those ALTs dropped and GT renumbered; the record is
+    /// not realigned.
+    fn fix_dup(&mut self, cx: &Ctx, text: &[u8], from: &From, kind: Kind, d: &mut Done) -> Result<bool> {
+        let hdr = cx.hdr;
+        let (c, _) = cols(text)?;
+        let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+        let alleles: Vec<&[u8]> = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())).collect();
+        let (als, map) = fixref::dup_alt(&alleles);
+        let mut buf = Vec::new();
+        let rec = self.as_bcf(cx, text, from, &mut buf)?;
+        let nsmpl = hdr.samples().len();
+        let mut gt = Vec::new();
+        let mut gtv = None;
+        if let Some(g) = cx.gt_id
+            && let Ok(np) = rec::fmt_nums::<i32>(&rec, hdr, g, &mut gt)
+        {
+            gt.truncate(np * nsmpl);
+            if fixref::dup_alt_gt(&mut gt, &map) {
+                gtv = Some((g, &gt[..]));
+            }
+        }
+        let refs: Vec<&[u8]> = als.iter().map(Vec::as_slice).collect();
+        let mut out = Vec::new();
+        fixref::rewrite(&rec, hdr, &refs, gtv, None, false, &mut out);
+        self.stats.dup_fixed += 1;
+        self.carry_on(cx, &out, Kind { fix: false, realign: false, mem: true, ..kind }, d)
+    }
+
+    /// `-a` on a record (`bytes`, as BCF): its parts finished one by one,
+    /// in bcftools' order.
+    fn atomize(&mut self, cx: &Ctx, ao: &AtomOpts, bytes: &[u8], d: &mut Done) -> Result<bool> {
+        let hdr = cx.hdr;
+        let rec = BcfRecord::parse(bytes, hdr)?;
+        let mut built = std::mem::take(&mut self.abuilt);
+        let r = (|| {
+            let n = atomize::atomize(&rec, hdr, ao, &mut self.ax, &mut built)?;
+            self.stats.atomized += 1;
+            self.stats.atoms += n as u64;
+            for b in built.iter_mut().take(n) {
+                let mut eb = std::mem::take(&mut self.eb);
+                eb.clear();
+                b.encode(hdr, &mut eb);
+                let r = BcfRecord::parse(&eb, hdr).and_then(|part| {
+                    let mut text = std::mem::take(&mut self.text);
+                    text.clear();
+                    let r = if cx.to_bcf { format_sites(&part, hdr, &mut text) } else { format_record(&part, hdr, &mut text) }
+                        .and_then(|_| self.finish(cx, &text, From::Bcf(&part, part.rlen()), Kind::ATOM, d));
+                    self.text = text;
+                    r
+                });
+                self.eb = eb;
+                r?;
+            }
+            Ok(true)
+        })();
+        self.abuilt = built;
+        r
     }
 
     /// Splits a multiallelic record and finishes each part; bcftools stops
@@ -458,7 +825,7 @@ impl Worker {
                 } else {
                     format_record(&rec, hdr, &mut text)?;
                 }
-                let kept = self.finish(cx, &text, From::Bcf(&rec, rlen), true, d);
+                let kept = self.finish(cx, &text, From::Bcf(&rec, rlen), Kind::SPLIT, d);
                 self.text = text;
                 self.eb = eb;
                 if !kept? {
@@ -482,32 +849,92 @@ impl Worker {
         }
     }
 
+    /// Whether `-m -` splits the record on this VCF line.
+    fn split_candidate(cx: &Ctx, line: &[u8]) -> Result<bool> {
+        if cx.split.is_none() {
+            return Ok(false);
+        }
+        let (c, _) = cols(line)?;
+        let n_alt = if c[4] == b"." { 0 } else { memchr::memchr_iter(b',', c[4]).count() + 1 };
+        let alleles = std::iter::once(c[3]).chain(c[4].split(|&b| b == b','));
+        Ok(Self::splits(cx, alleles, n_alt + 1))
+    }
+
     fn vcf_chunk(&mut self, cx: &Ctx, chunk: Vec<u8>) -> Result<Done> {
         let mut d = Done::new(Vec::new());
         let base = chunk.as_ptr() as usize;
+        // htslib stops at a NUL in the samples of a VCF line, which a line
+        // copied without being encoded is checked for
+        let nsamples = cx.hdr.samples().len();
+        let check_nul = nsamples > 0 && memchr::memchr(0, &chunk).is_some();
         for line in lines(&chunk) {
             d.records += 1;
-            self.stats.total += 1;
             let n0 = d.items.len();
+            let (out0, aux0) = (d.out.len(), d.aux.len());
             let s = line.as_ptr() as usize - base;
+            // what a line handed to the sink must leave as it was
+            let mut before: Option<Mark> = None;
             let kept = (|| {
-                if cx.split.is_some() {
-                    let (c, _) = cols(line)?;
-                    let n_alt = if c[4] == b"." { 0 } else { memchr::memchr_iter(b',', c[4]).count() + 1 };
-                    let alleles = std::iter::once(c[3]).chain(c[4].split(|&b| b == b','));
-                    if Self::splits(cx, alleles, n_alt + 1) {
-                        let mut src = std::mem::take(&mut self.src);
-                        src.clear();
-                        let r = self.enc.encode(cx.hdr, line, &mut src).with_context(|| at(line)).and_then(|_| {
+                // htslib reads the line before the synced reader looks at
+                // the targets
+                if check_nul && nul_in_samples(line, nsamples) {
+                    bail!("{}: a NUL in the sample columns (htslib stops there)", at(line));
+                }
+                if let Some(t) = cx.targets
+                    && !in_targets(t, cx, line)?
+                {
+                    // the names it uses get their numbers all the same, as
+                    // htslib reads it before the synced reader leaves it out
+                    if cx.to_bcf {
+                        self.tmp.clear();
+                        if self.enc.encode(cx.hdr, line, &mut self.tmp).is_err_and(|e| e.is::<Undeclared>()) {
+                            d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Skip, ..Item::default() });
+                        }
+                    }
+                    return Ok(false);
+                }
+                self.stats.total += 1;
+                before = Some(self.mark());
+                if Self::split_candidate(cx, line)? {
+                    let mut src = std::mem::take(&mut self.src);
+                    src.clear();
+                    let r = match self.enc.encode(cx.hdr, line, &mut src) {
+                        // a name this copy of the header lacks: the sink
+                        // splits it
+                        Err(e) if e.is::<Undeclared>() => {
+                            d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Line, ..Item::default() });
+                            Ok(false)
+                        }
+                        r => r.with_context(|| at(line)).and_then(|_| {
                             let rec = BcfRecord::parse(&src, cx.hdr)?;
                             self.split(cx, &rec, &mut d).with_context(|| at(line))
-                        });
-                        self.src = src;
-                        return r;
-                    }
+                        }),
+                    };
+                    self.src = src;
+                    return r;
                 }
-                self.finish(cx, line, From::Line(s, s + line.len()), false, &mut d)
-            })()?;
+                self.finish(cx, line, From::Line(s, s + line.len()), Kind::INPUT, &mut d)
+            })();
+            let kept = match kept {
+                Ok(k) => k,
+                // a name this copy of the header lacks, met on the way (-c s,
+                // -a): the sink does the line again, against its header
+                Err(e) => match before.filter(|_| e.is::<Undeclared>()) {
+                    Some(m) => {
+                        d.items.truncate(n0);
+                        d.out.truncate(out0);
+                        d.aux.truncate(aux0);
+                        self.rewind(m);
+                        d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Line, ..Item::default() });
+                        false
+                    }
+                    None => {
+                        d.items.truncate(n0);
+                        d.err = Some(e);
+                        break;
+                    }
+                },
+            };
             if kept && d.items.len() > n0 {
                 d.items.last_mut().expect("just pushed").check = true;
             }
@@ -524,23 +951,38 @@ impl Worker {
         let mut at_rec = 0;
         for len in lens {
             d.records += 1;
-            self.stats.total += 1;
             let raw = &mut chunk[at_rec..at_rec + len];
             at_rec += len;
-            let rec = BcfRecord::parse_mut(raw, hdr)?;
-            if rec.n_sample() != nsamples {
-                bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
-            }
             let n0 = d.items.len();
-            let kept = if Self::splits(cx, rec.alleles(), rec.n_allele()) {
-                self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))?
-            } else {
-                let mut text = std::mem::take(&mut self.text);
-                text.clear();
-                let r = if cx.to_bcf { format_sites(&rec, hdr, &mut text) } else { format_record(&rec, hdr, &mut text) }
-                    .and_then(|_| self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), false, &mut d));
-                self.text = text;
-                r.with_context(|| at_bcf(&rec, hdr))?
+            let kept = (|| {
+                let rec = BcfRecord::parse_mut(raw, hdr)?;
+                if rec.n_sample() != nsamples {
+                    bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
+                }
+                if let Some(t) = cx.targets
+                    && !t.keeps(&rec, hdr)
+                {
+                    return Ok(false);
+                }
+                self.stats.total += 1;
+                if Self::splits(cx, rec.alleles(), rec.n_allele()) {
+                    self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))
+                } else {
+                    let mut text = std::mem::take(&mut self.text);
+                    text.clear();
+                    let r = if cx.to_bcf { format_sites(&rec, hdr, &mut text) } else { format_record(&rec, hdr, &mut text) }
+                        .and_then(|_| self.finish(cx, &text, From::Bcf(&rec, rec.rlen()), Kind::INPUT, &mut d));
+                    self.text = text;
+                    r.with_context(|| at_bcf(&rec, hdr))
+                }
+            })();
+            let kept = match kept {
+                Ok(k) => k,
+                Err(e) => {
+                    d.items.truncate(n0);
+                    d.err = Some(e);
+                    break;
+                }
             };
             if kept && d.items.len() > n0 {
                 d.items.last_mut().expect("just pushed").check = true;
@@ -549,6 +991,16 @@ impl Worker {
         d.chunk = chunk;
         Ok(d)
     }
+}
+
+/// Whether the synced reader passes a VCF line through the targets.
+fn in_targets(t: &Targets, cx: &Ctx, line: &[u8]) -> Result<bool> {
+    let (c, _) = cols(line)?;
+    let pos0 = parse_i64(c[1]).map(|p| p - 1).unwrap_or(0);
+    let rlen = if t.needs_rlen() { line_rlen(&cx.facts, line)? } else { 1 };
+    let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+    let alleles = std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty()));
+    Ok(t.keeps_site(c[0], pos0, rlen, alleles))
 }
 
 /// Puts back the sample section of `rec` at the end of `out`, the record
@@ -628,13 +1080,29 @@ pub fn normalise_ops(
     if reference.is_none() && opts.allele_case == AlleleCase::Fasta {
         bail!("-c c needs a reference (-f)");
     }
-    let (src, is_bcf) = open_sniffed(input, threads)?;
+    if reference.is_none() && ops.fix_ref {
+        bail!("-c s needs a reference (-f)");
+    }
+    // -r/-R: the records in the regions, through the index (as view reads them)
+    let mut region_warnings: Vec<String> = Vec::new();
+    let mut region_failed = None;
+    let (src, is_bcf): (Box<dyn Read + Send>, bool) = match &ops.regions {
+        Some(regions) => {
+            let file = IndexedFile::open(input)?;
+            let stream = file.stream(regions, threads, opts.chunk)?;
+            region_failed = Some(stream.failure());
+            region_warnings = file.warnings().to_vec();
+            (Box::new(StreamRead::new(file.header_bytes().to_vec(), stream)), file.is_bcf())
+        }
+        None => open_sniffed(input, threads)?,
+    };
     let mut inp = if is_bcf {
         Input::Bcf(Box::new(BcfReader::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?))
     } else {
         Input::Vcf(VcfText::from_reader(src, opts.chunk).with_context(|| format!("cannot read {what}"))?)
     };
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
     let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
 
     // the header as htslib reads it, with --old-rec-tag's line added
@@ -690,38 +1158,59 @@ pub fn normalise_ops(
                 .to_string(),
         );
     }
-    let out_hdr: Option<BcfHeader> = if to_bcf {
-        let mut h = hdr.clone();
+    let with_prov = |h: &BcfHeader| -> Result<BcfHeader> {
+        let mut h = h.clone();
         if let Some(p) = &prov {
             h.append(p)?;
         }
-        Some(h)
-    } else {
-        None
+        Ok(h)
     };
-    let mut out = match &out_hdr {
-        Some(h) => crate::bcf::sink(w, h, threads, if bgzf { opts.level } else { 0 })?,
-        None => {
-            let mut s = Sink::new(w, bgzf, threads, opts.level);
-            let (meta, columns) = match &inp {
-                Input::Vcf(v) => (v.meta.clone(), v.columns.clone()),
-                Input::Bcf(_) => (hdr.meta_text(false), hdr.columns_text()),
-            };
-            s.write_all(&meta)?;
-            if let (Some(t), Input::Vcf(_)) = (&tag_line, &inp) {
-                s.write_all(t)?;
-                s.write_all(b"\n")?;
-            }
-            if let Some(p) = &prov {
-                s.write_all(p)?;
-                s.write_all(b"\n")?;
-            }
-            s.write_all(&columns)?;
-            s
+    let bcf_level = if bgzf { opts.level } else { 0 };
+    // BCF from VCF: a regular file gets its header written again at the end
+    // if the records written use lines htslib assumes for names the header
+    // lacks; other outputs (stdout) hold the first records back, so that
+    // the header can take the lines they use
+    let rewritable = path.as_deref().is_some_and(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()));
+    let hold = to_bcf && !is_bcf && !rewritable;
+    let mut w = Some(w);
+    let mut header_len = 0u64;
+    let mut out = if hold {
+        Out::Held(Vec::new())
+    } else if to_bcf {
+        let h = with_prov(&hdr)?;
+        let (mut s, n) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+        s.index(index.as_ref(), Some(&h))?;
+        header_len = n;
+        Out::Open(s)
+    } else {
+        let mut s = Sink::new(w.take().expect("not yet used"), bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
+        let (meta, columns) = match &inp {
+            Input::Vcf(v) => (v.meta.clone(), v.columns.clone()),
+            Input::Bcf(_) => (hdr.meta_text(false), hdr.columns_text()),
+        };
+        s.write_all(&meta)?;
+        if let (Some(t), Input::Vcf(_)) = (&tag_line, &inp) {
+            s.write_all(t)?;
+            s.write_all(b"\n")?;
         }
+        if let Some(p) = &prov {
+            s.write_all(p)?;
+            s.write_all(b"\n")?;
+        }
+        s.write_all(&columns)?;
+        Out::Open(s)
     };
 
     let rmdup_keys = ops.rm_dup == Some(RmDup::Exact) && join.is_none();
+    let facts = match &inp {
+        Input::Bcf(_) => bcf_facts(&hdr),
+        Input::Vcf(v) => Facts::from_header(&v.meta),
+    };
+    // the header bcftools writes through, made before any line is added for
+    // a name the input's header lacks: a split record keeps only the INFO
+    // and FORMAT fields it defines (BCF-60). BCF input has no such names.
+    let init = Arc::new(hdr.clone());
     let cx = Ctx {
         hdr: &hdr,
         to_bcf,
@@ -733,9 +1222,22 @@ pub fn normalise_ops(
             keep_sum,
             overlaps_missing: ops.multi_overlaps_missing,
             old_rec_tag: tag.as_ref().map(|t| t.0 as usize),
+            gate: (!is_bcf).then(|| Arc::clone(&init)),
         },
         case: opts.allele_case,
+        atom: ops.atomize.then(|| AtomOpts {
+            star: !ops.atom_overlaps_missing,
+            old_rec_tag: tag.as_ref().map(|t| t.0 as usize),
+        }),
         tag,
+        fix: ops.fix_ref && reference.is_some(),
+        update_ac: !ops.no_update_ac,
+        gt_id: hdr.tag_id(b"GT"),
+        ac_id: hdr.tag_id(b"AC"),
+        realign_below: ops.realign_below.map(i64::from),
+        lex: ops.sort_lex,
+        targets: ops.targets.as_ref(),
+        facts,
     };
     let new_worker = |norm| Worker {
         norm,
@@ -749,26 +1251,30 @@ pub fn normalise_ops(
         cased: Vec::new(),
         bcf: Vec::new(),
         tmp: Vec::new(),
+        ax: atomize::Scratch::default(),
+        abuilt: Vec::new(),
+        fasta: Vec::new(),
         stats: Stats::default(),
     };
     let mut workers = Vec::with_capacity(threads);
     // the sink sets the case of joined records itself
     let mut sink_norm = None;
+    // and splits the lines that use a name a worker's copy of the header
+    // lacked
+    let mut sink_worker = new_worker(None);
     match &reference {
         Some(reference) => {
-            let facts = match &inp {
-                Input::Bcf(_) => bcf_facts(&hdr),
-                Input::Vcf(v) => Facts::from_header(&v.meta),
-            };
             // the letter case is set after the rest (bcftools sets it as it
             // writes), not by the normaliser
-            let first = Normaliser::new(Arc::clone(reference), facts, opts.check_ref)?;
+            let mut first = Normaliser::new(Arc::clone(reference), facts, opts.check_ref)?;
+            first.fix_dup = ops.fix_ref;
             for _ in 1..threads {
                 workers.push(new_worker(Some(first.fork()?)));
             }
             if join.is_some() && opts.allele_case == AlleleCase::Fasta {
                 sink_norm = Some(first.fork()?);
             }
+            sink_worker = new_worker(Some(first.fork()?));
             workers.push(new_worker(Some(first)));
         }
         None => {
@@ -779,6 +1285,7 @@ pub fn normalise_ops(
     }
 
     let mut buf = OpsBuffer::new(opts.site_window, &hdr, to_bcf);
+    buf.lex = ops.sort_lex;
     buf.rmdup = if join.is_some() { None } else { ops.rm_dup };
     if let Some(c) = join {
         buf.merge = Some(merge::Merger::new(
@@ -793,9 +1300,23 @@ pub fn normalise_ops(
         buf.case = opts.allele_case;
         buf.case_norm = sink_norm;
     }
+    // VCF lines are encoded against the input's header plus the lines
+    // htslib assumes for names it lacks, which the buffer keeps (`live`):
+    // workers encode against a copy as it was when their chunk started, and
+    // leave records that use a name it lacks to the sink, which deals with
+    // them in file order
+    let snap = (!is_bcf).then(|| Snapshot::new(&hdr));
+    let mut undeclared: Vec<(Undeclared, String)> = Vec::new();
+    let mut sink_enc = Encoder::new();
+    let mut sd = Done::new(Vec::new());
+    let mut src = Vec::new();
+    let mut enc_out = Vec::new();
+    let mut chrom = Vec::new();
+    let mut chunks = 0usize;
     let unit = if is_bcf { "records" } else { "lines" };
     let progress = mmio::log::progress("normalising", None, mmio::log::Unit::Count(unit));
     let cxr = &cx;
+    let snapr = &snap;
     let workers = crate::par::ordered_map(
         workers,
         || match &mut inp {
@@ -803,61 +1324,257 @@ pub fn normalise_ops(
             Input::Bcf(r) => r.next_chunk(),
         },
         |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
-            if is_bcf { w.bcf_chunk(cxr, chunk) } else { w.vcf_chunk(cxr, chunk) }
+            let Some(snap) = snapr else { return w.bcf_chunk(cxr, chunk) };
+            // the header as the sink had it when this chunk started: every
+            // number in it is final
+            let h = snap.get();
+            let mut cx = cxr.clone();
+            cx.hdr = &h;
+            w.vcf_chunk(&cx, chunk)
         },
-        |d: Done| {
-            for it in &d.items {
-                let src = if it.in_out { &d.out } else { &d.chunk };
-                let rec = &src[it.start..it.end];
-                let chrom: &[u8] = if to_bcf {
-                    let rid = i32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]);
-                    usize::try_from(rid).ok().and_then(|r| hdr.contig_name(r)).unwrap_or_default()
-                } else {
-                    &rec[..memchr::memchr(b'\t', rec).unwrap_or(rec.len())]
-                };
-                buf.insert(Incoming {
-                    chrom,
-                    pos0: it.pos0,
-                    out: rec,
-                    bcf: &d.aux[it.bcf.0..it.bcf.1],
-                    text: it.text,
-                    key: &d.aux[it.key.0..it.key.1],
-                    vtype: it.vtype,
-                    case_changed: it.case_changed,
-                });
-                if it.check {
-                    buf.settle(&mut out)?;
+        |mut d: Done| {
+            let before = buf.live.added().len();
+            for i in 0..d.items.len() {
+                let it = d.items[i];
+                match it.pend {
+                    Pend::No => insert(&mut buf, &d, &d.items[i], to_bcf, &mut chrom, &mut out)?,
+                    Pend::Skip => {
+                        let line = &d.chunk[it.start..it.end];
+                        let n = buf.live.added().len();
+                        // bcftools leaves it out whatever else is wrong with it
+                        let _ = buf.live.encode(&mut sink_enc, line, &mut enc_out);
+                        for u in &buf.live.added()[n..] {
+                            undeclared.push((u.clone(), at(line)));
+                        }
+                    }
+                    Pend::Text => {
+                        let text = &d.out[it.start..it.end];
+                        let n = buf.live.added().len();
+                        enc_out.clear();
+                        let r = buf.live.encode(&mut sink_enc, text, &mut enc_out);
+                        for u in &buf.live.added()[n..] {
+                            undeclared.push((u.clone(), at(text)));
+                        }
+                        r.with_context(|| at(text))?;
+                        let start = d.out.len();
+                        d.out.extend_from_slice(&enc_out);
+                        let done = Item { start, end: d.out.len(), in_out: true, pend: Pend::No, ..it };
+                        insert(&mut buf, &d, &done, to_bcf, &mut chrom, &mut out)?;
+                    }
+                    Pend::Line => {
+                        let line = &d.chunk[it.start..it.end];
+                        let n = buf.live.added().len();
+                        src.clear();
+                        let r = buf.live.encode(&mut sink_enc, line, &mut src);
+                        for u in &buf.live.added()[n..] {
+                            undeclared.push((u.clone(), at(line)));
+                        }
+                        r.with_context(|| at(line))?;
+                        sd.out.clear();
+                        sd.aux.clear();
+                        sd.items.clear();
+                        {
+                            let h = buf.live.header();
+                            let mut cx = cxr.clone();
+                            cx.hdr = h;
+                            // split, or (a line that met the name in -c s or
+                            // -a) finished from the start, as a worker would
+                            let kept = if Worker::split_candidate(&cx, line)? {
+                                let rec = BcfRecord::parse(&src, h)?;
+                                sink_worker.split(&cx, &rec, &mut sd).with_context(|| at(line))?
+                            } else {
+                                sd.chunk.clear();
+                                sd.chunk.extend_from_slice(line);
+                                sink_worker
+                                    .finish(&cx, line, From::Line(0, line.len()), Kind::INPUT, &mut sd)
+                                    .with_context(|| at(line))?
+                            };
+                            if kept && let Some(last) = sd.items.last_mut() {
+                                last.check = true;
+                            }
+                        }
+                        for j in 0..sd.items.len() {
+                            insert(&mut buf, &sd, &sd.items[j], to_bcf, &mut chrom, &mut out)?;
+                        }
+                    }
                 }
             }
+            if buf.live.added().len() > before
+                && let Some(s) = snapr
+            {
+                s.set(buf.live.header());
+            }
             progress.add(d.records);
-            Ok(())
+            chunks += 1;
+            if chunks >= crate::run::HOLD_CHUNKS && matches!(out, Out::Held(_)) {
+                // the records still to come go out after the header
+                buf.note_queued()?;
+                release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), index.as_ref(), threads, bcf_level)?;
+            }
+            // a worker's error, once the records before it are through
+            match d.err {
+                Some(e) => Err(e),
+                None => Ok(()),
+            }
         },
     )
     .with_context(|| what.clone())?;
     progress.finish();
     buf.finish(&mut out)?;
-    out.finish().with_context(|| match &path {
+    if matches!(out, Out::Held(_)) {
+        release(&mut out, &mut w, &mut buf, &hdr, prov.as_deref(), index.as_ref(), threads, bcf_level)?;
+    }
+    let Out::Open(out) = out else { unreachable!("released") };
+    let finished = out.finish_index().with_context(|| match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
     })?;
+    let mut shift = 0i64;
+    if let Some(p) = &path
+        && to_bcf
+        && rewritable
+        && buf.live.uses_added()
+    {
+        let h = with_prov(&buf.live.out_header(&hdr)?)?;
+        let new_len = rewrite_header(p, header_len, &h, bcf_level)
+            .with_context(|| format!("cannot write the header of {} again", p.display()))?;
+        // the records moved with the header's new length
+        shift = new_len as i64 - header_len as i64;
+    }
+    if let Some(f) = finished {
+        f.write(shift)?;
+    }
     let mut norm = Stats::default();
-    for w in workers {
+    let mut dropped = buf.dropped();
+    for w in workers.into_iter().chain(std::iter::once(sink_worker)) {
         let mut s = w.stats;
+        dropped += w.built.iter().map(|b| b.dropped).sum::<u64>();
         if let Some(n) = w.norm {
-            let t = s.total;
-            let sp = s.split;
+            let own = s;
             s = n.stats;
-            (s.total, s.split) = (t, sp);
+            (s.total, s.split) = (own.total, own.split);
+            (s.ref_checked, s.ref_swapped, s.ref_set, s.dup_fixed) = (own.ref_checked, own.ref_swapped, own.ref_set, own.dup_fixed);
+            (s.atomized, s.atoms) = (own.atomized, own.atoms);
             warnings.extend(n.warnings);
         }
         warnings.extend(w.cx.warnings);
         norm += s;
     }
+    if dropped > 0 {
+        warnings.push(format!(
+            "{dropped} INFO or FORMAT field(s) whose header lines htslib assumed (names missing from the header) left out of \
+             split or joined records, as bcftools 1.25 leaves them out (BCF-60): add the header lines to keep them"
+        ));
+    }
     norm.case_changed = buf.case_changed;
     norm.joined = buf.joined;
     norm.dup_removed = buf.dup_removed;
-    // a name the header lacks is refused where a record is encoded and a
-    // VCF line passed through is copied as it is (docs/norm_ops.md), so
-    // there are no htslib header lines to report
-    Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path, undeclared: Vec::new() })
+    warnings.splice(0..0, region_warnings);
+    if let Some(f) = region_failed
+        && let Some(msg) = f.lock().unwrap().take()
+    {
+        bail!("{what}: {msg}");
+    }
+    undeclared.append(&mut buf.firsts);
+    Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path, undeclared })
+}
+
+/// Where records go: the output, or memory (BCF from VCF to stdout) until
+/// the header can be written with the lines htslib assumes that they use.
+enum Out {
+    Held(Vec<u8>),
+    Open(Sink),
+}
+
+impl Write for Out {
+    #[inline]
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Out::Held(v) => v.write(b),
+            Out::Open(s) => s.write(b),
+        }
+    }
+
+    #[inline]
+    fn write_all(&mut self, b: &[u8]) -> std::io::Result<()> {
+        match self {
+            Out::Held(v) => v.write_all(b),
+            Out::Open(s) => s.write_all(b),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Out::Held(_) => Ok(()),
+            Out::Open(s) => s.flush(),
+        }
+    }
+}
+
+impl RecordOut for Out {
+    /// Held records are BCF, whose index reads the records themselves.
+    fn span(&mut self, span: Option<(i64, i64)>) {
+        if let Out::Open(s) = self {
+            s.span(span);
+        }
+    }
+}
+
+/// Writes the BCF header, with the lines htslib assumes that the records
+/// written use, then the records held back; later records may use no other.
+#[allow(clippy::too_many_arguments)]
+fn release(
+    out: &mut Out,
+    w: &mut Option<Box<dyn Write + Send>>,
+    buf: &mut OpsBuffer,
+    base: &BcfHeader,
+    prov: Option<&[u8]>,
+    index: Option<&Target>,
+    threads: usize,
+    level: u32,
+) -> Result<()> {
+    let mut h = buf.live.out_header(base)?;
+    if let Some(p) = prov {
+        h.append(p)?;
+    }
+    let (mut s, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, level)?;
+    s.index(index, Some(&h))?;
+    if let Out::Held(v) = out {
+        s.write_all(v)?;
+    }
+    *out = Out::Open(s);
+    buf.live.freeze();
+    Ok(())
+}
+
+/// Hands a record a worker (or the sink) finished to the buffer, and lets
+/// the buffer write what it can after the last record of an input line.
+fn insert(buf: &mut OpsBuffer, d: &Done, it: &Item, to_bcf: bool, chrom: &mut Vec<u8>, out: &mut Out) -> Result<()> {
+    let src = if it.in_out { &d.out } else { &d.chunk };
+    let rec = &src[it.start..it.end];
+    let name: &[u8] = if to_bcf {
+        // copied, as the buffer's header names it
+        let rid = i32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]);
+        chrom.clear();
+        chrom.extend_from_slice(usize::try_from(rid).ok().and_then(|r| buf.live.header().contig_name(r)).unwrap_or_default());
+        chrom
+    } else {
+        &rec[..memchr::memchr(b'\t', rec).unwrap_or(rec.len())]
+    };
+    buf.insert(Incoming {
+        chrom: name,
+        pos0: it.pos0,
+        out: rec,
+        bcf: &d.aux[it.bcf.0..it.bcf.1],
+        text: it.text,
+        key: &d.aux[it.key.0..it.key.1],
+        vtype: it.vtype,
+        case_changed: it.case_changed,
+        als: &d.aux[it.als.0..it.als.1],
+        span: it.span,
+    });
+    if it.check {
+        buf.settle(out)?;
+    }
+    Ok(())
 }

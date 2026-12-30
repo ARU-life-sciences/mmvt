@@ -1,8 +1,9 @@
-//! A seeded random reference and VCF for testing `norm -m`, `-d` and
-//! `--old-rec-tag` against bcftools (dev/golden/norm_m.sh):
+//! A seeded random reference and VCF for testing `norm -m`, `-d`, `-a`,
+//! `-c s` and `--old-rec-tag` against bcftools (dev/golden/norm_m.sh,
+//! dev/golden/norm_a.sh):
 //!
 //! ```text
-//! gen_multi --seed 7 --out DIR [--records 300] [--odd]
+//! gen_multi --seed 7 --out DIR [--records 300] [--odd] [--atom] [--undeclared]
 //! ```
 //!
 //! Writes DIR/ref.fa and DIR/raw.vcf: multiallelic records whose ALTs are
@@ -13,7 +14,16 @@
 //! and not, with missing alleles; 0 to 5 samples. `--odd` adds what makes
 //! bcftools stop or warn: Number=A, R and G fields with the wrong number
 //! of values, triploid GT, REF that does not match the reference, and
-//! INFO/SVLEN declared Number=. (so not split).
+//! INFO/SVLEN declared Number=. (so not split). `--atom` is for `-a`: more
+//! MNPs and complex alleles (a substitution next to an indel, several ALTs
+//! sharing or overlapping changes), N in alleles, now and then an ALT equal
+//! to REF, triploid and tetraploid GT, REF bases that differ from the
+//! reference (for `-c s`), and INFO/AD, INFO/QS, FORMAT/QS (summed by
+//! bcftools), Number=2 fields. `--undeclared` uses names the header lacks
+//! now and then, each first part way through the file
+//! (dev/golden/undeclared_ops.sh): INFO `UI0` to `UI2` and `GQ` (a FORMAT
+//! tag), FORMAT `UG0` and `UG1`, FILTER `uf0` and `uf1`, and the contig
+//! `chrU` (in ref.fa, not in the header). The two combine.
 
 use anyhow::{Context, Result, bail};
 use std::fmt::Write as _;
@@ -75,7 +85,30 @@ fn contig(r: &mut Rng, len: usize) -> Vec<u8> {
 struct Gen {
     r: Rng,
     odd: bool,
+    atom: bool,
     nsamples: usize,
+    undeclared: bool,
+}
+
+/// More fields for `--atom`: those bcftools sums when it atomizes (AD and
+/// QS, Number=R) and fixed-length ones.
+const INFO_ATOM: &[(&str, &str, &str)] =
+    &[("AD", "R", "Integer"), ("QS", "R", "Float"), ("I2", "2", "Integer"), ("S2", "2", "String")];
+
+const FORMAT_ATOM: &[(&str, &str, &str)] = &[("QS", "R", "Integer"), ("F2", "2", "Float"), ("XS", ".", "String")];
+
+/// A field's ID, Number and Type.
+type Def = (&'static str, &'static str, &'static str);
+
+/// The INFO and FORMAT fields of the file.
+fn defs(atom: bool) -> (Vec<Def>, Vec<Def>) {
+    let mut info = INFO.to_vec();
+    let mut format = FORMAT.to_vec();
+    if atom {
+        info.extend_from_slice(INFO_ATOM);
+        format.extend_from_slice(FORMAT_ATOM);
+    }
+    (info, format)
 }
 
 const INFO: &[(&str, &str, &str)] = &[
@@ -206,7 +239,8 @@ impl Gen {
                 info.push(format!("SVLEN={v}"));
             }
         }
-        for &(id, n, ty) in INFO {
+        let (infos, formats) = defs(self.atom);
+        for &(id, n, ty) in &infos {
             if !self.r.chance(0.45) {
                 continue;
             }
@@ -222,6 +256,21 @@ impl Gen {
             self.vector(c, ty, &mut v);
             info.push(format!("{id}={v}"));
         }
+        // names the header lacks (values of any text: htslib reads them as
+        // Number=1 Strings)
+        if self.undeclared && self.r.chance(0.08) {
+            let k = self.r.below(4);
+            let mut v = String::new();
+            match self.r.below(3) {
+                0 => self.int(&mut v),
+                1 => self.word(&mut v),
+                _ => {
+                    let c = 1 + self.r.below(3);
+                    self.vector(c, "Integer", &mut v);
+                }
+            }
+            info.push(if k == 3 { format!("GQ={v}") } else { format!("UI{k}={v}") });
+        }
         // a random order, as callers write
         for i in (1..info.len()).rev() {
             let j = self.r.below(i + 1);
@@ -236,7 +285,7 @@ impl Gen {
         if self.nsamples == 0 {
             return;
         }
-        let mut keys: Vec<&(&str, &str, &str)> = FORMAT.iter().filter(|_| self.r.chance(0.4)).collect();
+        let mut keys: Vec<&(&str, &str, &str)> = formats.iter().filter(|_| self.r.chance(0.4)).collect();
         for i in (1..keys.len()).rev() {
             let j = self.r.below(i + 1);
             keys.swap(i, j);
@@ -255,11 +304,20 @@ impl Gen {
             names.push("DP");
             keys.push(&FORMAT[1]);
         }
+        let ug = if self.undeclared && self.r.chance(0.08) { Some(self.r.below(2)) } else { None };
+        let ug_name = ug.map(|k| format!("UG{k}"));
+        if let Some(n) = &ug_name {
+            names.push(n);
+        }
         o.push_str(&names.join(":"));
         for s in 0..self.nsamples {
             o.push('\t');
-            let ploidy = if self.odd && self.r.chance(0.03) {
-                3
+            let ploidy = if (self.odd || self.atom) && self.r.chance(0.03) {
+                3 + usize::from(self.atom && self.r.chance(0.3))
+            } else if self.atom && !self.odd && s == 0 {
+                // with all samples haploid, -a writes past bcftools' buffer
+                // for Number=G fields of a record that gets '*' (BCF-67)
+                2
             } else if self.r.chance(0.2) {
                 1
             } else {
@@ -282,7 +340,11 @@ impl Gen {
                 // so the first sample has them all; and without --odd, a
                 // String one with one value, which stops bcftools (neither
                 // haploid nor diploid)
-                let keep = n == "G" && (s == 0 || (!self.odd && ty == "String"));
+                let keep = n == "G" && (s == 0 || (!self.odd && ty == "String"))
+                    // and with --atom, a String one of Number A or R: one
+                    // value where -a needs two makes bcftools write past
+                    // its buffer (BCF-65), so only --odd has them
+                    || (self.atom && !self.odd && ty == "String" && (n == "A" || n == "R"));
                 if !keep && self.r.chance(0.05) {
                     v.push('.');
                 } else {
@@ -291,9 +353,70 @@ impl Gen {
                 }
                 parts.push(v);
             }
+            if ug.is_some() {
+                let mut v = String::new();
+                if self.r.chance(0.1) {
+                    v.push('.');
+                } else {
+                    self.int(&mut v);
+                }
+                parts.push(v);
+            }
             o.push_str(&parts.join(":"));
         }
     }
+}
+
+/// An ALT for `-a`: MNPs with changes spread out, a substitution next to
+/// an indel, or bases of an earlier ALT changed again (so atoms overlap).
+fn atom_alt_of(r: &mut Rng, refa: &[u8], next: &[u8], alts: &[Vec<u8>]) -> Vec<u8> {
+    let other = |r: &mut Rng, c: u8| loop {
+        let b = r.base();
+        if b != c.to_ascii_uppercase() {
+            break b;
+        }
+    };
+    let mut a: Vec<u8> = match r.below(6) {
+        0 | 1 => {
+            // an MNP: up to three changes
+            let mut a = refa.to_vec();
+            for _ in 0..1 + r.below(3) {
+                let i = r.below(a.len());
+                a[i] = other(r, a[i]);
+            }
+            a
+        }
+        2 => {
+            // a change, then bases deleted or inserted
+            let mut a = refa.to_vec();
+            let i = r.below(a.len());
+            a[i] = other(r, a[i]);
+            if a.len() > 1 && r.chance(0.5) {
+                let k = 1 + r.below(a.len() - 1);
+                a.drain(a.len() - k..);
+            } else {
+                let n = 1 + r.below(3);
+                a.extend(next.iter().take(n).map(|c| c.to_ascii_uppercase()));
+            }
+            a
+        }
+        3 if !alts.is_empty() => {
+            // an earlier ALT changed in one more place
+            let mut a = alts[r.below(alts.len())].clone();
+            if a.first() == Some(&b'<') || a.as_slice() == b"*" || a.as_slice() == b"." {
+                a = refa.to_vec();
+            }
+            let i = r.below(a.len());
+            a[i] = other(r, a[i]);
+            a
+        }
+        _ => alt_of(r, refa, next),
+    };
+    if r.chance(0.03) {
+        let i = r.below(a.len());
+        a[i] = b'N';
+    }
+    a
 }
 
 /// An ALT made from `refa` (the REF, read from the reference): a SNP or
@@ -355,6 +478,8 @@ fn main() -> Result<()> {
     let mut out = PathBuf::from(".");
     let mut records = 300usize;
     let mut odd = false;
+    let mut atom = false;
+    let mut undeclared = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -362,7 +487,9 @@ fn main() -> Result<()> {
             "--out" => out = args.next().context("--out DIR")?.into(),
             "--records" => records = args.next().context("--records N")?.parse()?,
             "--odd" => odd = true,
-            _ => bail!("usage: gen_multi --seed N --out DIR [--records N] [--odd]"),
+            "--atom" => atom = true,
+            "--undeclared" => undeclared = true,
+            _ => bail!("usage: gen_multi --seed N --out DIR [--records N] [--odd] [--atom] [--undeclared]"),
         }
     }
     std::fs::create_dir_all(&out)?;
@@ -370,7 +497,8 @@ fn main() -> Result<()> {
     for _ in 0..4 {
         r.next();
     }
-    let names = ["chr1", "chr2"];
+    // chrU, last, is not in the header
+    let names: &[&str] = if undeclared { &["chr1", "chr2", "chrU"] } else { &["chr1", "chr2"] };
     let mut seqs: Vec<Vec<u8>> = Vec::new();
     for _ in names {
         let len = 3000 + r.below(6000);
@@ -387,21 +515,22 @@ fn main() -> Result<()> {
     std::fs::write(out.join("ref.fa"), fa)?;
 
     let nsamples = [0, 1, 2, 3, 5][(seed % 5) as usize];
-    let mut g = Gen { r, odd, nsamples };
+    let mut g = Gen { r, odd, atom, nsamples, undeclared };
+    let (infos, formats) = defs(atom);
     let svlen_number = if odd && seed.is_multiple_of(3) { "." } else { "A" };
     let mut v = String::new();
     v.push_str("##fileformat=VCFv4.2\n");
-    for &(id, n, ty) in INFO {
+    for &(id, n, ty) in &infos {
         let _ = writeln!(v, "##INFO=<ID={id},Number={n},Type={ty},Description=\"test\">");
     }
     let _ = writeln!(v, "##INFO=<ID=END,Number=1,Type=Integer,Description=\"End\">");
     let _ = writeln!(v, "##INFO=<ID=SVLEN,Number={svlen_number},Type=Integer,Description=\"SV length\">");
     v.push_str("##FILTER=<ID=q10,Description=\"low\">\n##FILTER=<ID=s50,Description=\"few\">\n");
     v.push_str("##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n");
-    for &(id, n, ty) in FORMAT {
+    for &(id, n, ty) in &formats {
         let _ = writeln!(v, "##FORMAT=<ID={id},Number={n},Type={ty},Description=\"test\">");
     }
-    for (n, s) in names.iter().zip(&seqs) {
+    for (n, s) in names.iter().zip(&seqs).filter(|(n, _)| **n != "chrU") {
         let _ = writeln!(v, "##contig=<ID={n},length={}>", s.len());
     }
     v.push_str("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO");
@@ -423,13 +552,18 @@ fn main() -> Result<()> {
             let group = if g.r.chance(0.3) { 2 + g.r.below(3) } else { 1 };
             let mut prev: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
             for _ in 0..group {
-                let reflen = 1 + if g.r.chance(0.5) { 0 } else { g.r.below(6) };
+                let reflen = 1 + if g.r.chance(if atom { 0.25 } else { 0.5 }) { 0 } else { g.r.below(6) };
                 let mut refa = s[p..p + reflen].to_vec();
                 if g.r.chance(0.5) {
                     refa.make_ascii_uppercase();
                 }
                 if odd && group == 1 && g.r.chance(0.02) {
                     refa[0] = g.r.base();
+                }
+                // REF bases that differ from the reference or are N (for -c s)
+                if atom && group == 1 && g.r.chance(0.04) {
+                    let i = g.r.below(refa.len());
+                    refa[i] = if g.r.chance(0.3) { b'N' } else { g.r.base() };
                 }
                 let next = &s[p + reflen..p + reflen + 8];
                 let mut alts: Vec<Vec<u8>> = Vec::new();
@@ -457,10 +591,14 @@ fn main() -> Result<()> {
                             let len = 5 + g.r.below(30) as i64;
                             sv = Some((p as i64 + len, -len));
                             g.r_pick(&[&b"<DEL>"[..], b"<DUP>", b"<INS>", b"<*>"]).to_vec()
+                        } else if atom {
+                            atom_alt_of(&mut g.r, &refa, next, &alts)
                         } else {
                             alt_of(&mut g.r, &refa, next)
                         };
-                        if !a.eq_ignore_ascii_case(&refa) && !alts.iter().any(|x| x.eq_ignore_ascii_case(&a)) {
+                        // an ALT equal to REF now and then under --atom
+                        let dup_ok = atom && g.r.chance(0.02);
+                        if dup_ok || (!a.eq_ignore_ascii_case(&refa) && !alts.iter().any(|x| x.eq_ignore_ascii_case(&a))) {
                             alts.push(a);
                         }
                     }
@@ -486,7 +624,11 @@ fn main() -> Result<()> {
                     g.float(&mut line);
                 }
                 line.push('\t');
-                line.push_str(["PASS", ".", "q10", "s50", "q10;s50", "PASS"][g.r.below(6)]);
+                if undeclared && g.r.chance(0.05) {
+                    line.push_str(["uf0", "q10;uf1", "uf1;PASS"][g.r.below(3)]);
+                } else {
+                    line.push_str(["PASS", ".", "q10", "s50", "q10;s50", "PASS"][g.r.below(6)]);
+                }
                 g.fields(na, sv, &mut line);
                 v.push_str(&line);
                 v.push('\n');

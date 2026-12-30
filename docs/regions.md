@@ -8,8 +8,8 @@ are taken, and where mmvt and bcftools differ.
 ## Input
 
 Regions need a BGZF-compressed VCF with a tabix (`.tbi`) or CSI (`.csi`) index, or a BCF with a CSI
-index, as `bcftools index`, `tabix -p vcf` or `tabix -C` write them. mmvt reads indexes but does not
-write them. The index is looked for as htslib looks for it: `FILE.csi`, then `FILE` with its last
+index, as `bcftools index`, `tabix -p vcf` or `tabix -C` write them, or as mmvt's and bcftools'
+`--write-index` writes them (docs/index.md). The index is looked for as htslib looks for it: `FILE.csi`, then `FILE` with its last
 extension replaced by `.csi` (`calls.csi` for `calls.bcf`), then, for VCF, `FILE.tbi` and the name
 with `.tbi` in place of its extension. An index older than the file is warned about ("the index
 file is older than the data file") and used. Contigs longer than 2^29 bases (536,870,912) need a

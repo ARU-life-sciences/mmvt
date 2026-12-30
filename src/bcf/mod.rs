@@ -70,13 +70,13 @@ mod undeclared;
 mod write;
 
 pub use encode::Encoder;
-pub(crate) use encode::{Patch, enc_int1, enc_size, enc_vchar, enc_vint, patch_record, put_fixed};
+pub(crate) use encode::{Patch, enc_int1, enc_size, enc_vchar, enc_vint, nul_in_samples, patch_record, put_fixed};
 pub use format::{format_record, format_sites};
 pub(crate) use format::{fmt_gt, format_samples};
 pub use header::{BcfHeader, TagDef, TagNumber, TagType};
 pub use read::{BcfReader, MAGIC, records};
 pub use undeclared::{LiveHeader, Missing, Undeclared};
-pub(crate) use undeclared::{bcf_sink, rewrite_header};
+pub(crate) use undeclared::{Snapshot, bcf_sink, raw_at, rewrite_header};
 pub(crate) use read::{read_full, record_len};
 pub use record::{
     BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_INT64, BT_NULL, BcfRecord, FLOAT_END, FLOAT_MISSING,

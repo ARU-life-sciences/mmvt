@@ -37,12 +37,17 @@ mod rec;
 mod targets;
 
 pub use targets::{Overlap, Targets};
+pub(crate) use filter::record_type;
+pub(crate) use targets::variant_bounds;
 
-use crate::bcf::{BcfHeader, BcfReader, BcfRecord, Encoder, RawField, format_record, format_sites, record_len};
+use crate::bcf::{
+    BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, RawField, Snapshot, Undeclared, bcf_sink, format_record,
+    format_sites, raw_at, record_len, records, rewrite_header,
+};
 use crate::par::Pool;
 use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::text::{VcfText, lines, open_sniffed};
-use crate::writer::{Sink, Summary, open_output};
+use crate::writer::{Sink, Summary, index_target, open_output};
 use anyhow::{Context, Result, bail};
 use filter::{Kept, Plan, Scratch};
 use std::collections::{HashMap, HashSet};
@@ -77,7 +82,8 @@ impl SampleSelect {
             Some(r) => (true, r),
             None => (false, arg),
         };
-        let (src, _) = open_sniffed(Path::new(path), 1).with_context(|| format!("could not read the list: \"{path}\""))?;
+        // the error names the file
+        let (src, _) = open_sniffed(Path::new(path), 1).context("could not read the list")?;
         let mut r = std::io::BufReader::new(src);
         let mut names = Vec::new();
         let mut line = Vec::new();
@@ -355,6 +361,9 @@ pub struct ViewOpts {
     pub provenance: Option<String>,
     /// bytes per chunk of input handed to a thread
     pub chunk: usize,
+    /// write a CSI or tabix index of the BGZF output as it is written
+    /// (`-W`, [`crate::WriterOpts::write_index`])
+    pub write_index: Option<crate::index::IndexFormat>,
 }
 
 impl Default for ViewOpts {
@@ -389,6 +398,7 @@ impl Default for ViewOpts {
             bcf: n.bcf,
             provenance: None,
             chunk: n.chunk,
+            write_index: None,
         }
     }
 }
@@ -605,15 +615,42 @@ struct Worker {
     fmts: Vec<RawField>,
 }
 
+impl Worker {
+    fn new() -> Worker {
+        Worker {
+            enc: Encoder::new(),
+            s: Scratch::default(),
+            rec: Vec::new(),
+            edited: Vec::new(),
+            infos: Vec::new(),
+            fmts: Vec::new(),
+        }
+    }
+}
+
+/// A VCF line a worker left to the sink, as it uses a name the worker's
+/// copy of the header lacked: its output goes at `at` in `Done::out`.
+struct Pending {
+    at: usize,
+    /// its place among the spans (`Done::spans`)
+    span_at: usize,
+    line: (usize, usize),
+}
+
 struct Done {
-    /// the input chunk (kept records of BCF to BCF are written from it)
+    /// the input chunk (kept records of BCF to BCF are written from it;
+    /// the pending lines are read from it)
     chunk: Vec<u8>,
     out: Vec<u8>,
     /// what to write, in order: (from `out`, else from `chunk`; start, end)
     segs: Vec<(bool, usize, usize)>,
+    /// each VCF line's span as htslib indexes it, when indexed
+    spans: Vec<(i64, i64)>,
     records: u64,
     written: u64,
     warnings: Vec<String>,
+    /// only from VCF, whose records are all in `out` (one segment)
+    pending: Vec<Pending>,
 }
 
 /// Adds the bytes `s..e` of `out` (`io`) or of the chunk to `segs`,
@@ -627,6 +664,22 @@ fn push_seg(segs: &mut Vec<(bool, usize, usize)>, io: bool, s: usize, e: usize) 
         return;
     }
     segs.push((io, s, e));
+}
+
+/// `rec` without its samples or FORMAT, as [`EditRec`](rec::EditRec)
+/// writes it after dropping every sample ([`Kept::Sites`]).
+fn sites_bcf(rec: &BcfRecord, out: &mut Vec<u8>) {
+    let shared = rec.shared();
+    out.extend_from_slice(&(shared.len() as u32 + 24).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&rec.rid().to_le_bytes());
+    out.extend_from_slice(&(rec.pos() as u32).to_le_bytes());
+    out.extend_from_slice(&(rec.rlen() as u32).to_le_bytes());
+    out.extend_from_slice(&rec.qual_bits().to_le_bytes());
+    out.extend_from_slice(&(rec.n_info() as u16).to_le_bytes());
+    out.extend_from_slice(&(rec.n_allele() as u16).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(shared);
 }
 
 /// Subsets and filters `input` (VCF or BCF, sniffed) into `output` (`-`:
@@ -679,51 +732,84 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         mmio::log::warn!("{w}");
     }
     let prov = opts.provenance.as_deref().map(|p| p.trim_end_matches('\n').as_bytes().to_vec());
-    let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
-    let out_hdr = plan.out_hdr();
-    let mut out = if to_bcf {
-        let mut h = out_hdr.clone();
+    let with_prov = |h: &BcfHeader| -> Result<BcfHeader> {
+        let mut h = h.clone();
         if let Some(p) = &prov {
             h.append(p)?;
         }
-        crate::bcf::sink(w, &h, threads, if bgzf { opts.level } else { 0 })?
+        Ok(h)
+    };
+    let index = index_target(output, opts.write_index, opts.bcf, opts.bgzf)?;
+    let (w, to_bcf, bgzf, path) = open_output(output, opts.bcf, opts.bgzf)?;
+    let out_hdr = plan.out_hdr();
+    // a VCF's records are read with the lines htslib assumes for names its
+    // header lacks (`LiveHeader`), numbered in file order: workers read
+    // against the header as it was when their chunk started, and leave a
+    // record using a name it lacks to the sink
+    let mut live = (!is_bcf).then(|| LiveHeader::new(plan.hdr.clone()));
+    let snap = (!is_bcf).then(|| Snapshot::new(&plan.hdr));
+    let subsets = plan.subsets();
+    // the dictionary of the header bcftools writes records with after
+    // subsetting, made before any line was added
+    let (n_ctg, n_tag) = (plan.hdr.n_contigs(), plan.hdr.n_tags());
+    let bcf_level = if bgzf { opts.level } else { 0 };
+    // BCF from VCF: a regular file gets its header written again at the end
+    // if the records written use lines htslib assumes; stdout holds the
+    // first records back, so that the header can take the lines they use
+    let rewritable = path.as_deref().is_some_and(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()));
+    let hold = to_bcf && live.is_some() && !rewritable;
+    let mut w = Some(w);
+    let mut header_len = 0u64;
+    let mut out: Option<Sink> = if hold {
+        None
+    } else if to_bcf {
+        let h = with_prov(out_hdr)?;
+        let (mut s, n) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+        s.index(index.as_ref(), Some(&h))?;
+        header_len = n;
+        Some(s)
     } else {
-        let mut s = Sink::new(w, bgzf, threads, opts.level);
+        let mut s = Sink::new(w.take().expect("not yet used"), bgzf, threads, opts.level);
+        s.index(index.as_ref(), None)?;
         s.write_all(&out_hdr.meta_text(false))?;
         if let Some(p) = &prov {
             s.write_all(p)?;
             s.write_all(b"\n")?;
         }
         s.write_all(&out_hdr.columns_text())?;
-        s
+        Some(s)
     };
-    let workers: Vec<Worker> = (0..threads)
-        .map(|_| Worker {
-            enc: Encoder::new(),
-            s: Scratch::default(),
-            rec: Vec::new(),
-            edited: Vec::new(),
-            infos: Vec::new(),
-            fmts: Vec::new(),
-        })
-        .collect();
+    let workers: Vec<Worker> = (0..threads).map(|_| Worker::new()).collect();
     let plan = &plan;
-    let out_hdr = plan.out_hdr();
     let gt_phasing = BcfRecord::phasing_gt(&plan.hdr);
     let mut written = 0u64;
     let mut read = 0u64;
     let mut all_warnings = warnings;
+    let mut undeclared: Vec<(Undeclared, String)> = Vec::new();
     let unit = if is_bcf { "records" } else { "lines" };
     let progress = mmio::log::progress("filtering", None, mmio::log::Unit::Count(unit));
-    // writes one kept record: `rec` as it came (from the chunk at `at`, for
-    // BCF to BCF), or the scratch's edit
+    // VCF indexed: each line's span from its record (whose rlen bcftools
+    // keeps when it drops samples, as the text may not say)
+    let spans = out.as_ref().is_some_and(Sink::indexes_vcf);
+    // whether a record read with `h` can name a line the header subset
+    // records are written with lacks (none was added since)
+    let grown = |h: &BcfHeader| h.n_contigs() > n_ctg || h.n_tags() > n_tag;
+    // writes one kept record (read with header `h`): `rec` as it came (from
+    // the chunk at `at`, for BCF to BCF), or the scratch's edit; and its
+    // span, if `spans`
+    #[allow(clippy::too_many_arguments)]
     let emit = |w: &mut Worker,
+                h: &BcfHeader,
                 rec: &BcfRecord,
                 at: Option<(usize, usize)>,
                 kept: Kept,
                 out: &mut Vec<u8>,
-                segs: &mut Vec<(bool, usize, usize)>|
+                segs: &mut Vec<(bool, usize, usize)>,
+                sp: &mut Vec<(i64, i64)>|
      -> Result<bool> {
+        // after subsetting bcftools writes with the header it made at the
+        // start, else with the one it reads with
+        let ho = if subsets { out_hdr } else { h };
         let start = out.len();
         match kept {
             Kept::Drop => return Ok(false),
@@ -734,28 +820,36 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                 }
                 None => out.extend_from_slice(rec.raw()),
             },
-            Kept::Same => format_record(rec, out_hdr, out)?,
-            Kept::Sites if to_bcf => {
-                // as EditRec writes it after dropping every sample
-                let shared = rec.shared();
-                out.extend_from_slice(&(shared.len() as u32 + 24).to_le_bytes());
-                out.extend_from_slice(&0u32.to_le_bytes());
-                out.extend_from_slice(&rec.rid().to_le_bytes());
-                out.extend_from_slice(&(rec.pos() as u32).to_le_bytes());
-                out.extend_from_slice(&(rec.rlen() as u32).to_le_bytes());
-                out.extend_from_slice(&rec.qual_bits().to_le_bytes());
-                out.extend_from_slice(&(rec.n_info() as u16).to_le_bytes());
-                out.extend_from_slice(&(rec.n_allele() as u16).to_le_bytes());
-                out.extend_from_slice(&0u32.to_le_bytes());
-                out.extend_from_slice(shared);
+            Kept::Same => {
+                format_record(rec, ho, out)?;
+                if spans {
+                    sp.push((rec.pos(), rec.pos() + rec.rlen()));
+                }
             }
-            Kept::Sites => format_sites(rec, out_hdr, out)?,
+            Kept::Sites if to_bcf => sites_bcf(rec, out),
+            Kept::Sites => {
+                if subsets && !is_bcf && grown(h) {
+                    w.edited.clear();
+                    sites_bcf(rec, &mut w.edited);
+                    not_in_subset_header(&w.edited, h, n_ctg, n_tag)?;
+                }
+                format_sites(rec, ho, out)?;
+                if spans {
+                    sp.push((rec.pos(), rec.pos() + rec.rlen()));
+                }
+            }
             Kept::Edited if to_bcf => w.s.er.write(out),
             Kept::Edited => {
                 w.edited.clear();
                 w.s.er.write(&mut w.edited);
-                let r = BcfRecord::parse_made(&w.edited, out_hdr)?;
-                format_record(&r, out_hdr, out)?;
+                if subsets && !is_bcf && grown(h) {
+                    not_in_subset_header(&w.edited, h, n_ctg, n_tag)?;
+                }
+                let r = BcfRecord::parse_made(&w.edited, ho)?;
+                format_record(&r, ho, out)?;
+                if spans {
+                    sp.push((r.pos(), r.pos() + r.rlen()));
+                }
             }
         }
         if !to_bcf {
@@ -764,6 +858,9 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         push_seg(segs, true, start, out.len());
         Ok(true)
     };
+    let mut sw = Worker::new();
+    let mut held: Vec<u8> = Vec::new();
+    let mut held_chunks = 0usize;
     // input chunks and output buffers, used again once written
     let (chunks, outs) = (Pool::default(), Pool::default());
     crate::par::ordered_map(
@@ -775,9 +872,12 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         |w: &mut Worker, mut chunk: Vec<u8>| -> Result<Done> {
             let mut out = outs.get_empty();
             let mut segs = Vec::new();
+            let mut sp = Vec::new();
             let (mut n, mut kept_n) = (0u64, 0u64);
-            if is_bcf {
+            let mut pending = Vec::new();
+            let Some(snap) = &snap else {
                 let hdr = &plan.hdr;
+                let ids = plan.ids(hdr);
                 let mut at = 0;
                 // the chunk holds whole records ([`BcfReader::next_chunk_in`])
                 while let Some(len) = record_len(&chunk[at..]) {
@@ -794,39 +894,141 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     if rec.n_sample() != nsamples {
                         bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
                     }
-                    let kept = plan.keep(&rec, &mut w.s).with_context(|| at_bcf(&rec, hdr))?;
-                    if emit(w, &rec, Some(span), kept, &mut out, &mut segs)? {
+                    let kept = plan.keep(hdr, &ids, &rec, &mut w.s).with_context(|| at_bcf(&rec, hdr))?;
+                    if emit(w, hdr, &rec, Some(span), kept, &mut out, &mut segs, &mut sp)? {
                         kept_n += 1;
                     }
                 }
-            } else {
-                let hdr = &plan.hdr;
-                let mut rec_buf = std::mem::take(&mut w.rec);
-                for line in lines(&chunk) {
-                    n += 1;
-                    rec_buf.clear();
-                    w.enc.encode(hdr, line, &mut rec_buf).with_context(|| at(line))?;
-                    let rec = BcfRecord::parse_made(&rec_buf, hdr).with_context(|| at(line))?;
-                    let kept = plan.keep(&rec, &mut w.s).with_context(|| at(line))?;
-                    if emit(w, &rec, None, kept, &mut out, &mut segs)? {
-                        kept_n += 1;
+                let warnings = std::mem::take(&mut w.s.warnings);
+                return Ok(Done { chunk, out, segs, spans: sp, records: n, written: kept_n, warnings, pending });
+            };
+            // the header as the sink had it when this chunk started: every
+            // number in it is final
+            let hdr = snap.get();
+            let ids = plan.ids(&hdr);
+            let base = chunk.as_ptr() as usize;
+            let mut rec_buf = std::mem::take(&mut w.rec);
+            for line in lines(&chunk) {
+                n += 1;
+                rec_buf.clear();
+                match w.enc.encode(&hdr, line, &mut rec_buf) {
+                    Ok(()) => {}
+                    Err(e) if e.is::<Undeclared>() => {
+                        let s = line.as_ptr() as usize - base;
+                        pending.push(Pending { at: out.len(), span_at: sp.len(), line: (s, s + line.len()) });
+                        continue;
                     }
+                    Err(e) => return Err(e.context(at(line))),
                 }
-                w.rec = rec_buf;
+                let rec = BcfRecord::parse_made(&rec_buf, &hdr).with_context(|| at(line))?;
+                let kept = plan.keep(&hdr, &ids, &rec, &mut w.s).with_context(|| at(line))?;
+                if emit(w, &hdr, &rec, None, kept, &mut out, &mut segs, &mut sp)? {
+                    kept_n += 1;
+                }
             }
-            Ok(Done { chunk, out, segs, records: n, written: kept_n, warnings: std::mem::take(&mut w.s.warnings) })
+            w.rec = rec_buf;
+            let warnings = std::mem::take(&mut w.s.warnings);
+            Ok(Done { chunk, out, segs, spans: sp, records: n, written: kept_n, warnings, pending })
         },
-        |d: Done| {
-            for &(io, s, e) in &d.segs {
-                out.write_all(&(if io { &d.out } else { &d.chunk })[s..e])?;
-            }
+        |mut d: Done| {
             written += d.written;
             read += d.records;
-            for w in d.warnings {
+            for w in std::mem::take(&mut d.warnings) {
                 mmio::log::warn!("{w}");
                 all_warnings.push(w);
             }
             progress.add(d.records);
+            if !d.pending.is_empty() {
+                // the worker's output (all in `out`) with the pending lines
+                // put in their places
+                let live = live.as_mut().expect("pending only for VCF in");
+                let worker_out = std::mem::replace(&mut d.out, outs.get_empty());
+                let worker_sp = std::mem::take(&mut d.spans);
+                let (bytes, sp) = (&mut d.out, &mut d.spans);
+                let (mut prev, mut prev_sp) = (0, 0);
+                let mut rec_buf = std::mem::take(&mut sw.rec);
+                let mut no_segs = Vec::new();
+                for p in &d.pending {
+                    bytes.extend_from_slice(&worker_out[prev..p.at]);
+                    prev = p.at;
+                    sp.extend_from_slice(&worker_sp[prev_sp..p.span_at]);
+                    prev_sp = p.span_at;
+                    let line = &d.chunk[p.line.0..p.line.1];
+                    let before = live.added().len();
+                    rec_buf.clear();
+                    let r = live.encode(&mut sw.enc, line, &mut rec_buf);
+                    for u in &live.added()[before..] {
+                        undeclared.push((u.clone(), at(line)));
+                    }
+                    r.with_context(|| at(line))?;
+                    let introduced = live.added().len() > before;
+                    if introduced && let Some(s) = &snap {
+                        s.set(live.header());
+                    }
+                    let h = live.header();
+                    let rec = BcfRecord::parse(&rec_buf, h).with_context(|| at(line))?;
+                    // vcfview stops at a record htslib added a line for once
+                    // the synced reader keeps it, when it subsets samples
+                    if introduced && subsets && plan.reader_keeps(h, &rec) {
+                        bail!(
+                            "{}: {}; bcftools view stops here too when it subsets samples (-s, -S, -G): \
+                             \"Undefined tags in the header, cannot proceed in the sample subset mode\"",
+                            at(line),
+                            live.added()[before]
+                        );
+                    }
+                    let ids = plan.ids(h);
+                    let kept = plan.keep(h, &ids, &rec, &mut sw.s).with_context(|| at(line))?;
+                    if emit(&mut sw, h, &rec, None, kept, bytes, &mut no_segs, sp)? {
+                        written += 1;
+                    }
+                    for w in sw.s.warnings.drain(..) {
+                        mmio::log::warn!("{w}");
+                        all_warnings.push(w);
+                    }
+                }
+                sw.rec = rec_buf;
+                bytes.extend_from_slice(&worker_out[prev..]);
+                sp.extend_from_slice(&worker_sp[prev_sp..]);
+                outs.put(worker_out);
+                d.segs.clear();
+                d.segs.push((true, 0, d.out.len()));
+            }
+            let seg = |&(io, s, e): &(bool, usize, usize)| &(if io { &d.out } else { &d.chunk })[s..e];
+            // the lines the records written use go into the BCF header
+            if to_bcf
+                && let Some(live) = &mut live
+                && live.has_unused()
+            {
+                for rec in d.segs.iter().flat_map(|g| records(seg(g))) {
+                    if let Err(e) = live.note(rec) {
+                        return Err(e.context(raw_at(rec, live.header())));
+                    }
+                }
+            }
+            match &mut out {
+                Some(o) => {
+                    o.spans(&d.spans);
+                    for g in &d.segs {
+                        o.write_all(seg(g))?;
+                    }
+                }
+                None => {
+                    for g in &d.segs {
+                        held.extend_from_slice(seg(g));
+                    }
+                    held_chunks += 1;
+                    if held_chunks >= crate::run::HOLD_CHUNKS {
+                        let live = live.as_mut().expect("held only for VCF in");
+                        let h = with_prov(&live.out_header(out_hdr)?)?;
+                        let (mut s, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+                        s.index(index.as_ref(), Some(&h))?;
+                        live.freeze();
+                        s.write_all(&std::mem::take(&mut held))?;
+                        out = Some(s);
+                    }
+                }
+            }
             chunks.put(d.chunk);
             outs.put(d.out);
             Ok(())
@@ -834,12 +1036,70 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
     )
     .with_context(|| what.clone())?;
     progress.finish();
-    out.finish().with_context(|| match &path {
+    let out = match out {
+        Some(o) => o,
+        None => {
+            // the input ended while the first records were held back
+            let live = live.as_ref().expect("held only for VCF in");
+            let h = with_prov(&live.out_header(out_hdr)?)?;
+            let (mut s, _) = bcf_sink(w.take().expect("not yet used"), &h, threads, bcf_level)?;
+            s.index(index.as_ref(), Some(&h))?;
+            s.write_all(&held)?;
+            s
+        }
+    };
+    let finished = out.finish_index().with_context(|| match &path {
         Some(p) => format!("cannot write {}", p.display()),
         None => "cannot write to stdout".to_string(),
     })?;
+    let mut shift = 0i64;
+    if let (Some(live), Some(p)) = (&live, &path)
+        && to_bcf
+        && rewritable
+        && live.uses_added()
+    {
+        let h = with_prov(&live.out_header(out_hdr)?)?;
+        let new_len = rewrite_header(p, header_len, &h, bcf_level)
+            .with_context(|| format!("cannot write the header of {} again", p.display()))?;
+        // the records moved with the header's new length
+        shift = new_len as i64 - header_len as i64;
+    }
+    if let Some(f) = finished {
+        f.write(shift)?;
+    }
     mmio::log::detail!("{read} records read, {written} written");
-    Ok(Summary { records: written, warnings: all_warnings, path, ..Summary::default() })
+    Ok(Summary { records: written, warnings: all_warnings, path, undeclared, ..Summary::default() })
+}
+
+/// bcftools writes the records it subset (`-s`, `-S`, `-G`) with a header
+/// it made at the start (`hsub`, `hnull`), whose dictionary lacks the
+/// lines htslib added since: `vcf_format` refuses a record that names one
+/// ("Invalid BCF"), and so does mmvt. `rec` is the record to write, read
+/// with `h`; `n_ctg` and `n_tag` the sizes of the dictionaries at the start.
+fn not_in_subset_header(rec: &[u8], h: &BcfHeader, n_ctg: usize, n_tag: usize) -> Result<()> {
+    let r = BcfRecord::parse(rec, h)?;
+    let name = |id: usize| String::from_utf8_lossy(h.tag_name(id).unwrap_or(b"?")).into_owned();
+    let late = if usize::try_from(r.rid()).is_ok_and(|x| x >= n_ctg) {
+        Some(format!("contig {}", String::from_utf8_lossy(h.contig_name(r.rid() as usize).unwrap_or(b"?"))))
+    } else {
+        let flt = r.filters();
+        (0..flt.len())
+            .filter_map(|k| flt.raw_int(k).and_then(|x| usize::try_from(x).ok()))
+            .find(|&x| x >= n_tag)
+            .map(|x| format!("FILTER {}", name(x)))
+            .or_else(|| r.info().find(|f| f.key >= n_tag).map(|f| format!("INFO {}", name(f.key))))
+            .or_else(|| {
+                (r.n_sample() > 0).then(|| r.format().find(|f| f.key >= n_tag).map(|f| format!("FORMAT {}", name(f.key)))).flatten()
+            })
+    };
+    if let Some(what) = late {
+        bail!(
+            "{}: {what} is not in the header; htslib read it with the line it assumes, which the header bcftools view \
+             writes subset samples with lacks, so it stops here too (\"Invalid BCF\"): add a header line for it",
+            raw_at(rec, h)
+        );
+    }
+    Ok(())
 }
 
 /// `chr1:23` for a VCF line, for messages.

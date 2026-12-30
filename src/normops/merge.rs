@@ -150,7 +150,7 @@ fn merge_alleles(a: &[&[u8]], map: &mut Vec<usize>, b: &mut Vec<Vec<u8>>) -> boo
 /// vcfmerge.c's `copy_string_field`: field `isrc` of `src` (its first
 /// `src_len` bytes) written over field `idst` of `dst` if that is `.` and
 /// the source isn't.
-fn copy_string_field(src: &[u8], isrc: usize, src_len: usize, dst: &mut Vec<u8>, idst: usize) {
+pub(crate) fn copy_string_field(src: &[u8], isrc: usize, src_len: usize, dst: &mut Vec<u8>, idst: usize) {
     let g = |s: &[u8], i: usize| s.get(i).copied().unwrap_or(0);
     let (mut ith, mut start) = (0, 0);
     while ith < isrc && start < src_len {
