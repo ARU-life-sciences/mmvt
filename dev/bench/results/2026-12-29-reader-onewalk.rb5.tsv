@@ -1,0 +1,21 @@
+# job 860475, node-14-25 (8 of its cores; load average 138 to 152 during the job), 2026-12-29: examples/reader_bench MODE FILE -j 1 of mmvt 0.1.1 (36d605c) and aa2088a (this branch), alternating, 5 runs each, on the inputs of 2026-12-29-reader-onewalk.tsv; one checksum per sample count and mode across inputs and builds
+# wall seconds (median, min-max), peak RSS MB (median); single-thread times on shared nodes vary up to twofold for the same binary (s2.vcf gt: same instruction count, +91% here), so only differences far beyond that are real; 2026-12-29-reader-cachegrind.tsv has the instruction counts
+input	mode	wall_s_median_0.1.1	wall_s_median_aa2088a	change_pct	min-max_0.1.1	min-max_aa2088a	peak_rss_mb_0.1.1	peak_rss_mb_aa2088a
+s2.vcf.gz	count	2.06	1.18	-43	1.59-2.28	1.17-1.96	12	12
+s2.vcf.gz	gt	1.59	1.71	+8	1.58-2.20	1.69-3.47	12	12
+s2.vcf.gz	fields	7.13	4.80	-33	4.92-10.89	4.08-9.10	11	11
+s2.vcf	count	1.57	1.21	-23	1.13-2.35	1.15-2.34	5	5
+s2.vcf	gt	1.73	3.30	+91	1.60-3.16	1.72-3.40	5	5
+s2.vcf	fields	5.33	3.84	-28	4.87-9.70	3.79-8.46	5	5
+s2.bcf	count	2.34	1.39	-41	1.87-2.62	1.16-1.81	19	12
+s2.bcf	gt	2.25	1.30	-42	2.09-2.81	1.28-2.66	18	12
+s2.bcf	fields	4.38	3.40	-22	3.79-4.82	2.81-4.30	18	12
+s100.vcf.gz	count	1.56	1.29	-17	1.17-2.09	1.20-1.86	12	12
+s100.vcf.gz	gt	2.18	2.05	-6	1.92-3.41	1.91-3.22	12	12
+s100.vcf.gz	fields	7.32	6.34	-13	6.80-8.66	5.95-6.64	11	11
+s100.vcf	count	0.27	0.27	+0	0.26-2.06	0.27-0.58	5	5
+s100.vcf	gt	1.93	2.15	+11	1.91-2.49	1.95-3.89	5	5
+s100.vcf	fields	8.35	7.60	-9	6.75-8.57	5.96-13.50	5	5
+s100.bcf	count	1.39	0.95	-32	0.96-1.85	0.91-1.08	22	15
+s100.bcf	gt	1.60	1.39	-13	1.35-2.43	1.11-1.95	21	16
+s100.bcf	fields	5.41	4.70	-13	5.05-5.84	4.51-9.93	20	14

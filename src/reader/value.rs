@@ -144,7 +144,11 @@ impl<'a> Info<'a> {
 /// `reader_bench fields` (cachegrind, 100 samples), it costs the VCF path
 /// about 8%; a check before each value costs 11%, and the BCF code out of
 /// line (a call, even one marked cold) 17 to 20%, as the calls make the
-/// loops spill their registers.
+/// loops spill their registers. The same holds for the BCF tail of
+/// `SampleFields::next` (out of line, 14% more). Plain numbers read in one
+/// pass (`plain_int`, `plain_float`) win back more than the BCF code costs:
+/// 1,438M instructions where 0.1.1 took 1,576M and 239d906, before BCF,
+/// 1,456M.
 #[derive(Clone, Debug)]
 pub(crate) struct Elems<'a> {
     rest: &'a [u8],

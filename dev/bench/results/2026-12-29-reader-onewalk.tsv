@@ -1,0 +1,99 @@
+# job 859454, node-14-17 (8 cores), 2026-12-29; bcftools 1.25 (htslib 1.25); dev/bench/reader.sh with RBENCH_OLD_BCF=1: "(old)" = examples/reader_bench of mmvt 0.1.1 (36d605c), the other = aa2088a (this branch), alternating run by run, on every input
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); inputs from examples/bench_vcf --seed 1, GT:DP:GQ per sample, INFO DP and AF; BCF = bcftools view --no-version -Ob of the VCF
+# 2 samples: 10,014,197 records, 821M plain, 233M BGZF, 244M BCF; 100 samples: 999,882 records, 998M plain, 329M BGZF, 257M BCF
+# bcftools view -Ou -o /dev/null (on VCF it parses every field; on BCF it copies records unparsed); query every field = '%CHROM %POS %ID %REF %ALT %QUAL %FILTER %INFO/DP %INFO/AF [%GT %DP %GQ]'; query GT = '[%GT\t]\n'
+# mmvt: count = records (fixed columns, POS, contig); fields = every field typed (INFO and FORMAT values as numbers, GT matrix); gt = GT matrix and ALT calls from it; -j 8 reads records on 8 threads
+# mmvt gives one checksum per sample count and mode across BGZF, plain and BCF, -j 1 and -j 8, old and new; record counts agree with bcftools
+# medians of 3 runs, wall and CPU seconds, peak RSS in MB (/usr/bin/time); every run is in 2026-12-29-reader-onewalk.times.tsv
+# the node was noisy for single-thread runs: the same binary took 1.18 to 1.92 s (2 samples, BGZF, count -j 1) and 3.72 to 6.12 s (2 samples, BGZF, fields -j 1); 2026-12-29-reader-onewalk.rb5.tsv has 5 alternating runs of the -j 1 cases, and 2026-12-29-reader-cachegrind.tsv the instruction counts, the precise old/new measure
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+2 samples, BGZF: bcftools view -Ou	13.59	13.57	4
+2 samples, BGZF: bcftools view -Ou --threads 8	9.02	11.48	7
+2 samples, BGZF: bcftools query, every field	18.98	18.96	4
+2 samples, BGZF: bcftools query, GT	13.45	13.44	4
+2 samples, BGZF: mmvt count -j 1 (old)	1.68	2.94	12
+2 samples, BGZF: mmvt count -j 1	1.33	2.37	11
+2 samples, BGZF: mmvt count -j 8 (old)	0.62	3.21	57
+2 samples, BGZF: mmvt count -j 8	0.57	3.33	57
+2 samples, BGZF: mmvt fields -j 1 (old)	4.74	5.86	10
+2 samples, BGZF: mmvt fields -j 1	4.97	6.31	10
+2 samples, BGZF: mmvt fields -j 8 (old)	1.16	8.71	73
+2 samples, BGZF: mmvt fields -j 8	0.96	7.25	74
+2 samples, BGZF: mmvt gt -j 1 (old)	1.86	3.52	11
+2 samples, BGZF: mmvt gt -j 1	1.78	2.91	12
+2 samples, BGZF: mmvt gt -j 8 (old)	0.60	4.08	63
+2 samples, BGZF: mmvt gt -j 8	0.66	4.08	62
+2 samples, plain: bcftools view -Ou	11.35	11.34	4
+2 samples, plain: mmvt count -j 1 (old)	1.21	1.16	4
+2 samples, plain: mmvt count -j 1	1.60	1.56	4
+2 samples, plain: mmvt count -j 8 (old)	0.45	1.82	14
+2 samples, plain: mmvt count -j 8	0.84	2.08	10
+2 samples, plain: mmvt fields -j 1 (old)	6.12	6.10	4
+2 samples, plain: mmvt fields -j 1	4.08	4.05	4
+2 samples, plain: mmvt fields -j 8 (old)	0.97	7.35	35
+2 samples, plain: mmvt fields -j 8	0.84	6.03	36
+2 samples, plain: mmvt gt -j 1 (old)	2.08	2.07	4
+2 samples, plain: mmvt gt -j 1	2.35	2.24	4
+2 samples, plain: mmvt gt -j 8 (old)	0.60	2.65	19
+2 samples, plain: mmvt gt -j 8	0.47	2.58	17
+2 samples, BCF: bcftools view -Ou	4.68	4.68	4
+2 samples, BCF: bcftools view -Ou --threads 8	3.63	5.58	7
+2 samples, BCF: bcftools query, every field	10.82	10.80	4
+2 samples, BCF: bcftools query, GT	5.79	5.76	4
+2 samples, BCF: mmvt count -j 1 (old)	2.37	3.68	18
+2 samples, BCF: mmvt count -j 1	1.66	2.84	13
+2 samples, BCF: mmvt count -j 8 (old)	0.69	4.30	77
+2 samples, BCF: mmvt count -j 8	0.55	3.33	63
+2 samples, BCF: mmvt fields -j 1 (old)	4.68	5.97	17
+2 samples, BCF: mmvt fields -j 1	3.43	4.65	11
+2 samples, BCF: mmvt fields -j 8 (old)	1.02	7.67	104
+2 samples, BCF: mmvt fields -j 8	0.79	6.04	76
+2 samples, BCF: mmvt gt -j 1 (old)	2.16	3.24	18
+2 samples, BCF: mmvt gt -j 1	1.82	3.26	12
+2 samples, BCF: mmvt gt -j 8 (old)	0.80	4.77	93
+2 samples, BCF: mmvt gt -j 8	0.64	3.95	64
+100 samples, BGZF: bcftools view -Ou	8.24	8.24	4
+100 samples, BGZF: bcftools view -Ou --threads 8	6.42	9.11	6
+100 samples, BGZF: bcftools query, every field	19.50	19.45	4
+100 samples, BGZF: bcftools query, GT	14.79	14.78	4
+100 samples, BGZF: mmvt count -j 1 (old)	1.25	1.84	11
+100 samples, BGZF: mmvt count -j 1	1.19	1.72	11
+100 samples, BGZF: mmvt count -j 8 (old)	0.78	2.90	56
+100 samples, BGZF: mmvt count -j 8	0.46	2.29	55
+100 samples, BGZF: mmvt fields -j 1 (old)	7.81	9.47	11
+100 samples, BGZF: mmvt fields -j 1	6.16	7.65	11
+100 samples, BGZF: mmvt fields -j 8 (old)	1.64	12.28	70
+100 samples, BGZF: mmvt fields -j 8	1.48	11.52	70
+100 samples, BGZF: mmvt gt -j 1 (old)	1.96	3.31	11
+100 samples, BGZF: mmvt gt -j 1	1.96	3.28	11
+100 samples, BGZF: mmvt gt -j 8 (old)	0.68	4.84	69
+100 samples, BGZF: mmvt gt -j 8	0.77	4.92	69
+100 samples, plain: bcftools view -Ou	7.69	7.68	4
+100 samples, plain: mmvt count -j 1 (old)	0.45	0.41	4
+100 samples, plain: mmvt count -j 1	0.44	0.33	4
+100 samples, plain: mmvt count -j 8 (old)	0.25	0.43	7
+100 samples, plain: mmvt count -j 8	0.29	0.44	7
+100 samples, plain: mmvt fields -j 1 (old)	7.66	7.65	4
+100 samples, plain: mmvt fields -j 1	7.19	7.18	4
+100 samples, plain: mmvt fields -j 8 (old)	1.38	10.53	30
+100 samples, plain: mmvt fields -j 8	1.30	9.73	30
+100 samples, plain: mmvt gt -j 1 (old)	2.09	2.07	4
+100 samples, plain: mmvt gt -j 1	2.13	2.10	4
+100 samples, plain: mmvt gt -j 8 (old)	0.47	2.92	25
+100 samples, plain: mmvt gt -j 8	0.45	2.88	23
+100 samples, BCF: bcftools view -Ou	1.75	1.74	4
+100 samples, BCF: bcftools view -Ou --threads 8	0.78	2.61	7
+100 samples, BCF: bcftools query, every field	15.72	15.71	4
+100 samples, BCF: bcftools query, GT	8.76	5.83	4
+100 samples, BCF: mmvt count -j 1 (old)	1.29	2.03	21
+100 samples, BCF: mmvt count -j 1	1.11	1.63	15
+100 samples, BCF: mmvt count -j 8 (old)	0.41	2.15	63
+100 samples, BCF: mmvt count -j 8	0.35	1.93	63
+100 samples, BCF: mmvt fields -j 1 (old)	4.74	5.94	20
+100 samples, BCF: mmvt fields -j 1	4.56	5.69	14
+100 samples, BCF: mmvt fields -j 8 (old)	1.16	8.70	111
+100 samples, BCF: mmvt fields -j 8	1.19	8.52	80
+100 samples, BCF: mmvt gt -j 1 (old)	1.30	2.39	21
+100 samples, BCF: mmvt gt -j 1	1.60	2.66	15
+100 samples, BCF: mmvt gt -j 8 (old)	0.48	3.14	81
+100 samples, BCF: mmvt gt -j 8	0.43	2.90	75
