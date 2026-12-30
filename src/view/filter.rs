@@ -746,7 +746,16 @@ impl Plan {
             bail!("unexpected GT type {} at {}", e.ty, self.at(er));
         }
         let na = er.n_allele();
-        let mut ac = vec![0u32; na];
+        // counts and the alleles to remove, on the stack for up to 16 alleles
+        let (mut small_ac, mut small_rm) = ([0u32; 16], [false; 16]);
+        let (mut big_ac, mut big_rm) = (Vec::new(), Vec::new());
+        let (ac, rm): (&mut [u32], &mut [bool]) = if na <= 16 {
+            (&mut small_ac[..na], &mut small_rm[..na])
+        } else {
+            big_ac.resize(na, 0);
+            big_rm.resize(na, false);
+            (&mut big_ac, &mut big_rm)
+        };
         {
             let d = er.fmt_bytes(&e);
             let end = int_end(e.ty);
@@ -768,9 +777,11 @@ impl Plan {
                 }
             }
         }
-        let rm: Vec<bool> = (0..na).map(|i| i > 0 && ac[i] == 0).collect();
+        for i in 1..na {
+            rm[i] = ac[i] == 0;
+        }
         if rm.iter().any(|&x| x) {
-            er.remove_alleles(h, &rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(er))))?;
+            er.remove_alleles(h, rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(er))))?;
         }
         Ok(())
     }

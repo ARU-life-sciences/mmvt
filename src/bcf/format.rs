@@ -100,7 +100,29 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
         }
         return Ok(());
     }
-    let fmts: Vec<FormatField> = rec.format().collect();
+    // the fields, on the stack for up to SMALL of them
+    let mut it = rec.format();
+    let Some(first) = it.next() else {
+        // as the loops below write a record whose fields cannot be read
+        for _ in 0..rec.n_sample() {
+            out.push(b'\t');
+        }
+        return Ok(());
+    };
+    let (mut small, mut big) = ([first; SMALL], Vec::new());
+    let mut nf = 1;
+    for f in it {
+        if nf < SMALL {
+            small[nf] = f;
+        } else {
+            if big.is_empty() {
+                big.extend_from_slice(&small);
+            }
+            big.push(f);
+        }
+        nf += 1;
+    }
+    let fmts: &[FormatField] = if nf <= SMALL { &small[..nf] } else { &big };
     let mut gt_i = None;
     for (i, f) in fmts.iter().enumerate() {
         out.push(if i == 0 { b'\t' } else { b':' });
@@ -112,22 +134,32 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
     }
     let v44 = hdr.raw_version() >= VCF44;
     // how each field's values are written, decided once for all samples
-    let how: Vec<How> = fmts
-        .iter()
-        .enumerate()
-        .map(|(i, f)| match (gt_i == Some(i), f.type_code(), f.n) {
-            (true, BT_INT8, 2) if !v44 => How::Gt2,
-            (true, ..) => How::Gt,
-            (false, BT_INT8, 1) => How::Int8,
-            (false, _, 1) => How::One,
-            _ => How::Many,
-        })
-        .collect();
+    let how_of = |(i, f): (usize, &FormatField)| match (gt_i == Some(i), f.type_code(), f.n) {
+        (true, BT_INT8, 2) if !v44 => How::Gt2,
+        (true, ..) => How::Gt,
+        (false, BT_INT8, 1) => How::Int8,
+        (false, _, 1) => How::One,
+        _ => How::Many,
+    };
+    let (mut how_small, how_big): ([How; SMALL], Vec<How>);
+    let how: &[How] = if nf <= SMALL {
+        how_small = [How::Many; SMALL];
+        for (h, x) in how_small.iter_mut().zip(fmts.iter().enumerate()) {
+            *h = how_of(x);
+        }
+        &how_small[..nf]
+    } else {
+        how_big = fmts.iter().enumerate().map(how_of).collect();
+        &how_big
+    };
     out.reserve(rec.n_sample() * (2 * fmts.len() + 2));
     if fmts.len() <= 8 && how.iter().all(|h| matches!(h, How::Gt2 | How::Int8)) {
         // each sample made in a buffer on the stack (at most 1 + 8 * 5
         // bytes), then copied out at once
-        let data: Vec<&[u8]> = fmts.iter().map(|f| f.values().as_bytes()).collect();
+        let mut data: [&[u8]; 8] = [&[]; 8];
+        for (d, f) in data.iter_mut().zip(fmts) {
+            *d = f.values().as_bytes();
+        }
         let mut buf = [0u8; 64];
         for j in 0..rec.n_sample() {
             buf[0] = b'\t';
@@ -179,6 +211,9 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
     }
     Ok(())
 }
+
+/// FORMAT fields [`format_samples`] keeps on the stack.
+const SMALL: usize = 16;
 
 /// Each 8-bit FORMAT value as [`fmt_array1`] writes it: the length and
 /// the bytes (nothing for the vector end, `.` for missing, else the number).
