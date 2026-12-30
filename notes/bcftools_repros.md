@@ -4,7 +4,9 @@ Reproductions for the findings in `notes/bcftools_review.md` (BCF-01 to BCF-07).
 are written so that they can be pasted into a comment on
 https://github.com/samtools/bcftools/issues/2216. BCF-03 to BCF-07 were found on 2026-12-29, while
 porting htslib's BCF reading and writing and checking mmvt's reader against `bcftools view` and
-`bcftools query`. None of them has been posted upstream; this file is the record.
+`bcftools query`. BCF-12 to BCF-14 were found the same day, porting `norm -m +` (joining records)
+and checking it against bcftools with `dev/golden/norm_m.sh`. None of them has been posted
+upstream; this file is the record.
 
 **bcftools versions tested:** samtools/bcftools 1.25 (tag commit 09795cc2), built from the release
 tarball with its bundled htslib 1.25 (`./configure --disable-libcurl --disable-bz2 --disable-lzma
@@ -25,6 +27,18 @@ block with `bash repro.sh` against the version named, with the temporary directo
 "norm DEL symbolic position 1", "norm SVLEN missing", "norm symbolic END realign", "norm <DEL>
 without END", "norm DUP SVLEN", PRs "norm symbolic"). BCF-01 is the remaining case of #2216
 (closed 2026-10-16 as fixed). BCF-02 was fixed by 106d06eb (1.25), with #2601/#2602.
+
+**Upstream check, BCF-12 to BCF-14** (issues of samtools/bcftools, open and closed, searched
+2026-12-29 for "old-rec-tag", "old-rec-tag segfault", "norm -m+ double free", "merge_format_genotype",
+"norm join GT missing", "norm -m+ haploid PL", "norm merge Number=G haploid", "norm -m + crash",
+"norm -m+ segmentation fault"; and `vcfnorm.c` on develop at 552ac1d5, 2026-12-27). None is
+reported. BCF-12 is fixed on develop by bc9ba9ce (2026-12-23, "Fix handling of records without
+FORMAT/GT": a record without GT is skipped) and BCF-14 by b4a756d1 (2026-11-20, "Fix header
+synchronization after dictionary updates"); neither fix is in a release. BCF-13's line is unchanged
+on develop (`vcfnorm.c:1901` there). Related: #245 (closed 2015: an assertion in
+`merge_format_genotype` when ploidies differ, the code BCF-12 is in), #282 (closed 2015: an
+assertion on the number of values in `merge_format_numeric`, since relaxed to accept one value,
+the case BCF-13 mishandles).
 
 **Upstream check, BCF-03 to BCF-07** (issues and PRs of samtools/bcftools and samtools/htslib, open
 and closed, searched 2026-12-29 for "norm Ob tag not defined in header", "Invalid INFO id",
@@ -51,6 +65,9 @@ copies no `errcode`; `bcf_fmt_array1` and fill5's left-out GT are as in 1.25). R
 | BCF-05 | an empty String FORMAT field is written as a NUL byte | yes | yes (low), with BCF-04 | related: bcftools#2574 |
 | BCF-06 | `query` drops a whole sample from `[...]` when a FORMAT String of it is empty | yes | yes (low) | none |
 | BCF-07 | `query` `%GT` and `%TGT` leave out VCFv4.4's leading phase | yes | yes (low) | none |
+| BCF-12 | `norm -m +` corrupts the heap joining a record without FORMAT/GT (1 to 3 samples) | yes | no (fixed on develop) | fixed by bc9ba9ce (develop); related: #245 |
+| BCF-13 | `norm -m +` reads past its buffer for a haploid Number=G FORMAT field of one value | yes | yes | related: #282 |
+| BCF-14 | `norm -m + -f --old-rec-tag` crashes (segfault) when it joins realigned records | yes | no (fixed on develop) | fixed by b4a756d1 (develop) |
 
 ---
 
@@ -406,3 +423,148 @@ s1=A/G s2=A|G
 Expected: `s1=|0/1` and `s1=|A/G`, as `bcftools view` writes `|0/1`.
 
 Reproduced: **yes** (1.25). Upstream: none.
+
+---
+
+## BCF-12: `norm -m +` corrupts the heap joining a record without FORMAT/GT
+
+**Suggested title:** none; fixed on develop by bc9ba9ce (not in a release).
+
+`merge_format_genotype()` (`vcfnorm.c:1705` at 1.25) divides `bcf_get_genotypes()`'s return by
+the number of samples (`:1722`) without checking it. For a record without GT that return is -3, so
+`ngts2` is -3 with one sample and -1 with two or three (0 from four samples up, which is harmless).
+`gt_array_grow_ploidy()` is then called with the negative count as the old ploidy (`:1725`); its
+loop `for (j=ngt_new; j>ngt_ori; j--) dst[j-1] = bcf_int32_vector_end` (`:1700`) writes down to
+`dst[ngt_ori]`, before the start of the buffer. The heap is corrupted: here glibc aborts at exit,
+after the output is written, with exit status 134; on bigger files the run failed later with
+other messages (`realloc(): invalid old size`, or an error about a later record).
+Any join of a record with GT and one without it, at one position, with one to three samples, hits
+it.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n'
+printf '1\t10\t.\tG\tA\t.\t.\t.\tGT:DP\t0/1:5\n'
+printf '1\t10\t.\tG\tC\t.\t.\t.\tDP\t7\n'
+printf '1\t20\t.\tG\tC\t.\t.\t.\tGT\t0/1\n'
+} > in.vcf
+bcftools --version | head -1
+sh -c 'bcftools norm --no-version -m +any in.vcf > out.vcf 2> err.txt; echo "exit $?"'
+grep -v '^##' out.vcf; cat err.txt
+```
+
+Observed (bcftools 1.25; `Aborted` is from `sh`):
+
+```
+bcftools 1.25
+exit 134
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
+1	10	.	G	A,C	.	.	.	GT:DP	0/1:5
+1	20	.	G	C	.	.	.	GT	0/1
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	3/0/1/0/0/0/0
+Records with case changed:	0
+double free or corruption (out)
+Aborted
+```
+
+Expected: no crash. develop now skips the record without GT (`if ( ngts2<=0 ) continue;`). mmvt
+stops with an error naming the record (docs/divergences.md).
+
+Reproduced: **yes** (1.25). Upstream: fixed on develop by bc9ba9ce (2026-12-23); not reported.
+
+---
+
+## BCF-13: `norm -m +` reads past its buffer for a haploid Number=G field of one value
+
+<!-- check: varies: the last PL value is read from past the buffer and changes between runs -->
+
+**Suggested title:** norm -m+ reads past the end of its buffer when a haploid sample has one value
+in a Number=G FORMAT field
+
+`merge_format_numeric()` accepts a record whose Number=G field has one value per sample
+(`nvals2==1`, `vcfnorm.c:1877` at 1.25), as htslib gives for a lone `.`. For a sample that isn't
+diploid it then copies `lines[i]->n_allele` values (`:1891`,
+`for (k=0; k<lines[i]->n_allele; k++) vals[...] = vals2[k]`), whatever `nvals2` is. With two
+alleles it reads two values where there is one: for all but the last sample it takes the next
+sample's first value, and for the last sample it reads past the values `bcf_get_format_int32()`
+fetched, into whatever the reused buffer held before. The result is written as a value: here the
+third PL of the joined record, which was 22009 in one run and 21885 in the next, where it should be
+missing. With Float fields the same bytes show as tiny numbers such as `5.60519e-45`.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Likelihoods">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n'
+printf '1\t10\t.\tG\tA\t.\t.\t.\tGT:PL\t0:0,10\n'
+printf '1\t10\t.\tG\tC\t.\t.\t.\tGT:PL\t1:.\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools norm --no-version -m +any in.vcf 2>&1 | grep -v '^#'
+```
+
+Observed (bcftools 1.25; the last PL value differs from run to run):
+
+```
+bcftools 1.25
+1	10	.	G	A,C	.	.	.	GT:PL	2:.,10,21885
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	2/0/1/0/0/0/0
+Records with case changed:	0
+```
+
+Expected: `2:.,10,.` (the second record's one missing value, and nothing past it). Suggested fix:
+copy `nvals2` values at most, and treat the rest as missing.
+mmvt writes `2:.,10,.` (docs/divergences.md).
+
+Reproduced: **yes** (1.25). Upstream: none (related: #282). Unchanged on develop.
+
+---
+
+## BCF-14: `norm -m + -f --old-rec-tag` crashes when it joins realigned records
+
+**Suggested title:** none; fixed on develop by b4a756d1 (not in a release).
+
+`init_data()` adds the `--old-rec-tag` INFO line with `bcf_hdr_printf(args->out_hdr, ...)`
+(`vcfnorm.c:2444` at 1.25), where `out_hdr` is still `args->hdr`, and never calls
+`bcf_hdr_sync()` on it; `out_hdr` is then replaced by a synced copy (`:2491`). Realigned records get
+the tag through `out_hdr`. When `-m +` joins them, `merge_biallelics_to_multiallelic()` looks each
+INFO key up in the unsynced `args->hdr` (`bcf_hdr_id2type(args->hdr, ...)`, `:2148`), which has no
+entry for the new tag, and crashes (gdb: SIGSEGV at `vcfnorm.c:2148`). Without `--old-rec-tag`, or
+without `-f`, the same join works.
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '>1\nTTTTGCACACACAGTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\n' > ref.fa
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1,length=70>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf '1\t11\t.\tA\tACA\t.\t.\t.\n'
+printf '1\t11\t.\tA\tACACA\t.\t.\t.\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools norm --no-version -m +any -f ref.fa in.vcf 2>&1 | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+bcftools norm --no-version -m +any -f ref.fa --old-rec-tag OR in.vcf 2>&1 | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+```
+
+Observed (bcftools 1.25; the second run writes nothing and dies with SIGSEGV):
+
+```
+bcftools 1.25
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	5	.	G	GCA,GCACA	.	.	.
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	2/0/1/2/0/0/0
+Records with case changed:	0
+exit 0
+exit 139
+```
+
+Expected: the joined record with the first record's tag, `1	5	.	G	GCA,GCACA	.	.	OR=1|11|A|ACA`,
+which mmvt writes (docs/divergences.md).
+
+Reproduced: **yes** (1.25). Upstream: fixed on develop by b4a756d1 (2026-11-20); not reported.
