@@ -3,7 +3,7 @@
 mmvt is a command-line tool and Rust library that reads and writes VCF 4.3 and BCF 2.2. It
 reimplements five bcftools 1.25 commands, `norm`, `view`, `query`, `sort` and `concat`, with the
 same output byte for byte. On eight threads it is about 3 to 13 times faster than bcftools on one.
-On one thread it is as fast or up to 7 times faster, except when querying every field of BCF.
+On one thread it is as fast as bcftools or up to 7 times faster.
 
 ## Install
 
@@ -90,11 +90,11 @@ with 100 samples.
 | `norm -d exact`, 20.2M records | 86.7 | 12.7 | 6.8 |
 | `view -s` 10 of 100 samples, BGZF VCF | 12.0 | 11.8 | 2.8 |
 | `view -r`, 1,000 regions, BGZF VCF | 1.00 | 0.97 | 0.36 |
-| `query`, every field, 100 samples, BGZF VCF | 42.4 | 15.5 | 3.3 |
-| `query`, every field, 2 samples, BCF | 10.6 | 26.1 | 2.9 |
+| `query`, every field, 100 samples, BGZF VCF | 20.3 | 11.5 | 2.6 |
+| `query`, every field, 2 samples, BCF | 8.7 | 7.8 | 2.0 |
 | `sort -m 4G`, BGZF VCF | 44.5 | 24.1 | 6.2 |
 | `concat`, 8 BGZF VCFs | 21.4 (4.1 with `--threads 8`) | 10.8 | 2.9 |
-| Read every field (`view -Ou`; `Reader`) | 9.8 | 4.7 | 1.2 |
+| Read every field (`view -Ou`; `Reader`) | 10.3 | 3.8 | 1.0 |
 
 Each group ran in one LSF job on one 8-core node (scripts and results in `dev/bench`). The shared
 nodes varied by up to 50%, so compare within a row. For `norm` and reading, bcftools used under 10 MB
@@ -113,7 +113,6 @@ They ran 616,804 BCF checks, 622,858 for `norm -m`/`-d`, 384,000 for `view`'s fi
 - A contig, INFO, FORMAT or FILTER name missing from the header is read as htslib reads it by
   `norm -f` and plain `view`, but refused by `norm -m`/`-d` and `view`'s filters.
 - On VCF that htslib would reformat (float digits, odd header lines), `norm` keeps the input's bytes.
-- `query` of BCF on one thread can be slower than bcftools (table above).
 - Error messages differ from bcftools', and the exit status on an error is 1, not 255.
 - bcftools 1.25 bugs met on the way are written up in `notes/bcftools_repros.md`: mmvt copies some,
   to match, and not others. [docs/divergences.md](docs/divergences.md) has every difference.

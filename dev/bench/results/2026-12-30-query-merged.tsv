@@ -1,0 +1,33 @@
+# job 871254, node-13-22 (8 cores), 2026-12-30; bcftools 1.25 (htslib 1.25); mmvt at 92db087, all six branches merged (dev/bench/query.sh)
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); inputs from examples/bench_vcf --seed 1, GT:DP:GQ per sample, INFO DP and AF
+# 2 samples: 10,014,197 records, 231 MB BGZF, 244 MB BCF; 100 samples: 999,882 records, 329 MB BGZF, 257 MB BCF (BCF from bcftools view -Ob)
+# common = '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n'; every = '%CHROM\t%POS\t%ID\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO/DP\t%INFO/AF[\t%GT\t%DP\t%GQ]\n'; output to /dev/null
+# bcftools query has no --threads; mmvt -j 8 reads, decompresses and formats on 8 threads
+# outputs: bcftools, mmvt -j 1 and mmvt -j 8 give the same md5 for all 8 input/format pairs
+# medians of 3 runs, wall and CPU (user + system) seconds, peak RSS in MB from /usr/bin/time; every run is in 2026-12-30-query-merged.times.tsv
+# 100 samples, BCF, common, mmvt -j 1: runs of 3.50, 8.23 and 13.01 s (CPU 4.5 to 8.5 s), the node busy; the other rows vary by a few percent
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+2 samples, BGZF, common: bcftools query	14.33	13.28	4
+2 samples, BGZF, common: mmvt query -j 1	4.05	5.25	11
+2 samples, BGZF, common: mmvt query -j 8	1.21	8.72	84
+2 samples, BGZF, every: bcftools query	16.10	16.09	4
+2 samples, BGZF, every: mmvt query -j 1	8.82	9.79	11
+2 samples, BGZF, every: mmvt query -j 8	2.17	16.60	92
+2 samples, BCF, common: bcftools query	5.24	5.22	4
+2 samples, BCF, common: mmvt query -j 1	3.73	4.81	12
+2 samples, BCF, common: mmvt query -j 8	1.18	8.93	90
+2 samples, BCF, every: bcftools query	8.67	8.62	4
+2 samples, BCF, every: mmvt query -j 1	7.84	8.94	13
+2 samples, BCF, every: mmvt query -j 8	1.96	15.15	103
+100 samples, BGZF, common: bcftools query	11.85	11.12	4
+100 samples, BGZF, common: mmvt query -j 1	6.30	7.78	11
+100 samples, BGZF, common: mmvt query -j 8	1.52	11.87	83
+100 samples, BGZF, every: bcftools query	20.30	20.29	4
+100 samples, BGZF, every: mmvt query -j 1	11.47	12.98	12
+100 samples, BGZF, every: mmvt query -j 8	2.64	20.33	86
+100 samples, BCF, common: bcftools query	4.40	4.39	4
+100 samples, BCF, common: mmvt query -j 1	8.23	4.74	15
+100 samples, BCF, common: mmvt query -j 8	1.08	8.09	93
+100 samples, BCF, every: bcftools query	9.40	9.40	4
+100 samples, BCF, every: mmvt query -j 1	6.68	7.76	16
+100 samples, BCF, every: mmvt query -j 8	1.83	14.16	112

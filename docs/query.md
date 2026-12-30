@@ -120,25 +120,28 @@ counts. dev/golden/run.sh and bcf.sh (norm and view) still give 0 differences.
 ## Performance
 
 On the inputs of dev/bench/reader.sh (10M records with 2 samples, 1M with 100; GT, DP and GQ
-per sample), in one LSF job on an 8-core node (dev/bench/query.sh; all outputs identical to
-bcftools'), wall seconds, medians of 3:
+per sample), in one LSF job on an 8-core node (dev/bench/query.sh, at 92db087 with the faster BCF
+reader; all outputs identical to bcftools'), wall seconds, medians of 3:
 
 | input | format | bcftools 1.25 | mmvt -j 1 | mmvt -j 8 |
 |---|---|---:|---:|---:|
-| 2 samples, BGZF | common | 17.60 | 5.60 | 1.29 |
-| 2 samples, BGZF | every | 20.90 | 10.82 | 2.11 |
-| 2 samples, BCF | common | 6.38 | 6.18 | 1.50 |
-| 2 samples, BCF | every | 10.57 | 26.14 | 2.92 |
-| 100 samples, BGZF | common | 26.50 | 9.27 | 2.23 |
-| 100 samples, BGZF | every | 42.36 | 15.46 | 3.32 |
-| 100 samples, BCF | common | 6.39 | 6.11 | 1.93 |
-| 100 samples, BCF | every | 16.79 | 14.71 | 2.13 |
+| 2 samples, BGZF | common | 14.33 | 4.05 | 1.21 |
+| 2 samples, BGZF | every | 16.10 | 8.82 | 2.17 |
+| 2 samples, BCF | common | 5.24 | 3.73 | 1.18 |
+| 2 samples, BCF | every | 8.67 | 7.84 | 1.96 |
+| 100 samples, BGZF | common | 11.85 | 6.30 | 1.52 |
+| 100 samples, BGZF | every | 20.30 | 11.47 | 2.64 |
+| 100 samples, BCF | common | 4.40 | 8.23 | 1.08 |
+| 100 samples, BCF | every | 9.40 | 6.68 | 1.83 |
 
 `common` is `%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n`; `every` adds `%ID`, `%QUAL`, `%FILTER`,
-`%INFO/DP`, `%INFO/AF` and `%DP`, `%GQ` per sample. The node was busy, and some wall times are
-well above the CPU times; dev/bench/results/2026-12-30-query.tsv has CPU times and every run
-(by CPU time, 2 samples, BCF, every is 17.58 s for mmvt -j 1 against 10.49 s for bcftools). On
-one thread mmvt is 1.5 to 3 times faster than bcftools on BGZF VCF; on BCF it runs at 0.6 to
-1.05 times bcftools' speed by CPU time, slowest with few samples and many fields, where reading
-the record costs most. On 8 threads it is 3 to 14 times faster. Peak memory is 11 to 19 MB on one thread and 83 to 213
-MB on 8 (bcftools: 4 MB).
+`%INFO/DP`, `%INFO/AF` and `%DP`, `%GQ` per sample. dev/bench/results/2026-12-30-query-merged.tsv
+has CPU times and every run. The 100-sample BCF `common` row on one thread is noise: its runs took
+3.50, 8.23 and 13.01 s while the node was busy (CPU 4.5 to 8.5 s, against bcftools' 4.3 s); the
+other rows vary by a few percent. On one thread mmvt is 1.8 to 3.5 times faster than bcftools on
+BGZF VCF, and on BCF 1.1 to 1.4 times faster (as fast by CPU time on 100 samples, `common`). On 8
+threads it is 4 to 12 times faster. Peak memory is 11 to 16 MB on one thread and 83 to 112 MB on 8
+(bcftools: 4 MB).
+
+Before the faster BCF reader (job 866456 at 7a00b12, 2026-12-30-query.tsv), mmvt -j 1 on BCF ran
+at 0.6 to 1.05 times bcftools' speed by CPU time.

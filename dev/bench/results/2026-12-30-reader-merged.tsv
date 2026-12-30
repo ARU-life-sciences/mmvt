@@ -1,0 +1,62 @@
+# job 871254, node-13-22 (8 cores), 2026-12-30; bcftools 1.25 (htslib 1.25); mmvt at 92db087, all six branches merged (examples/reader_bench, dev/bench/reader.sh)
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); inputs from examples/bench_vcf --seed 1, GT:DP:GQ per sample, INFO DP and AF (the same files as 2026-12-30-query-merged.tsv)
+# 2 samples: 10,014,197 records, 231 MB BGZF, 244 MB BCF; 100 samples: 999,882 records, 329 MB BGZF, 257 MB BCF; plain = the BGZF decompressed
+# bcftools view -Ou -o /dev/null parses every field (to uncompressed BCF); query every field = '%CHROM %POS %ID %REF %ALT %QUAL %FILTER %INFO/DP %INFO/AF [%GT %DP %GQ]'; query GT = '[%GT\t]\n'
+# mmvt: count = records (fixed columns split, POS, contig); fields = every field typed (INFO and FORMAT values as numbers, GT matrix); gt = GT matrix and ALT calls from it
+# -j 8: mmvt reads records on 8 threads (par_chunks) and decompresses on 8; bcftools --threads 8 decompresses on 8 threads only
+# medians of 3 runs, wall and CPU (user + system) seconds, peak RSS in MB; every run is in 2026-12-30-reader-merged.times.tsv
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+2 samples, BGZF: bcftools view -Ou	10.31	10.31	4
+2 samples, BGZF: bcftools view -Ou --threads 8	8.86	10.99	7
+2 samples, BGZF: bcftools query, every field	18.78	18.35	4
+2 samples, BGZF: bcftools query, GT	11.59	11.58	4
+2 samples, BGZF: mmvt count -j 1	1.09	2.08	11
+2 samples, BGZF: mmvt count -j 8	0.58	3.46	58
+2 samples, BGZF: mmvt fields -j 1	3.75	4.84	10
+2 samples, BGZF: mmvt fields -j 8	1.03	7.92	74
+2 samples, BGZF: mmvt gt -j 1	1.55	2.59	11
+2 samples, BGZF: mmvt gt -j 8	0.64	4.25	63
+2 samples, plain: bcftools view -Ou	9.06	9.06	4
+2 samples, plain: mmvt count -j 1	1.36	1.35	4
+2 samples, plain: mmvt count -j 8	0.55	1.87	11
+2 samples, plain: mmvt fields -j 1	5.17	5.15	4
+2 samples, plain: mmvt fields -j 8	0.90	6.59	35
+2 samples, plain: mmvt gt -j 1	2.17	2.15	4
+2 samples, plain: mmvt gt -j 8	0.51	2.58	13
+2 samples, BCF: bcftools view -Ou	8.29	7.44	4
+2 samples, BCF: bcftools view -Ou --threads 8	2.52	4.99	7
+2 samples, BCF: bcftools query, every field	14.62	14.60	4
+2 samples, BCF: bcftools query, GT	6.14	6.11	4
+2 samples, BCF: mmvt count -j 1	1.07	1.98	11
+2 samples, BCF: mmvt count -j 8	0.54	3.84	69
+2 samples, BCF: mmvt fields -j 1	2.74	3.82	11
+2 samples, BCF: mmvt fields -j 8	0.95	6.70	76
+2 samples, BCF: mmvt gt -j 1	1.31	2.32	12
+2 samples, BCF: mmvt gt -j 8	0.58	4.29	67
+100 samples, BGZF: bcftools view -Ou	11.24	8.25	4
+100 samples, BGZF: bcftools view -Ou --threads 8	6.14	8.67	7
+100 samples, BGZF: bcftools query, every field	19.09	19.08	4
+100 samples, BGZF: bcftools query, GT	12.09	12.06	4
+100 samples, BGZF: mmvt count -j 1	1.20	1.56	11
+100 samples, BGZF: mmvt count -j 8	0.68	2.80	58
+100 samples, BGZF: mmvt fields -j 1	5.99	7.36	11
+100 samples, BGZF: mmvt fields -j 8	1.66	12.68	69
+100 samples, BGZF: mmvt gt -j 1	1.88	3.19	11
+100 samples, BGZF: mmvt gt -j 8	0.73	5.27	68
+100 samples, plain: bcftools view -Ou	6.27	6.26	4
+100 samples, plain: mmvt count -j 1	0.30	0.28	4
+100 samples, plain: mmvt count -j 8	0.26	0.38	6
+100 samples, plain: mmvt fields -j 1	5.98	5.97	4
+100 samples, plain: mmvt fields -j 8	1.38	10.83	29
+100 samples, plain: mmvt gt -j 1	2.82	2.80	4
+100 samples, plain: mmvt gt -j 8	0.46	3.17	29
+100 samples, BCF: bcftools view -Ou	2.51	2.40	4
+100 samples, BCF: bcftools view -Ou --threads 8	0.56	2.22	7
+100 samples, BCF: bcftools query, every field	17.10	17.08	4
+100 samples, BCF: bcftools query, GT	5.72	5.57	4
+100 samples, BCF: mmvt count -j 1	1.13	1.56	15
+100 samples, BCF: mmvt count -j 8	0.34	1.93	63
+100 samples, BCF: mmvt fields -j 1	4.91	6.16	14
+100 samples, BCF: mmvt fields -j 8	1.29	9.51	76
+100 samples, BCF: mmvt gt -j 1	1.03	1.79	15
+100 samples, BCF: mmvt gt -j 8	0.44	3.01	81
