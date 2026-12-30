@@ -40,6 +40,8 @@ pub(crate) struct Incoming<'a> {
     pub key: &'a [u8],
     pub vtype: u8,
     pub case_changed: bool,
+    /// its alleles in lower case, each ended by a NUL (`-S lex`)
+    pub als: &'a [u8],
 }
 
 #[derive(Default)]
@@ -52,6 +54,7 @@ struct Slot {
     key: Vec<u8>,
     vtype: u8,
     case_changed: bool,
+    als: Vec<u8>,
 }
 
 /// See the [module docs](self).
@@ -73,6 +76,9 @@ pub(crate) struct OpsBuffer {
     pub case: AlleleCase,
     /// the reference for `-c c` on joined records
     pub case_norm: Option<Normaliser>,
+    /// `-S lex`: records at one position are ordered by their alleles
+    /// (`cmp_bcf_pos_ref_alt`), not kept in the order they came
+    pub lex: bool,
     mrows: Vec<Slot>,
     mrows_first: usize,
     seen: Seen,
@@ -105,6 +111,7 @@ impl OpsBuffer {
             merge: None,
             case: AlleleCase::Keep,
             case_norm: None,
+            lex: false,
             mrows: Vec::new(),
             mrows_first: 0,
             seen: Seen::default(),
@@ -134,7 +141,8 @@ impl OpsBuffer {
     }
 
     /// Adds a record, bubbled back past those on its sequence that start
-    /// after it.
+    /// after it (or, with `-S lex`, start where it does with alleles that
+    /// sort after its own).
     pub fn insert(&mut self, r: Incoming) {
         let rid = self.rid(r.chrom);
         let mut s = self.pool.pop().unwrap_or_default();
@@ -152,11 +160,17 @@ impl OpsBuffer {
         s.key.extend_from_slice(r.key);
         s.vtype = r.vtype;
         s.case_changed = r.case_changed;
+        s.als.clear();
+        s.als.extend_from_slice(r.als);
         self.q.push_back(s);
         let mut j = self.q.len() - 1;
         while j > 0 {
             let i = j - 1;
-            if self.q[i].rid == self.q[j].rid && self.q[i].pos > self.q[j].pos {
+            let (a, b) = (&self.q[i], &self.q[j]);
+            // the alleles compare as strcasecmp compares each in turn: a
+            // NUL after each sorts a shorter allele first
+            let after = a.pos > b.pos || (self.lex && a.pos == b.pos && a.als > b.als);
+            if a.rid == b.rid && after {
                 self.q.swap(i, j);
                 j = i;
             } else {

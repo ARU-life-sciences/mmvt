@@ -1,7 +1,8 @@
-# norm -m, -d and --old-rec-tag
+# norm -m, -d, -a, -c s, regions and the rest of norm
 
-`mmvt norm` splits multiallelic records (`-m -`), joins records at one position (`-m +`) and drops
-duplicates (`-d`) as `bcftools norm` 1.25 does, with or without a reference (`-f`), and writes the
+`mmvt norm` splits multiallelic records (`-m -`), joins records at one position (`-m +`), drops
+duplicates (`-d`), atomizes complex alleles (`-a`) and sets REF from the reference (`-c s`) as
+`bcftools norm` 1.25 does, with or without a reference (`-f`), in regions or targets, and writes the
 same bytes (BCF compared after decompression). The library call is `mmvt::normalise_ops` with a
 `NormOps`; `mmvt::normalise_file` is the plain `-f` run.
 
@@ -10,6 +11,8 @@ mmvt norm -m -any -f ref.fa calls.vcf.gz -o split.vcf.gz     # split, then reali
 mmvt norm -m +any split.vcf.gz -o joined.vcf.gz              # join again
 mmvt norm -d exact calls.bcf -o dedup.bcf                    # same REF and ALTs at a position
 mmvt norm -m -any -f ref.fa --old-rec-tag OR calls.vcf       # record what each record was
+mmvt norm -a -f ref.fa -m -any calls.vcf.gz -o atoms.vcf.gz  # SNVs and indels, one ALT each
+mmvt norm -f ref.fa -c ws calls.vcf.gz -r chr2:1-5000000     # REF from the reference, in a region
 ```
 
 ## Options
@@ -26,9 +29,20 @@ mmvt norm -m -any -f ref.fa --old-rec-tag OR calls.vcf       # record what each 
 | `-s` | with `-m +`: a joined record is PASS only if all its records are |
 | `--no-update AC,AN` | with `-m +`: keep AC and/or AN as they are rather than counting them again from GT |
 | `--old-rec-tag TAG` | add INFO/TAG=`CHROM\|POS\|REF\|ALT` to each realigned record, with `\|N` for the Nth ALT of a split |
+| `-a` | atomize: cut MNPs and complex alleles into SNVs and indels, one record per position and kind |
+| `--atom-overlaps '*'\|.` | with `-a`: a sample's other atoms at the position are `*` (default) or missing (`.`) |
+| `-c s` | with `-f`: set REF from the reference; with `w` (warn) or `x` (skip) for other mismatches, and `c`/`C` |
+| `-N[NUM]`, `--no-realign[=NUM]` | don't realign; with NUM, realign only records whose REF is shorter than NUM |
+| `-S pos\|lex` | records at one position in input order (default) or by their alleles |
+| `-r`, `-R`, `--regions-overlap` | only records in these regions, read through the index (`.tbi` or `.csi`), as in docs/regions.md |
+| `-t`, `-T`, `--targets-overlap` | only records in these targets (or not, with `^`), streamed |
 
 Options given twice are read as bcftools reads them: the letters of `-c` add up, `-m` keeps the last
-`-` or `+` with the last type given, and `-d` and `-D` keep the last given.
+`-` or `+` with the last type given, and `-d` and `-D` keep the last given. As with getopt, `-N10`
+is "realign below 10" but `-N 10` is `-N` and a file named 10. `-S` takes `pos` or `lex` in any
+case (bcftools' usage says `chr_pos`, which it refuses). bcftools' `-v INT` is `--verbosity INT`
+here, since `-v` is mmvt's `--verbose`; `--verbosity`, `--progress` and `--do-not-normalize` are
+taken and do nothing.
 
 ## What each does
 
@@ -47,6 +61,29 @@ where a record has no value), GTs merged, AC and AN counted again from GT, IDs a
 **Duplicates.** A record is compared with the records already written at its position; the first
 is kept.
 
+**Atomizing.** Each ALT is cut against REF as bcftools' `abuf.c` cuts it: shared bases trimmed from
+the end, then one SNV per base that differs and an indel anchored on the base before it (`C>GGG`
+gives `C>G` and `C>CGG`). Only records whose alleles are all A, C, G, T or N (any case) are
+atomized; an ALT equal to REF gives one atom of REF's first base. Atoms of several ALTs at one
+position and of one kind are one record. A sample's GT keeps its phase and points at its atom, at
+REF where its ALT has none there, or at `*` (`.` with `--atom-overlaps .`) where another of its
+atoms overlaps. Number=A and R fields keep the values of the ALTs in the atom, Number=G those of the
+genotypes made of them, and AD and QS (Number=R Integer) are summed where an atom comes from
+several ALTs; other fields are copied. The records are sorted back by position, then (with `-S
+lex`) by alleles. The order of work is bcftools': `-c` and REF fixes, realigning (`-f`), atomizing,
+then splitting, joining and dropping duplicates.
+
+**-c s.** REF is set from the reference wherever it differs. Where an ALT is the reference's base,
+REF and that ALT swap: GT and INFO/AC follow, and ALTs equal to the new REF are dropped. The summary
+adds bcftools' `REF/ALT total/modified/added` counts as `N REF checked (S swapped with an ALT, T set
+from the reference)`. Mismatches `-c s` can't fix are what `w` or `x` say (the default stops, as
+`-c e` does).
+
+**Regions and targets.** `-r` and `-R` read only the index blocks of the regions (BGZF VCF with
+`.tbi` or `.csi`, BCF with `.csi`) and pass each record once, at its first region; `-t` and `-T`
+read the whole file and keep the records in or (with `^`) out of the targets. Records are chosen on
+the input, before they are realigned or atomized.
+
 **--old-rec-tag.** A record that already has the tag keeps it. A REF-only record trimmed to one base
 is neither tagged nor counted as realigned, as in bcftools (samtools/bcftools#2391). A joined record
 keeps the first record's tag.
@@ -60,7 +97,7 @@ BCF written from the two can differ, as bcftools' does.
 
 ## Where mmvt differs
 
-bcftools 1.25 corrupts or reads past its memory in three cases (notes/bcftools_repros.md):
+bcftools 1.25 corrupts or reads past its memory in these cases (notes/bcftools_repros.md):
 
 - **BCF-12.** Joining a record without FORMAT/GT when there are 1 to 3 samples: bcftools writes
   before its buffer and usually aborts. mmvt stops with an error naming the record. From 4 samples
@@ -69,6 +106,16 @@ bcftools 1.25 corrupts or reads past its memory in three cases (notes/bcftools_r
   it, a value that changes from run to run. mmvt writes missing there.
 - **BCF-14.** `-m + -f --old-rec-tag` crashes bcftools when it joins realigned records. mmvt joins
   them, with the first record's tag.
+- **BCF-65.** `-a` builds a Number=A or R String FORMAT value in the bytes htslib gave the field.
+  A value that needs up to one byte more is cut short in bcftools (`.,` for `.,.`), and mmvt cuts it
+  the same; one that needs more makes bcftools realloc a pointer into its buffer, which glibc
+  allows in the first sample (the value is cut there too, and mmvt copies it) and aborts on in the
+  others. There mmvt stops with an error naming the record and sample.
+- **BCF-66.** `-a` sums AD and QS with missing values and vector ends as numbers, and the sum wraps
+  (`.` + 3 is `-2147483645`). mmvt copies it; bcftools develop skips missing values.
+- **BCF-67.** `-a` on a biallelic record whose samples are all haploid, with a Number=G FORMAT
+  field, where the atoms get `*`: bcftools writes past its buffer and, from two samples, usually
+  aborts. mmvt writes the values bcftools writes when it survives (`1:10,0,.`).
 
 A contig, FILTER, INFO or FORMAT name missing from the header is an error wherever these options
 encode the record (`-m`, and any BCF in or out); bcftools reads it with a dummy header line, as plain
@@ -79,9 +126,8 @@ provenance, formatting of input htslib would rewrite) apply here too.
 
 ## Not supported
 
-`-a` and `--atom-overlaps` (atomize), `-c s` (fix REF from the reference), regions and targets
-(`-r`, `-R`, `-t`, `-T`), filters (`-i`, `-e`) and the other bcftools norm options not in
-`mmvt norm -h`.
+Filters (`-i`, `-e`), `-g`/`--gff-annot` and `--right-align` (HGVS 3' rule), and `-W`/`--write-index`
+stop mmvt with an error. Every other option of bcftools 1.25's `norm` is taken.
 
 ## How it was checked
 

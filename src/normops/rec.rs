@@ -39,6 +39,8 @@ pub(crate) trait Num: Copy + PartialEq + Default {
     fn add(self, o: Self) -> Self;
     /// A word of htslib's getter buffer, read as this type
     fn from_word(w: u32) -> Self;
+    /// The word htslib's buffers hold for this value
+    fn to_word(self) -> u32;
 }
 
 impl Num for i32 {
@@ -51,6 +53,9 @@ impl Num for i32 {
     fn from_word(w: u32) -> i32 {
         w as i32
     }
+    fn to_word(self) -> u32 {
+        self as u32
+    }
 }
 
 impl Num for u32 {
@@ -62,6 +67,9 @@ impl Num for u32 {
     }
     fn from_word(w: u32) -> u32 {
         w
+    }
+    fn to_word(self) -> u32 {
+        self
     }
 }
 

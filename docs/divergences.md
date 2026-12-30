@@ -18,13 +18,21 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   (`give -c w ...`). The exit status on an error is 1, not 255.
 - **Warnings.** mmvt counts what bcftools passes over in silence: records moved further than `-w`
   (written out of order), and the unsized `<DEL>` records below.
-- **Not supported.** `-c s`, `-a` (`--atom-overlaps`), and the other bcftools norm options not in
-  `mmvt norm -h`. `-m`, `-d`, `-D` and `--old-rec-tag` are supported (docs/norm_ops.md).
+- **Not supported.** `-i`/`-e` (filters), `-g` (`--gff-annot`), `-W` (`--write-index`) and
+  `--right-align` stop mmvt with an error. `-m`, `-d`, `-D`, `--old-rec-tag`, `-a`, `-c s`, `-N`,
+  `-S` and regions and targets are supported (docs/norm_ops.md).
 - **Joining records (`-m +`) where bcftools 1.25 corrupts its memory.** A record without FORMAT/GT
   among 1 to 3 samples stops mmvt with an error (BCF-12); a haploid sample's Number=G field of one
   value is joined as missing where bcftools reads past it (BCF-13); `-m + -f --old-rec-tag` joins
   the records where bcftools crashes (BCF-14). docs/norm_ops.md and notes/bcftools_repros.md have
   the details; `tests/normops.rs` tests each.
+- **Atomizing (`-a`) where bcftools 1.25 corrupts its memory.** A Number=A or R String FORMAT value
+  that needs more bytes than htslib gave it: bcftools cuts it short in the first sample, and in
+  later samples by one byte (mmvt copies both), and aborts ("realloc(): invalid pointer") where it
+  needs more in a later sample, where mmvt stops with an error naming the record and sample
+  (BCF-65). A biallelic record whose samples are all haploid, with a Number=G FORMAT field, given
+  `*`: bcftools writes past its buffer and usually aborts; mmvt writes the values bcftools writes
+  when it survives (BCF-67). AD and QS sums with missing values are copied (BCF-66).
 - **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
   compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
   differ. A contig, FILTER, INFO or FORMAT name missing from a VCF's header gets, in BCF output,

@@ -104,3 +104,68 @@ fn nothing_to_do_without_a_reference_exits_2() {
     assert_eq!(o.status.code(), Some(2));
     assert!(text(&o.stderr).contains("-m, -d or -c C"));
 }
+
+fn atom(f: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/atomize").join(f)
+}
+
+#[test]
+fn atomize_set_ref_regions_and_targets_write_what_bcftools_writes() {
+    let r = atom("ref.fa");
+    let cases: [(&[&str], &str, &str); 5] = [
+        (&["-a"], "in.vcf.gz", "expected.a.vcf"),
+        (&["--atomize", "--atom-overlaps", ".", "--old-rec-tag", "OR", "-j", "3"], "in.bcf", "expected.a.dot.tag.vcf"),
+        (&["-f", s(&r), "-c", "s", "--old-rec-tag", "OR"], "in.vcf.gz", "expected.s.tag.vcf"),
+        (&["-f", s(&r), "-c", "w", "-N2"], "in.vcf.gz", "expected.w.N2.vcf"),
+        (&["-a", "-r", "chr1:20-60,chr2", "-t", "^chr1:50-52"], "in.vcf.gz", "expected.a.regions.vcf"),
+    ];
+    for (args, input, expected) in cases {
+        let o = mmvt().arg("norm").arg("--no-provenance").args(args).arg(s(&atom(input))).output().unwrap();
+        assert!(o.status.success(), "{args:?}: {}", text(&o.stderr));
+        assert!(o.stdout == std::fs::read(atom(expected)).unwrap(), "{args:?} is not {expected}");
+    }
+}
+
+#[test]
+fn the_summary_counts_what_bcftools_counts_with_a_and_c_s() {
+    // bcftools 1.25: Lines 22/0/0/5/0/0/0, REF/ALT total/modified/added 22/3/6
+    let r = atom("ref.fa");
+    let o = mmvt().args(["norm", "-f", s(&r), "-c", "s", "-o", "/dev/null"]).arg(s(&atom("in.vcf.gz"))).output().unwrap();
+    let e = text(&o.stderr);
+    assert!(e.contains("22 records, 5 realigned, 22 REF checked (3 swapped with an ALT, 6 set from the reference)"), "{e}");
+    let o = mmvt().args(["norm", "-a", "-o", "/dev/null"]).arg(s(&atom("in.vcf.gz"))).output().unwrap();
+    let e = text(&o.stderr);
+    assert!(e.contains("22 records, 0 realigned, 19 decomposed into 38"), "{e}");
+}
+
+#[test]
+fn bcftools_options_mmvt_lacks_or_reads_otherwise_are_errors() {
+    let input = atom("in.vcf.gz");
+    let r = atom("ref.fa");
+    let cases: [(&[&str], &str); 10] = [
+        (&["-a", "--atom-overlaps", "x"], "--atom-overlaps x"),
+        (&["-m-", "-S", "alpha"], "--sort alpha"),
+        (&["-f", s(&r), "-N-1"], "--no-realign -1"),
+        (&["-a", "-c", "s"], "need the reference"),
+        (&["-a", "-i", "QUAL>10"], "not supported"),
+        (&["-a", "-e", "QUAL>10"], "not supported"),
+        (&["-a", "-g", "a.gff"], "not supported"),
+        (&["-a", "-W"], "not supported"),
+        (&["-a", "--right-align"], "not supported"),
+        (&["-a", "-r", "chr1", "-"], "index"),
+    ];
+    for (args, says) in cases {
+        let mut c = mmvt();
+        c.arg("norm").args(args);
+        if args.last() != Some(&"-") {
+            c.arg(s(&input));
+        }
+        let o = c.output().unwrap();
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", text(&o.stderr));
+        let e = text(&o.stderr);
+        assert!(e.contains("mmvt: error:") && e.contains(says), "{args:?}: {e}");
+    }
+    // -a alone needs no reference; -N then a word takes the word as the file
+    let o = mmvt().args(["norm", "-a", "-N", "-o", "/dev/null"]).arg(s(&input)).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o.stderr));
+}

@@ -108,21 +108,35 @@ impl Targets {
         let Some(name) = usize::try_from(rec.rid()).ok().and_then(|r| hdr.contig_name(r)) else {
             return false;
         };
+        self.overlaps_at(name, rec.pos(), rec.rlen(), || rec.alleles().map(cstr))
+    }
+
+    /// [`Targets::keeps`] for a record given by its CHROM, POS (0-based),
+    /// length on the reference and alleles (REF first), as a VCF line gives
+    /// them.
+    pub(crate) fn keeps_at<'a, I: Iterator<Item = &'a [u8]>>(
+        &self,
+        chrom: &[u8],
+        pos: i64,
+        rlen: i64,
+        alleles: impl Fn() -> I,
+    ) -> bool {
+        self.overlaps_at(chrom, pos, rlen, alleles) != self.exclude
+    }
+
+    fn overlaps_at<'a, I: Iterator<Item = &'a [u8]>>(&self, name: &[u8], pos: i64, rlen: i64, alleles: impl Fn() -> I) -> bool {
         let Some(regs) = self.regions.get(name) else { return false };
-        let pos = rec.pos();
         let (beg, end) = match self.overlap {
             Overlap::Pos => (pos, pos),
-            Overlap::Record => (pos, pos + rec.rlen() - 1),
+            Overlap::Record => (pos, pos + rlen - 1),
             Overlap::Variant => {
                 // _set_variant_boundaries: REF bases every ALT shares at
                 // the start, at most rlen
                 let mut off = 0;
-                if rec.n_allele() > 0 {
-                    off = rec.rlen();
-                    let mut als = rec.alleles();
-                    let r = als.next().map(cstr).unwrap_or(b"");
+                let mut als = alleles();
+                if let Some(r) = als.next() {
+                    off = rlen;
                     for a in als {
-                        let a = cstr(a);
                         let j = r.iter().zip(a).take_while(|(x, y)| x == y).count() as i64;
                         off = off.min(j);
                         if off == 0 {
@@ -130,7 +144,7 @@ impl Targets {
                         }
                     }
                 }
-                (pos + off, pos + rec.rlen() - 1)
+                (pos + off, pos + rlen - 1)
             }
         };
         // the first target ending at or after beg
