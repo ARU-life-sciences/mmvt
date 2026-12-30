@@ -19,6 +19,10 @@
   copied), BCF-73 (POS 0 in every target; copied), BCF-74 (`%TBCSQ` reads missing values as
   bits, and past its list; the first copied), BCF-75 (an assertion in `bcf_sr_sort.c` when
   targets drop one record of a pair; mmvt reports an error).
+- Library: `mmvt::query_files` (several files) and `mmvt::query_list` (`-v`); `QueryOpts` gains
+  `regions` and `targets`, and `ConcatOpts` gains `allow_overlaps`, `rm_dups`, `regions` and
+  `drop_genotypes` (code that builds either struct field by field, without
+  `..Default::default()`, needs the new fields).
 - dev/region/synced_diff.sh compares `query` with regions, targets and several files, and
   `concat -a`, with bcftools on random overlapping files.
 

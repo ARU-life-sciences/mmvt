@@ -161,9 +161,23 @@ mmvt may not check). On the final code, 160,624 BCF cases and 80,948 VCF cases: 
 55,915 identical, 25,130 and 24,098 where both fail, 2,154 and 935 where bcftools fails and mmvt
 prints more, 1 BCF case of the `%_GT_TO_HAP` undefined behaviour above, and 0 that differ. A run
 before the last BCF change, whose VCF path is the same, compared 161,887 VCF cases with 0
-differences. The generator writes neither left-out GTs nor empty FORMAT Strings (BCF-04,
+differences. After the regions and several-files changes (job 908272, at b716c88): 1,200 VCF
+and 1,194 BCF files, 24,280 and 24,141 cases, 0 that differ. The generator writes neither
+left-out GTs nor empty FORMAT Strings (BCF-04,
 BCF-06); tests/query.rs covers those and the other cases above, with outputs taken from
 bcftools.
+
+Regions, targets and several files (dev/region/synced_diff.sh, as LSF arrays): a random VCF from
+examples/region_gen.rs cut into 2 to 4 overlapping parts by dev/region/overlap_parts.py (alleles
+changed, records repeated, blocks in other orders, extra INFO lines; BGZF VCF with `.tbi` and BCF
+with `.csi`), then random `-r`/`-R` with `--regions-overlap`, `-t`/`-T` (with `^`) with
+`--targets-overlap`, several files and `-v`, under random formats, through bcftools and through
+mmvt on one thread and on four with small chunks (and concat `-a`, below in docs/concat.md). A
+check passes when the outputs are the same, or when both fail; the two mmvt runs must agree. On the
+final code (jobs 907878 and 907880, at b716c88): 532 seeds (500 of 800 records, and 32 of 400 on
+a build with overflow checks), 20,748 checks, 445 where bcftools fails (and mmvt too), 0 that
+differ. tests/synced.rs has the cases found by hand and BCF-70 to BCF-75, with outputs from
+bcftools 1.25.
 
 Robustness: dev/query/robust.sh puts 300,000 random and garbled formats through the library
 (built with overflow checks) on one and three threads: 0 panics, 0 differences between thread
@@ -197,3 +211,20 @@ threads it is 4 to 12 times faster. Peak memory is 11 to 16 MB on one thread and
 
 Before the faster BCF reader (job 866456 at 7a00b12, 2026-12-30-query.tsv), mmvt -j 1 on BCF ran
 at 0.6 to 1.05 times bcftools' speed by CPU time.
+
+Regions and several files (dev/bench/synced.sh, LSF job 907874 on node-11-2-1, 8 cores, mmvt at
+b716c88): two files from `examples/bench_vcf` (4,997,773 and 4,999,046 records, 2 samples) as
+BGZF VCF with `.tbi` and BCF with `.csi`, format `%CHROM\t%POS\t%REF\t%ALT\t%INFO/DP[\t%GT]\n`,
+every output identical to bcftools'. Wall seconds, medians of 3:
+
+| run | input | bcftools 1.25 | mmvt -j 1 | mmvt -j 8 |
+|---|---|---:|---:|---:|
+| `-r`, 1,000 regions of 1 to 50 kb (227,447 lines) | BGZF | 0.48 | 0.30 | 0.14 |
+| `-r`, 1,000 regions of 1 to 50 kb | BCF | 0.32 | 0.28 | 0.12 |
+| two files (4,997,773 lines) | BGZF | 14.03 | 7.05 | 4.44 |
+| two files | BCF | 5.85 | 6.10 | 3.30 |
+
+On two BCF files mmvt on one thread is 4% slower than bcftools (CPU 5.79 s against 5.41 s). The
+pairing of records across files runs on one thread whatever `-j`, so 8 threads gain less there
+than on one file. Peak memory: bcftools 7 to 14 MB, mmvt 16 to 30 MB on one thread and 48 to 176
+MB on 8. dev/bench/results/2026-12-30-synced.tsv has CPU times and every run.

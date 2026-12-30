@@ -131,6 +131,22 @@ runs, wall seconds. Every output was bcftools' after decompression. Results:
 Peak RSS: bcftools 5 MB (15 MB with `--threads 8`), mmvt 32 to 37 MB on one thread and 229 to 268
 MB on eight.
 
+`-a` on two overlapping files from `examples/bench_vcf` (4,997,773 and 4,999,046 records, 2
+samples; BGZF VCF with `.tbi`, BCF with `.csi`) to the same type, in one 8-core job (node-11-2-1,
+`dev/bench/synced.sh`, LSF job 907874, mmvt at b716c88): medians of 3 runs, wall seconds. Every
+output was bcftools' after decompression. Results: `dev/bench/results/2026-12-30-synced.tsv`.
+
+| input and output | bcftools | bcftools `--threads 8` | mmvt `-j 1` | mmvt `-j 8` |
+|---|---|---|---|---|
+| `-a`, BGZF VCF | 34.0 s | 18.1 s | 17.2 s | 7.2 s |
+| `-a -D`, BGZF VCF | 34.4 s | 19.6 s | 17.4 s | 7.4 s |
+| `-a`, BCF | 23.1 s | 5.8 s | 13.7 s | 5.2 s |
+| `-a -D`, BCF | 22.8 s | 5.8 s | 12.2 s | 4.9 s |
+
+Peak RSS: bcftools 12 to 16 MB (24 to 26 MB with `--threads 8`), mmvt 43 to 46 MB on one thread
+and 216 to 229 MB on eight. mmvt's CPU time on one thread (19.4 to 28.3 s) is above its wall
+time, so some of its work runs beside the main thread even then.
+
 ## Tests
 
 - `tests/concat.rs`: merged headers and joined records from bcftools 1.25 (VCF, BCF and mixed, 1
@@ -149,5 +165,8 @@ MB on eight.
 - `tests/synced.rs`: `-a` with `-d`/`-D`, `-r` and `-G` on two overlapping files (BGZF VCF and
   BCF), outputs from bcftools 1.25; BCF-71.
 - `dev/region/synced_diff.sh`: `-a` with random `-d`/`-D`, `-r`, `--regions-overlap` and `-G` on 2
-  to 4 overlapping parts of a random VCF, against bcftools (with `query` on several files).
-- `dev/bench/concat.sh`: the timings above.
+  to 4 overlapping parts of a random VCF (BGZF VCF and BCF, mixed), to a random output type, on
+  one thread or four, against bcftools (with `query` on several files; docs/query.md).
+  On the final code (jobs 907878 and 907880): 532 seeds, 20,748 checks of query and concat
+  together, 0 differ.
+- `dev/bench/concat.sh` and `dev/bench/synced.sh`: the timings above.
