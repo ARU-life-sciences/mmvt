@@ -37,6 +37,8 @@ mod rec;
 mod targets;
 
 pub use targets::{Overlap, Targets};
+pub(crate) use filter::record_type;
+pub(crate) use targets::variant_bounds;
 
 use crate::bcf::{
     BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, Snapshot, Undeclared, bcf_sink, format_record, raw_at, records,

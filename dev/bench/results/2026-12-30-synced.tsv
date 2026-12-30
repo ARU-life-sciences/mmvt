@@ -1,0 +1,36 @@
+# job 907874, node-11-2-1 (Intel Xeon Gold 6242 @ 2.80GHz, 8 cores), 2026-12-30; bcftools 1.25 (htslib 1.25); mmvt at b716c88 (dev/bench/synced.sh)
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); two files from examples/bench_vcf --seed 1 and --seed 2 (5,000,000 asked): 4,997,773 and 4,999,046 records, 2 samples
+# 117 MB + 117 MB BGZF VCF (tabix .tbi), 123 MB + 123 MB BCF (.csi); binaries copied to node-local /tmp, data in node-local /tmp
+# query -r r1000: one list of 1,000 random regions of 1 to 50 kb (awk srand(1)) on the seed 1 file, 227,447 lines out; query, two files: both files, the first file's 4,997,773 lines out
+# concat -a and -a -D: both files to the input's type (BGZF VCF or BCF); bcftools query has no --threads, bcftools concat --threads 8 compresses on 8 threads
+# outputs: every bcftools --threads 8, mmvt -j 1 and mmvt -j 8 output has the md5 of bcftools' (after decompression)
+# medians of 3 runs, wall and CPU (user + system) seconds, peak RSS in MB from /usr/bin/time; every run is in 2026-12-30-synced.times.tsv
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+bcftools query -r r1000, vcf.gz	0.48	0.47	10
+mmvt -j 1 query -r r1000, vcf.gz	0.30	0.30	17
+mmvt -j 8 query -r r1000, vcf.gz	0.14	0.50	48
+bcftools query, two files, vcf.gz	14.03	13.78	14
+mmvt -j 1 query, two files, vcf.gz	7.05	6.66	30
+mmvt -j 8 query, two files, vcf.gz	4.44	13.34	176
+bcftools query -r r1000, bcf	0.32	0.30	7
+mmvt -j 1 query -r r1000, bcf	0.28	0.28	16
+mmvt -j 8 query -r r1000, bcf	0.12	0.54	48
+bcftools query, two files, bcf	5.85	5.41	10
+mmvt -j 1 query, two files, bcf	6.10	5.79	30
+mmvt -j 8 query, two files, bcf	3.30	12.25	171
+bcftools concat -a, vcf.gz	33.97	33.91	16
+bcftools --threads 8 concat -a, vcf.gz	18.11	52.07	26
+mmvt -j 1 concat -a, vcf.gz	17.22	28.25	43
+mmvt -j 8 concat -a, vcf.gz	7.19	44.84	225
+bcftools concat -a -D, vcf.gz	34.37	34.06	16
+bcftools --threads 8 concat -a -D, vcf.gz	19.60	54.32	26
+mmvt -j 1 concat -a -D, vcf.gz	17.39	28.23	43
+mmvt -j 8 concat -a -D, vcf.gz	7.35	47.02	229
+bcftools concat -a, bcf	23.12	22.78	12
+bcftools --threads 8 concat -a, bcf	5.78	33.96	24
+mmvt -j 1 concat -a, bcf	13.70	20.58	46
+mmvt -j 8 concat -a, bcf	5.21	26.55	219
+bcftools concat -a -D, bcf	22.83	22.61	12
+bcftools --threads 8 concat -a -D, bcf	5.76	32.80	24
+mmvt -j 1 concat -a -D, bcf	12.24	19.43	46
+mmvt -j 8 concat -a -D, bcf	4.91	26.36	216

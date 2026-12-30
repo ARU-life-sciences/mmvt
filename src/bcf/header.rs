@@ -564,6 +564,18 @@ impl BcfHeader {
         Ok(())
     }
 
+    /// The header without samples or FORMAT lines, as `bcftools concat -G`
+    /// makes it (`bcf_hdr_subset(h, 0, 0, 0)`, then `bcf_hdr_remove` of
+    /// every FORMAT line): the other lines keep their numbers.
+    pub(crate) fn sites_only(&self) -> Result<BcfHeader> {
+        let mut text = Vec::with_capacity(4096);
+        for h in self.hrecs.iter().filter(|h| h.kind != HL_FMT) {
+            h.format(true, &mut text);
+        }
+        text.extend_from_slice(b"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+        BcfHeader::parse(&text)
+    }
+
     /// The sample names.
     pub fn samples(&self) -> &[Vec<u8>] {
         &self.samples

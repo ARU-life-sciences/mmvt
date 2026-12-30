@@ -68,6 +68,8 @@ the samples kept.
 - `^` in front leaves the targets out instead.
 - `--targets-overlap pos|record|variant` (or 0, 1, 2): whether a record is in a target by its POS
   (the default), by any base of REF, or by any base that differs from an ALT.
+- A record at POS 0 is in every target on its sequence, wherever the targets are, and out of
+  every `^` target: htslib's test lets position -1 through (BCF-73, copied).
 
 Targets are read as a stream, as `bcftools view -t` reads them: the input needs no index and is
 read from start to end. mmvt refuses a targets file with a `.tbi` or `.csi` index beside it,

@@ -26,14 +26,19 @@
 
 mod eval;
 mod parse;
+mod vkx;
+
+pub(crate) use eval::add_dummies;
 
 use crate::bcf::{BcfHeader, Encoder};
 use crate::header::Header;
 use crate::reader::{Reader, ReaderOpts, RecordView};
+use crate::region::Regions;
+use crate::view::Targets;
 use anyhow::{Context, Result, bail};
 use parse::{Kind, Tok};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A sample list: `-s LIST` (names separated by commas) or `-S FILE` (a
 /// name a line). A leading `^` leaves the samples out instead; `-` is
@@ -64,6 +69,11 @@ pub struct QueryOpts {
     pub threads: usize,
     /// bytes of input per chunk handed to a worker
     pub chunk: usize,
+    /// only the records in these regions (`-r`/`-R`), read through the
+    /// index
+    pub regions: Option<Regions>,
+    /// only the records in these targets (`-t`/`-T`), read as a stream
+    pub targets: Option<Targets>,
 }
 
 impl Default for QueryOpts {
@@ -77,6 +87,8 @@ impl Default for QueryOpts {
             auto_newline: true,
             threads: 1,
             chunk: ReaderOpts::default().chunk,
+            regions: None,
+            targets: None,
         }
     }
 }
@@ -102,6 +114,10 @@ pub(crate) enum Op {
     Line,
     ChromPosId,
     Rsx,
+    Vkx,
+    /// `%TBCSQ`, `sub` as convert.c keeps it (-1 both haplotypes apart,
+    /// 0 both together, 1 the first, 2 the second)
+    Tbcsq { sub: i32 },
     Info { name: Vec<u8>, sub: i32, defined: bool },
     InfoAll,
     FormatAll,
@@ -179,6 +195,8 @@ pub struct QueryState {
     /// the FORMAT fields of a BCF record read from its values, for the
     /// block's fast paths (empty otherwise)
     bf: Vec<eval::BcfField>,
+    /// the record's INFO/BCSQ and FORMAT/BCSQ for `%TBCSQ`, once asked for
+    csq: Option<eval::Csq>,
 }
 
 impl Query {
@@ -237,6 +255,31 @@ impl Query {
         Ok(q)
     }
 
+    /// What htslib parses of each VCF line for this format (bcftools'
+    /// `convert_max_unpack`): 1 up to ALT, |2 FILTER, |4 INFO, |8 FORMAT.
+    /// It decides a record's length for `-r`/`-t` (no INFO/END below 4).
+    pub(crate) fn unpack(&self) -> u8 {
+        fn of(op: &Op) -> u8 {
+            match op {
+                Op::Filter => 2,
+                Op::End | Op::End0 | Op::Info { .. } | Op::InfoAll => 4,
+                Op::FormatAll
+                | Op::Line
+                | Op::GtToHap
+                | Op::GtToHap2
+                | Op::Gt { .. }
+                | Op::Tgt { .. }
+                | Op::Iupac { .. }
+                | Op::Format { .. }
+                | Op::Tbcsq { .. }
+                | Op::Pbinom { .. } => 8,
+                Op::Block(ops) => ops.iter().map(of).fold(0, |a, b| a | b),
+                _ => 0,
+            }
+        }
+        self.ops.iter().map(of).fold(1, |a, b| a | b)
+    }
+
     fn slot(&mut self, name: &[u8]) -> usize {
         match self.slots.iter().position(|s| s == name) {
             Some(i) => i,
@@ -274,6 +317,7 @@ impl Query {
             Kind::Line => Op::Line,
             Kind::ChromPosId => Op::ChromPosId,
             Kind::Rsx => Op::Rsx,
+            Kind::Vkx => Op::Vkx,
             Kind::Info { defined } => {
                 if !defined && self.undef_info.is_none() {
                     self.undef_info = Some(key.clone());
@@ -304,6 +348,12 @@ impl Query {
                     self.undefined_format(&key);
                 }
                 Op::Format { slot: self.slot(&key), sub: t.subscript }
+            }
+            Kind::Tbcsq { defined } => {
+                if !defined {
+                    self.undefined_format(b"BCSQ");
+                }
+                Op::Tbcsq { sub: t.subscript }
             }
             Kind::Pbinom => Op::Pbinom { slot: self.slot(&key), gt: self.slot(b"GT") },
         })
@@ -531,6 +581,9 @@ pub fn list_samples(h: &Header, list: Option<&SampleList>, force: bool) -> Resul
 #[derive(Clone, Debug, Default)]
 pub struct QuerySummary {
     pub records: u64,
+    /// what htslib would warn about (regions on sequences the index lacks,
+    /// ...), for the caller to pass on
+    pub warnings: Vec<String>,
 }
 
 /// The first records' facts for bcftools' check of FORMAT tags the header
@@ -543,25 +596,233 @@ struct FirstRecords {
     done: bool,
 }
 
-/// Prints each record of `input` as `opts.format` says, to `output` (`-`:
-/// stdout), as `bcftools query` does. Output is the same on any number of
-/// threads.
-pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<QuerySummary> {
-    let threads = opts.threads.max(1);
-    let mut r = Reader::open(input, &ReaderOpts { threads, chunk: opts.chunk })?;
-    let q = Query::new(r.header(), opts)?;
-    let mut out: Box<dyn Write> = if output.as_os_str() == "-" {
+fn open_out(output: &Path) -> Result<Box<dyn Write>> {
+    Ok(if output.as_os_str() == "-" {
         Box::new(std::io::BufWriter::with_capacity(1 << 17, std::io::stdout().lock()))
     } else {
         Box::new(std::io::BufWriter::with_capacity(
             1 << 17,
             std::fs::File::create(output).with_context(|| format!("cannot write {}", output.display()))?,
         ))
-    };
-    let mut sum = QuerySummary::default();
+    })
+}
+
+/// Prints each record of `input` as `opts.format` says, to `output` (`-`:
+/// stdout), as `bcftools query` does. Output is the same on any number of
+/// threads.
+pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<QuerySummary> {
+    query_files(&[input.to_path_buf()], output, opts)
+}
+
+/// [`query_file`] on several files read together, as `bcftools query A B
+/// ...` reads them: each BGZF with an index, read a sequence (or region) at
+/// a time, with the records at each position paired across the files by
+/// their alleles; the records of the first file are printed, in that
+/// order. One file is [`query_file`].
+pub fn query_files(inputs: &[PathBuf], output: &Path, opts: &QueryOpts) -> Result<QuerySummary> {
+    let mut p = prepare(inputs, opts)?;
+    let mut out = open_out(output)?;
+    let mut sum = QuerySummary { warnings: std::mem::take(&mut p.warnings), ..QuerySummary::default() };
     if opts.header > 0 {
-        out.write_all(&q.header_line())?;
+        out.write_all(&p.q.header_line())?;
     }
+    let r = run(&mut p, opts.threads.max(1), &mut out, &mut sum);
+    let flushed = out.flush();
+    r?;
+    flushed?;
+    Ok(sum)
+}
+
+/// `bcftools query -v LIST [FILE...]`: each file named in `list` (one a
+/// line; plain or BGZF) queried in turn, with `extra` read alongside it
+/// as [`query_files`] reads several files. The header line (`-H`) comes
+/// once; every file must have the first one's samples (after `-s`). As in
+/// bcftools 1.25, `--regions-overlap` and `--targets-overlap` are not
+/// used here (the defaults, record and pos, are).
+pub fn query_list(list: &Path, extra: &[PathBuf], output: &Path, opts: &QueryOpts) -> Result<QuerySummary> {
+    let names = read_vcf_list(list)?;
+    if names.is_empty() {
+        bail!("no files in {}", list.display());
+    }
+    let mut opts = opts.clone();
+    if let Some(r) = &mut opts.regions {
+        r.set_overlap(crate::region::Overlap::default());
+    }
+    if let Some(t) = &mut opts.targets {
+        t.overlap = crate::view::Overlap::Pos;
+    }
+    let mut out = open_out(output)?;
+    let mut sum = QuerySummary::default();
+    let mut first: Option<Vec<Vec<u8>>> = None;
+    let mut res = Ok(());
+    for (i, name) in names.iter().enumerate() {
+        let mut paths = vec![PathBuf::from(String::from_utf8_lossy(name).into_owned())];
+        paths.extend_from_slice(extra);
+        let mut p = match prepare(&paths, &opts) {
+            Ok(p) => p,
+            Err(e) => {
+                res = Err(e);
+                break;
+            }
+        };
+        sum.warnings.append(&mut p.warnings);
+        let kept: Vec<Vec<u8>> = p.q.kept.iter().map(|&k| p.q.names[k].clone()).collect();
+        match &first {
+            None => {
+                if opts.header > 0 {
+                    out.write_all(&p.q.header_line())?;
+                }
+                first = Some(kept);
+            }
+            Some(f) if *f != kept => {
+                res = Err(anyhow::anyhow!(
+                    "different samples in {} and {}",
+                    String::from_utf8_lossy(&names[i - 1]),
+                    String::from_utf8_lossy(name)
+                ));
+                break;
+            }
+            Some(_) => {}
+        }
+        if let Err(e) = run(&mut p, opts.threads.max(1), &mut out, &mut sum) {
+            res = Err(e);
+            break;
+        }
+    }
+    let flushed = out.flush();
+    res?;
+    flushed?;
+    Ok(sum)
+}
+
+/// The lines of a `-v` file, as `hts_readlist` reads them: plain or BGZF,
+/// empty lines passed over, nothing else trimmed.
+fn read_vcf_list(list: &Path) -> Result<Vec<Vec<u8>>> {
+    let fail = || format!("failed to read {}", list.display());
+    let (mut src, _) = crate::text::open_sniffed(list, 1).with_context(fail)?;
+    let mut text = Vec::new();
+    src.read_to_end(&mut text).with_context(fail)?;
+    Ok(text.split(|&c| c == b'\n').filter(|l| !l.is_empty()).map(|l| l.to_vec()).collect())
+}
+
+/// A query ready to run: the records to print (of the first file), the
+/// compiled format, and the targets still to apply.
+struct Prepared {
+    r: Reader,
+    q: Query,
+    targets: Option<crate::view::Targets>,
+    warnings: Vec<String>,
+}
+
+/// Opens `paths` for [`run`]: one file read as it is (through its index
+/// for `-r`/`-R`), or several read together by htslib's synced reader
+/// (which applies the targets itself).
+fn prepare(paths: &[PathBuf], opts: &QueryOpts) -> Result<Prepared> {
+    let threads = opts.threads.max(1);
+    let ro = ReaderOpts { threads, chunk: opts.chunk };
+    if paths.len() == 1 {
+        let mut r = Reader::open(&paths[0], &ro)?;
+        let q = Query::new(r.header(), opts)?;
+        let mut warnings = Vec::new();
+        if let Some(reg) = &opts.regions {
+            let mut reg = reg.clone();
+            reg.set_unpack(q.unpack());
+            r.query_regions(&reg)?;
+            warnings.extend(r.query_warnings().iter().cloned());
+        }
+        return Ok(Prepared { r, q, targets: opts.targets.clone(), warnings });
+    }
+    let mut files = Vec::with_capacity(paths.len());
+    for p in paths {
+        files.push(crate::region::IndexedFile::open(p)?);
+    }
+    // the format is compiled against the first file's header
+    let head = files[0].header_bytes().to_vec();
+    let h = Reader::from_reader(std::io::Cursor::new(head.clone()), &ro)?;
+    let q = Query::new(h.header(), opts)?;
+    // htslib subsets the samples of every file
+    if let Some(sl) = opts.samples.as_ref().filter(|s| s.list != "-" && !opts.force_samples) {
+        let body = sl.list.strip_prefix('^').unwrap_or(&sl.list);
+        let entries = read_list(body, sl.is_file)?;
+        for (f, p) in files.iter().zip(paths).skip(1) {
+            let names = f.bcf_header().samples();
+            if let Some((i, e)) = entries.iter().enumerate().find(|(_, e)| !names.iter().any(|n| n == *e)) {
+                bail!(
+                    "sample #{} ({}) is not in the header of {}; give --force-samples to go on without it",
+                    i + 1,
+                    String::from_utf8_lossy(e),
+                    p.display()
+                );
+            }
+        }
+    }
+    let sync = crate::synced::Synced::start(
+        files,
+        paths,
+        crate::synced::SyncOpts {
+            regions: opts.regions.clone(),
+            targets: opts.targets.clone(),
+            unpack: q.unpack(),
+            pair: 0,
+            threads,
+            chunk: opts.chunk,
+        },
+    )?;
+    let warnings = sync.warnings();
+    let r = Reader::from_reader(FirstFileRows { sync, buf: head, at: 0 }, &ro)?;
+    Ok(Prepared { r, q, targets: None, warnings })
+}
+
+/// The first file's records, in the order the synced reader gives them,
+/// as the file's bytes (its header first), for a [`Reader`].
+struct FirstFileRows {
+    sync: crate::synced::Synced,
+    buf: Vec<u8>,
+    at: usize,
+}
+
+impl Read for FirstFileRows {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            if self.at < self.buf.len() {
+                let n = out.len().min(self.buf.len() - self.at);
+                out[..n].copy_from_slice(&self.buf[self.at..self.at + n]);
+                self.at += n;
+                return Ok(n);
+            }
+            self.buf.clear();
+            self.at = 0;
+            let bcf = self.sync.file(0).is_bcf();
+            // a batch of records at a time
+            while self.buf.len() < 1 << 16 {
+                match self.sync.next_row() {
+                    Ok(Some(mut row)) => {
+                        if let Some(rec) = row[0].take() {
+                            self.buf.extend_from_slice(&rec.raw);
+                            if !bcf {
+                                self.buf.push(b'\n');
+                            }
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(e) => return Err(std::io::Error::other(format!("{e:#}"))),
+                }
+            }
+            if self.buf.is_empty() {
+                return Ok(0);
+            }
+        }
+    }
+}
+
+/// Prints the records of `p` (the header line aside): the first records
+/// one by one, for bcftools' check of FORMAT tags the header lacks, then
+/// the rest on `threads` threads in order.
+fn run(p: &mut Prepared, threads: usize, out: &mut Box<dyn Write>, sum: &mut QuerySummary) -> Result<()> {
+    let q = &p.q;
+    let targets = p.targets.as_ref();
+    let unpack = q.unpack();
+    let r = &mut p.r;
     let mut st = q.state();
     let mut buf = Vec::new();
     // FORMAT tags the header lacks: decided by the first records
@@ -571,18 +832,27 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
         while !first.done {
             let Some(rec) = r.next()? else { break };
             let at = (rec.chrom(), rec.pos());
-            match &first.pos {
-                None => first.pos = Some((at.0.to_vec(), at.1)),
-                Some((c, p)) => first.done = (&c[..], *p) != at,
-            }
             for (k, name) in q.undef_fmt.iter().enumerate() {
                 first.seen[k] |= rec.format_index(name).is_some();
             }
+            if let Some((c, p)) = &first.pos {
+                first.done = (&c[..], *p) != at;
+            }
             if res.is_ok() {
-                res = q.write(&rec, &mut st, &mut buf);
-                if res.is_ok() {
-                    sum.records += 1;
-                }
+                let pass = match targets {
+                    Some(t) => q.in_targets(&rec, &mut st, t, unpack),
+                    None => Ok(true),
+                };
+                res = match pass {
+                    Ok(true) => {
+                        if first.pos.is_none() {
+                            first.pos = Some((at.0.to_vec(), at.1));
+                        }
+                        q.write(&rec, &mut st, &mut buf).map(|()| sum.records += 1)
+                    }
+                    Ok(false) => Ok(()),
+                    Err(e) => Err(e),
+                };
             }
         }
         if let Some(k) = first.seen.iter().position(|&s| !s)
@@ -595,28 +865,30 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
             );
         }
         out.write_all(&buf)?;
-        if let Err(e) = res {
-            out.flush()?;
-            return Err(e);
-        }
+        res?;
     }
     let states: Vec<QueryState> = (0..threads).map(|_| q.state()).collect();
-    let q = &q;
     let n = &mut sum.records;
-    let r = r.par_chunks(
+    r.par_chunks(
         states,
         |st, recs| {
             let mut buf = Vec::with_capacity(1 << 16);
             let mut k = 0u64;
             loop {
                 let e = match recs.next() {
-                    Ok(Some(rec)) => match q.write(&rec, st, &mut buf) {
-                        Ok(()) => {
-                            k += 1;
-                            continue;
+                    Ok(Some(rec)) => {
+                        let pass = match targets {
+                            Some(t) => q.in_targets(&rec, st, t, unpack),
+                            None => Ok(true),
+                        };
+                        match pass.and_then(|p| if p { q.write(&rec, st, &mut buf).map(|()| 1) } else { Ok(0) }) {
+                            Ok(i) => {
+                                k += i;
+                                continue;
+                            }
+                            Err(e) => e,
                         }
-                        Err(e) => e,
-                    },
+                    }
                     Ok(None) => return Ok((buf, k, None)),
                     Err(e) => e,
                 };
@@ -628,11 +900,8 @@ pub fn query_file(input: &Path, output: &Path, opts: &QueryOpts) -> Result<Query
             *n += k;
             err.map_or(Ok(()), Err)
         },
-    );
-    let flushed = out.flush();
-    r?;
-    flushed?;
-    Ok(sum)
+    )?;
+    Ok(())
 }
 
 /// Lists the samples of `input` (`mmvt query -l`).
