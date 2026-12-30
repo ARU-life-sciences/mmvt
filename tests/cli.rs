@@ -39,8 +39,8 @@ fn help_and_version() {
 fn a_wrong_command_line_exits_2() {
     let o = mmvt().args(["norm", "in.vcf"]).output().unwrap();
     assert_eq!(o.status.code(), Some(2), "no -f");
-    let o = mmvt().args(["norm", "-f", "r.fa", "-m-", "in.vcf"]).output().unwrap();
-    assert_eq!(o.status.code(), Some(2), "-m is not supported");
+    let o = mmvt().args(["norm", "-f", "r.fa", "--no-such-option", "in.vcf"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "an unknown option");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use mmio::log::{detail, fmt, step, warn};
-use mmvt::{AlleleCase, CheckRef, NormOpts};
+use mmvt::{AlleleCase, CheckRef, Collapse, Multiallelics, NormOps, NormOpts, RmDup};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -62,7 +62,7 @@ struct Cli {
 enum Cmd {
     /// Left-align and trim indels, and check REF, against the reference
     /// (bcftools norm -f REF)
-    #[command(after_help = NORM_HELP)]
+    #[command(after_help = NORM_HELP, args_override_self = true)]
     Norm(NormArgs),
     /// Convert between VCF and BCF, pick records by region, subset samples and
     /// filter records, as bcftools view does
@@ -139,6 +139,8 @@ const NORM_HELP: &str = "\
 Examples:
   mmvt norm -f hap1.fa calls.vcf.gz -o calls.norm.vcf.gz
   some-caller | mmvt norm -f ref.fa -c w > out.vcf
+  mmvt norm -m -any -f ref.fa calls.bcf -o split.bcf
+  mmvt norm -m +both -d exact calls.vcf.gz -o joined.vcf.gz
 
 What changes, as bcftools norm -f: indels are shifted left through repeats and trimmed to one
 anchor base; MNPs and complex alleles lose bases shared by all alleles at either end; <DEL>
@@ -146,16 +148,21 @@ alleles are realigned using the bases they delete, <DUP> ones using the bases th
 (from END or SVLEN); INFO/END follows a moved record. Breakends (single ones too), '*', other
 symbolic alleles and a symbolic ALT among several ALTs are left as they are. Alleles keep their
 letter case unless -c c or -c C asks otherwise. Records that move are put back in order within
---site-win bases; one moved further is written out of order (as by bcftools), and mmvt warns.";
+--site-win bases; one moved further is written out of order (as by bcftools), and mmvt warns.
+
+-m - splits multiallelic records into one record per ALT (Number=A, R and G fields split, GT
+renumbered), before realigning; -m + joins the records at one position into one (AC and AN
+counted again from GT). -d drops duplicate records at a position. Without -f, only -m, -d and
+-c C change records. docs/norm_ops.md has the details.";
 
 #[derive(clap::Args)]
 struct NormArgs {
     /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
     file: Option<PathBuf>,
     /// Reference FASTA (plain or BGZF; a .fai is used if fresh, else built
-    /// in memory)
+    /// in memory); needed to realign and to check REF
     #[arg(short = 'f', long = "fasta-ref", value_name = "FASTA")]
-    fasta_ref: PathBuf,
+    fasta_ref: Option<PathBuf>,
     /// Write to FILE instead of stdout (`.gz`/`.bgz` writes BGZF, `.bcf` BCF)
     #[arg(short = 'o', long, value_name = "FILE")]
     output: Option<PathBuf>,
@@ -168,9 +175,50 @@ struct NormArgs {
     /// ACGTN: e stops with an error; w warns and keeps the record as it is;
     /// x leaves the record out (wx: both). Add c to write REF in the
     /// reference's case (ALTs in the case of its first base), or C for
-    /// uppercase (as bcftools 1.25)
-    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|wx|c|C", default_value = "e")]
-    check_ref: String,
+    /// uppercase (as bcftools 1.25) [default with -f: e]. Given more than
+    /// once, the letters add up
+    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|wx|c|C", action = clap::ArgAction::Append)]
+    check_ref: Vec<String>,
+    /// Split multiallelic records (-) or join biallelic records at one
+    /// position (+): of SNPs, indels, both (SNPs with SNPs, MNPs with MNPs,
+    /// indels with indels) or any [default type: both]
+    #[arg(
+        short = 'm',
+        long = "multiallelics",
+        value_name = "-|+[snps|indels|both|any]",
+        allow_hyphen_values = true,
+        action = clap::ArgAction::Append
+    )]
+    multiallelics: Vec<String>,
+    /// Drop duplicate records at a position: snps, indels or both of the
+    /// same type; all (any) whatever their type; exact (none) with the same
+    /// REF and ALTs
+    #[arg(short = 'd', long = "rm-dup", value_name = "snps|indels|both|all|exact", overrides_with = "remove_duplicates")]
+    rm_dup: Option<String>,
+    /// Deprecated: -d exact (with -d, the last given wins)
+    #[arg(short = 'D', long = "remove-duplicates", overrides_with = "rm_dup")]
+    remove_duplicates: bool,
+    /// With -m -: the other ALTs of a sample become REF (0) or missing (.)
+    #[arg(long = "multi-overlaps", value_name = "0|.")]
+    multi_overlaps: Option<String>,
+    /// With -m -: AD's REF value is the sum of REF and the other ALTs
+    #[arg(long = "keep-sum", value_name = "AD")]
+    keep_sum: Option<String>,
+    /// With -m -: drop a Number=A, R or G field with the wrong number of
+    /// values (with a warning) instead of stopping
+    #[arg(long)]
+    force: bool,
+    /// With -m +: a joined record is PASS only if all its records are
+    #[arg(short = 's', long = "strict-filter")]
+    strict_filter: bool,
+    /// With -m +: leave these INFO tags as they are (AC, AN or AC,AN)
+    /// rather than counting them again from GT
+    #[arg(long = "no-update", value_name = "AC,AN")]
+    no_update: Option<String>,
+    /// Record the original record of each split or realigned record in this
+    /// INFO tag (CHROM|POS|REF|ALT, with |N for the Nth ALT of a split)
+    #[arg(long = "old-rec-tag", value_name = "TAG")]
+    old_rec_tag: Option<String>,
     /// How far (bp) a record may move left and still be put back in order
     #[arg(short = 'w', long = "site-win", value_name = "INT", default_value_t = 1000)]
     site_win: i64,
@@ -347,8 +395,8 @@ fn parse_output_type(t: &str) -> Result<(Option<char>, Option<u32>)> {
 
 /// bcftools 1.25's reading of `-c`: the letters e, w, x and s (s, fix REF,
 /// is not supported here), and c or C for the allele case; e wins over w
-/// and x; none of e, w and x means e.
-fn parse_check_ref(s: &str) -> Result<(CheckRef, AlleleCase)> {
+/// and x. None of e, w and x: e with a reference, else no checking.
+fn parse_check_ref(s: &str) -> Result<(Option<CheckRef>, AlleleCase)> {
     if s.is_empty() {
         bail!("-c needs one or more of e, w, x, c and C");
     }
@@ -369,8 +417,115 @@ fn parse_check_ref(s: &str) -> Result<(CheckRef, AlleleCase)> {
             _ => bail!("-c {s}: '{ch}' is not one of e, w, x, c and C"),
         }
     }
-    let check = if exit || !(warn || exclude) { CheckRef::Exit } else { CheckRef::Lenient { warn, exclude } };
+    let check = if exit {
+        Some(CheckRef::Exit)
+    } else if warn || exclude {
+        Some(CheckRef::Lenient { warn, exclude })
+    } else {
+        None
+    };
     Ok((check, case))
+}
+
+/// bcftools 1.25's reading of `-m`.
+fn parse_multiallelics(s: &str) -> Result<Multiallelics> {
+    let (op, rest) = s.split_at(s.chars().next().map_or(0, char::len_utf8));
+    let c = match rest {
+        "" | "both" => Collapse::Both,
+        "snps" => Collapse::Snps,
+        "indels" => Collapse::Indels,
+        "any" => Collapse::Any,
+        _ if op != "-" && op != "+" => bail!("-m {s}: give - (split) or + (join), then snps, indels, both or any"),
+        _ => bail!("-m {s}: the type is one of snps, indels, both and any"),
+    };
+    match op {
+        "-" => Ok(Multiallelics::Split(c)),
+        "+" => Ok(Multiallelics::Join(c)),
+        _ => bail!("-m {s}: give - (split) or + (join), then snps, indels, both or any"),
+    }
+}
+
+/// bcftools 1.25's reading of `-d`.
+fn parse_rm_dup(s: &str) -> Result<RmDup> {
+    Ok(match s {
+        "snps" => RmDup::Snps,
+        "indels" => RmDup::Indels,
+        "both" => RmDup::Both,
+        "all" | "any" => RmDup::All,
+        "exact" | "none" => RmDup::Exact,
+        _ => bail!("-d {s}: give snps, indels, both, all (any) or exact (none)"),
+    })
+}
+
+/// `-m` given one or more times, as bcftools 1.25 reads it: the last + or -
+/// wins, with the last type given.
+fn parse_multiallelics_all(v: &[String]) -> Result<Option<Multiallelics>> {
+    let mut out = None;
+    let mut collapse = Collapse::Both;
+    for s in v {
+        let m = parse_multiallelics(s)?;
+        let (Multiallelics::Split(c) | Multiallelics::Join(c)) = m;
+        if s.len() > 1 {
+            collapse = c;
+        }
+        out = Some(m);
+    }
+    Ok(out.map(|m| match m {
+        Multiallelics::Split(_) => Multiallelics::Split(collapse),
+        Multiallelics::Join(_) => Multiallelics::Join(collapse),
+    }))
+}
+
+/// `-c` given one or more times: the letters add up, as in bcftools 1.25.
+fn parse_check_ref_all(v: &[String]) -> Result<(Option<CheckRef>, AlleleCase)> {
+    if v.is_empty() {
+        return Ok((None, AlleleCase::Keep));
+    }
+    if v.iter().any(String::is_empty) {
+        bail!("-c needs one or more of e, w, x, c and C");
+    }
+    parse_check_ref(&v.concat())
+}
+
+impl NormArgs {
+    /// The options that make, join or drop records.
+    fn ops(&self) -> Result<NormOps> {
+        let mut ops = NormOps {
+            multiallelics: parse_multiallelics_all(&self.multiallelics)?,
+            rm_dup: self.rm_dup.as_deref().map(parse_rm_dup).transpose()?,
+            force: self.force,
+            strict_filter: self.strict_filter,
+            old_rec_tag: self.old_rec_tag.clone(),
+            ..NormOps::default()
+        };
+        if self.remove_duplicates && ops.rm_dup.is_none() {
+            warn!("-D is deprecated: it is -d exact");
+            ops.rm_dup = Some(RmDup::Exact);
+        }
+        if let Some(m) = &self.multi_overlaps {
+            ops.multi_overlaps_missing = match m.as_bytes().first() {
+                Some(b'0') => false,
+                Some(b'.') => true,
+                _ => bail!("--multi-overlaps {m}: give 0 or ."),
+            };
+        }
+        if let Some(k) = &self.keep_sum {
+            if !k.eq_ignore_ascii_case("ad") {
+                bail!("--keep-sum {k}: only AD is supported (as by bcftools 1.25)");
+            }
+            ops.keep_sum_ad = true;
+        }
+        if let Some(u) = &self.no_update {
+            for t in u.split(',') {
+                match t {
+                    "AC" => ops.no_update_ac = true,
+                    "AN" => ops.no_update_an = true,
+                    _ => bail!("--no-update {u}: give AC, AN or AC,AN"),
+                }
+            }
+        }
+        Ok(ops)
+    }
 }
 
 fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
@@ -388,15 +543,30 @@ fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
 fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let threads = a.threads();
     let (bcf, bgzf, level) = a.output_type()?;
-    let (check_ref, allele_case) = parse_check_ref(&a.check_ref)?;
+    let (check, allele_case) = parse_check_ref_all(&a.check_ref)?;
     if a.site_win < 0 {
         bail!("--site-win {} must be 0 or more", a.site_win);
     }
-    let reference = Arc::new(open_reference(&a.fasta_ref, threads)?);
-    detail!("reference {}: {} sequences", a.fasta_ref.display(), fmt::count(reference.fai.entries.len() as u64));
+    let ops = a.ops()?;
+    if a.fasta_ref.is_none() {
+        if check.is_some() || allele_case == AlleleCase::Fasta {
+            bail!("-c {}: checking REF and -c c need the reference (-f)", a.check_ref.concat());
+        }
+        if ops.multiallelics.is_none() && ops.rm_dup.is_none() && allele_case == AlleleCase::Keep {
+            bail!("give the reference (-f), or -m, -d or -c C");
+        }
+    }
+    let reference = match &a.fasta_ref {
+        Some(f) => {
+            let r = Arc::new(open_reference(f, threads)?);
+            detail!("reference {}: {} sequences", f.display(), fmt::count(r.fai.entries.len() as u64));
+            Some(r)
+        }
+        None => None,
+    };
     let out = a.output();
     let opts = NormOpts {
-        check_ref,
+        check_ref: check.unwrap_or(CheckRef::Exit),
         allele_case,
         site_window: a.site_win,
         threads,
@@ -406,21 +576,27 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
     };
-    let s = mmvt::normalise_file(a.input(), reference, out, &opts)?;
+    let s = match reference {
+        Some(r) if ops.is_empty() => mmvt::normalise_file(a.input(), r, out, &opts)?,
+        r => mmvt::normalise_ops(a.input(), r, out, &opts, &ops)?,
+    };
     warn_undeclared(&s, bcf == Some(true));
     let n = &s.norm;
+    let some = |n: u64, what: &str| if n > 0 { format!(", {} {what}", fmt::count(n)) } else { String::new() };
     step!(
-        "{} records, {} realigned{}{}{}",
+        "{} records, {} realigned{}{}{}{}{}{}",
         fmt::count(n.total),
         fmt::count(n.changed),
-        if n.case_changed > 0 { format!(", {} with letter case changed", fmt::count(n.case_changed)) } else { String::new() },
-        if n.excluded > 0 { format!(", {} left out (-c x)", fmt::count(n.excluded)) } else { String::new() },
-        if n.symbolic + n.spanning > 0 {
-            format!(", {} breakend, symbolic or '*' left as they are", fmt::count(n.symbolic + n.spanning))
-        } else {
-            String::new()
-        }
+        some(n.split, "split"),
+        some(n.joined, "joined"),
+        some(n.dup_removed, "duplicates removed"),
+        some(n.case_changed, "with letter case changed"),
+        some(n.excluded, "left out (-c x)"),
+        some(n.symbolic + n.spanning, "breakend, symbolic or '*' left as they are"),
     );
+    if s.records != n.total {
+        detail!("{} records written", fmt::count(s.records));
+    }
     let bad = n.ref_mismatch + n.non_acgtn + n.dup_allele;
     if bad > 0 {
         warn!(
@@ -438,9 +614,9 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
                 format!("; {} left out, {} kept as they were", fmt::count(n.excluded), fmt::count(bad - n.excluded))
             }
         );
-        for w in s.warnings.iter().take(10) {
-            warn!("{w}");
-        }
+    }
+    for w in s.warnings.iter().take(10) {
+        warn!("{w}");
     }
     if n.unsized_sv > 0 {
         warn!(
@@ -466,11 +642,21 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
 
 fn main() {
     let cli = Cli::parse();
+    if let Cmd::Norm(a) = &cli.cmd
+        && a.fasta_ref.is_none()
+        && a.multiallelics.is_empty()
+        && a.rm_dup.is_none()
+        && !a.remove_duplicates
+        && !a.check_ref.iter().any(|c| c.contains('C'))
+    {
+        eprintln!("mmvt: error: norm needs the reference (-f), or -m, -d or -c C");
+        std::process::exit(2);
+    }
     let (name, threads, inputs, output, no_prov, prov_full) = match &cli.cmd {
         Cmd::Norm(a) => (
             "norm",
             a.threads(),
-            vec![a.input().to_path_buf(), a.fasta_ref.clone()],
+            std::iter::once(a.input().to_path_buf()).chain(a.fasta_ref.clone()).collect(),
             a.output.clone(),
             a.no_provenance,
             a.provenance_full,
@@ -570,18 +756,60 @@ mod tests {
     fn check_ref_is_read_as_bcftools_reads_it() {
         let p = |s| parse_check_ref(s).unwrap();
         let keep = AlleleCase::Keep;
-        assert_eq!(p("e"), (CheckRef::Exit, keep));
-        assert_eq!(p("we"), (CheckRef::Exit, keep));
-        assert_eq!(p("w"), (CheckRef::Lenient { warn: true, exclude: false }, keep));
-        assert_eq!(p("x"), (CheckRef::Lenient { warn: false, exclude: true }, keep));
-        assert_eq!(p("wx"), (CheckRef::Lenient { warn: true, exclude: true }, keep));
-        assert_eq!(p("c"), (CheckRef::Exit, AlleleCase::Fasta));
-        assert_eq!(p("wC"), (CheckRef::Lenient { warn: true, exclude: false }, AlleleCase::Upper));
-        assert_eq!(p("cc"), (CheckRef::Exit, AlleleCase::Fasta));
+        let exit = Some(CheckRef::Exit);
+        assert_eq!(p("e"), (exit, keep));
+        assert_eq!(p("we"), (exit, keep));
+        assert_eq!(p("w"), (Some(CheckRef::Lenient { warn: true, exclude: false }), keep));
+        assert_eq!(p("x"), (Some(CheckRef::Lenient { warn: false, exclude: true }), keep));
+        assert_eq!(p("wx"), (Some(CheckRef::Lenient { warn: true, exclude: true }), keep));
+        assert_eq!(p("c"), (None, AlleleCase::Fasta));
+        assert_eq!(p("wC"), (Some(CheckRef::Lenient { warn: true, exclude: false }), AlleleCase::Upper));
+        assert_eq!(p("cc"), (None, AlleleCase::Fasta));
         assert!(parse_check_ref("cC").is_err());
         assert!(parse_check_ref("q").is_err());
         assert!(parse_check_ref("").is_err());
         assert!(parse_check_ref("s").is_err());
+    }
+
+    #[test]
+    fn multiallelic_and_duplicate_options_are_read_as_bcftools_reads_them() {
+        assert_eq!(parse_multiallelics("-").unwrap(), Multiallelics::Split(Collapse::Both));
+        assert_eq!(parse_multiallelics("+any").unwrap(), Multiallelics::Join(Collapse::Any));
+        assert_eq!(parse_multiallelics("-snps").unwrap(), Multiallelics::Split(Collapse::Snps));
+        assert!(parse_multiallelics("any").is_err());
+        assert!(parse_multiallelics("+all").is_err());
+        assert!(parse_multiallelics("").is_err());
+        assert_eq!(parse_rm_dup("none").unwrap(), RmDup::Exact);
+        assert_eq!(parse_rm_dup("any").unwrap(), RmDup::All);
+        assert!(parse_rm_dup("exactly").is_err());
+        let cli = Cli::try_parse_from(["mmvt", "norm", "-m", "-any", "-d", "both", "in.vcf"]).unwrap();
+        let Cmd::Norm(a) = cli.cmd else { unreachable!() };
+        let ops = a.ops().unwrap();
+        assert_eq!(ops.multiallelics, Some(Multiallelics::Split(Collapse::Any)));
+        assert_eq!(ops.rm_dup, Some(RmDup::Both));
+        let cli = Cli::try_parse_from(["mmvt", "norm", "-m-", "in.vcf"]).unwrap();
+        let Cmd::Norm(a) = cli.cmd else { unreachable!() };
+        assert_eq!(a.ops().unwrap().multiallelics, Some(Multiallelics::Split(Collapse::Both)));
+        // given again: the last + or - wins, with the last type given; the
+        // letters of -c add up; other options take the last value
+        let cli = Cli::try_parse_from(["mmvt", "norm", "-m-snps", "-m+", "-c", "C", "-c", "w", "-d", "all", "-d", "snps", "in.vcf"]).unwrap();
+        let Cmd::Norm(a) = cli.cmd else { unreachable!() };
+        let ops = a.ops().unwrap();
+        assert_eq!(ops.multiallelics, Some(Multiallelics::Join(Collapse::Snps)));
+        assert_eq!(ops.rm_dup, Some(RmDup::Snps));
+        let (check, case) = parse_check_ref_all(&a.check_ref).unwrap();
+        assert_eq!((check, case), (Some(CheckRef::Lenient { warn: true, exclude: false }), AlleleCase::Upper));
+        assert!(parse_check_ref_all(&["w".into(), String::new()]).is_err());
+        // -d and -D: the last given wins
+        let dup = |args: &[&str]| {
+            let mut v = vec!["mmvt", "norm"];
+            v.extend_from_slice(args);
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            a.ops().unwrap().rm_dup
+        };
+        assert_eq!(dup(&["-d", "snps", "-D", "in.vcf"]), Some(RmDup::Exact));
+        assert_eq!(dup(&["-D", "-d", "snps", "in.vcf"]), Some(RmDup::Snps));
+        assert_eq!(dup(&["-D", "in.vcf"]), Some(RmDup::Exact));
     }
 
     #[test]

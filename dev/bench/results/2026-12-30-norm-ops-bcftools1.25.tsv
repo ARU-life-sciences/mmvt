@@ -1,0 +1,15 @@
+# job 861512, node-14-08 (8 cores), 2026-12-30; bcftools 1.25 (htslib 1.25, built from the release tarball), mmvt 0.1.1 with norm -m/-d (branch of this commit); dev/bench/norm_ops.sh, THREADS=8
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 145 sequences, 548,639,645 bp, plain FASTA
+# inputs: examples/bench_vcf --records 10000000 --seed 1: 10,014,197 records (in, -m -any -f); split by bcftools -m -any: 10,214,013 records (-m +any); in and split merged by position: 20,228,210 records (-d exact)
+# medians of 3 runs; the node was shared and noisy (bcftools -m +any took 22.0, 38.5 and 44.3 s); ops.times.tsv has each run
+# every output identical to bcftools' (md5 of the plain VCF): 10,214,013 split, 10,014,197 joined, 10,413,829 after -d exact
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+bcftools -m -any -f	35.64	33.08	9
+mmvt -j 1 -m -any -f	13.67	14.99	541
+mmvt -j 8 -m -any -f	3.92	14.82	663
+bcftools -m +any	38.46	38.36	9
+mmvt -j 1 -m +any	7.72	8.78	15
+mmvt -j 8 -m +any	5.65	11.37	206
+bcftools -d exact	86.72	85.54	9
+mmvt -j 1 -d exact	12.67	14.43	12
+mmvt -j 8 -d exact	6.79	18.35	128

@@ -18,8 +18,13 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   (`give -c w ...`). The exit status on an error is 1, not 255.
 - **Warnings.** mmvt counts what bcftools passes over in silence: records moved further than `-w`
   (written out of order), and the unsized `<DEL>` records below.
-- **Not supported.** `-c s`, `-m`, `-d`, `-D`, `-a`, and the other bcftools norm options not in
-  `mmvt norm -h`.
+- **Not supported.** `-c s`, `-a` (`--atom-overlaps`), and the other bcftools norm options not in
+  `mmvt norm -h`. `-m`, `-d`, `-D` and `--old-rec-tag` are supported (docs/norm_ops.md).
+- **Joining records (`-m +`) where bcftools 1.25 corrupts its memory.** A record without FORMAT/GT
+  among 1 to 3 samples stops mmvt with an error (BCF-12); a haploid sample's Number=G field of one
+  value is joined as missing where bcftools reads past it (BCF-13); `-m + -f --old-rec-tag` joins
+  the records where bcftools crashes (BCF-14). docs/norm_ops.md and notes/bcftools_repros.md have
+  the details; `tests/normops.rs` tests each.
 - **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
   compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
   differ. A contig, FILTER, INFO or FORMAT name missing from a VCF's header gets, in BCF output,

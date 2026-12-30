@@ -250,3 +250,44 @@ so a huge allocation aborts. The first array (16 seeds of 400, job 861350) went 
 limit in every task: `-n` allocated the size a damaged block's footer gave (fixed, test
 `naive_refuses_a_bgzf_block_that_claims_more_than_64_kib`). After the fix (job 866249): 25,600
 damaged inputs, 153,600 runs, 0 panics, hangs, signals or temporary directories left.
+
+## golden/norm_m.sh: norm -m, -d and --old-rec-tag against bcftools
+
+```sh
+cargo build --release --bin mmvt --example gen_multi --example gen_vcf
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/norm_m.sh 1 50   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes three inputs: `examples/gen_multi` (multiallelic records of every kind, groups at
+one position to join or drop, Number=A/R/G/1/. fields of every type, haploid and diploid GT, 0 to 5
+samples), `gen_multi --odd` (wrong value counts, triploid GT, bad REF; bcftools often stops) and
+`examples/gen_vcf`. Each runs under 43 option sets (9 for gen_vcf) with VCF and BCF in, and is
+checked for the same exit status, the record named when both stop, VCF out at 1 and 4 threads, BCF
+out (`-O u`, after `gzip -dc`) and the summary counts. Seeds 1 to 800 (16 jobs of 50, about 20
+minutes each on node-local disk) against bcftools 1.25: 622,858 checks, 0 differ; 152,000 runs, of
+which 45,714 stop in both tools at the same record. The cases where bcftools 1.25 corrupts its
+memory (BCF-12 to BCF-14 in notes/bcftools_repros.md) are left out.
+
+## fuzz: examples/fuzz_normops.rs
+
+```sh
+cargo build --profile fuzz --example fuzz_normops
+target/fuzz/examples/fuzz_normops --seed 1 --iters 200000   # inputs: tests/data/normops{,-gen7}
+```
+
+Corrupt VCF records and header lines and corrupt BCF bytes, run through `normalise_ops` with random
+`-m`, `-d`, `--old-rec-tag`, `-c` and thread settings; it reports panics by location, keeps the
+input of each, and exits 3 on a hang. Seeds 1 to 8 (10,000 each), 101 to 108 and 201 to 208
+(200,000 each): 3,280,000 inputs, 0 panics, 0 hangs; 31% to 36% run to the end, the rest stop with
+an error. About 1,000 inputs a second on node-local disk.
+
+## bench/norm_ops.sh: norm -m and -d timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/norm_ops.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOOLS set
+```
+
+`-m -any -f` on bench_vcf's records, `-m +any` on those records split by bcftools, and `-d exact`
+on the two merged by position, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3 runs,
+every output compared with bcftools'. Results: `bench/results/2026-12-30-norm-ops-*`.
