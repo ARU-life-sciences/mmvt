@@ -123,7 +123,7 @@ sorted VCFs (`view` from VCF and BCF to all three outputs at random levels, `-j 
 `view -G` and `-s`, `sort`, `concat`, `norm`, unsorted records and contigs that come back),
 compares exit status, data and index bytes, re-indexes mmvt's file with `bcftools index` and
 `tabix`, and queries region lists through both indexes. On 2026-12-30, 950 seeds (900 of 3,000
-records, 50 of 30,000) made 52,084 checks, none different; of 11,660 re-indexed files, 104 had
+records, 50 of 30,000) made 53,406 checks, none different; of 11,660 re-indexed files, 104 had
 another index, all for the two reasons above (82 CSIs without contig lengths, 22 BCF-08).
 `tests/index.rs` holds bcftools' outputs and indexes for fixed inputs.
 

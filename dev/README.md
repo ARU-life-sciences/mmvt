@@ -346,9 +346,9 @@ BCF-08 (`-bcf08`: a `<DEL>` sized by SVLEN whose two ends, tabix's and htslib's,
 16 kb windows; `index/bcf08_edge.py` finds them) or to a CSI of a file whose contigs have no
 length (`-nolength`: tabix's CSI is then 8 levels deep, the one written with the file 6).
 
-2026-12-30 (LSF arrays 908326 and 908327; a release build of dc21d4b, whose code the later
-commits do not change in behaviour; bcftools 1.25 built with libdeflate 1.27): seeds 1 to 900 at
-3,000 records and 5001 to 5050 at 30,000, region lists of 6 queries: **52,084 checks, 0 differ** (49,402 and 2,682). 11,660 htslib re-index checks, 104
+2026-12-30 (LSF arrays 909069 and 909070; a release build of 4420a41; bcftools 1.25 built with
+libdeflate 1.27): seeds 1 to 900 at 3,000 records and 5001 to 5050 at 30,000, region lists of 6
+queries: **53,406 checks, 0 differ** (50,652 and 2,754). 11,660 htslib re-index checks, 104
 differ, every one explained: 82 `-nolength`, 22 BCF-08 (13 `bcftools index`, 9 `tabix`). The
 generator keeps positions below 2^31 - 400,000 (mmvt refuses positions BCF can't hold); `norm -f`
 runs on gen_vcf without `--rich`, which writes data bcftools cannot read back (BCF-04).
