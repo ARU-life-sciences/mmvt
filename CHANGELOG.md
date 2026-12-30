@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- libdeflater is asked for as "1.25", not "1.27", so mmvt builds beside crates that pin
+  libdeflater 1.26 (mmbt does, for Windows builds); libdeflate links C, so cargo allows only one
+  version. mmvt's own builds still use 1.27.1. mmft 0.10.0 (its library is unchanged).
 - Every command reads records that use a contig, FILTER, INFO or FORMAT name missing from the
   header as htslib does, and writes what bcftools 1.25 writes: `norm` with `-m`, `-d`, `-D` and
   `--old-rec-tag`, and `view` with its filtering and subsetting options, no longer refuse them.
