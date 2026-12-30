@@ -179,7 +179,8 @@ pub fn longest_contig(lengths: impl IntoIterator<Item = u64>) -> i64 {
 /// header gives these contig lengths (0 for none): 14 and at least 6
 /// levels, as tabix's (`vcf_idx_init`).
 pub fn vcf_csi_settings(lengths: impl IntoIterator<Item = u64>) -> (u32, u32) {
-    csi_settings(14, (TBX_MAX_SHIFT - 14 + 2) / 3, longest_contig(lengths))
+    // htslib's `(TBX_MAX_SHIFT - min_shift + 2) / 3`
+    csi_settings(14, (TBX_MAX_SHIFT - 14).div_ceil(3), longest_contig(lengths))
 }
 
 /// The `(min_shift, depth)` of the CSI bcftools writes for a BCF whose

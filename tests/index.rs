@@ -198,7 +198,7 @@ fn the_builder_rebuilds_bcftools_index_from_offsets() {
         .take_while(|l| l.starts_with(b"##"))
         .filter_map(|l| {
             let l = std::str::from_utf8(l).ok()?.strip_prefix("##contig=<")?;
-            Some(l.split(',').find_map(|f| f.strip_prefix("length="))?.trim_end_matches('>').parse().ok()?)
+            l.split(',').find_map(|f| f.strip_prefix("length="))?.trim_end_matches('>').parse().ok()
         })
         .collect();
     // a virtual offset for every byte boundary of the data: a line that ends

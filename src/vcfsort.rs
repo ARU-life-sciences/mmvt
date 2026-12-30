@@ -973,6 +973,9 @@ pub fn sort_file(input: &Path, output: &Path, opts: &SortOpts) -> Result<SortSum
     })
 }
 
+/// VCF text formatted from a batch of records, with each record's span.
+type Formatted = (Vec<u8>, Vec<(i64, i64)>);
+
 /// Writes the header and the merged records to `output`.
 fn write_sorted(
     m: &mut Merger,
@@ -1035,7 +1038,7 @@ fn write_sorted(
                 }
                 Ok((!batch.is_empty()).then_some(batch))
             },
-            |_, batch: Vec<u8>| -> Result<(Vec<u8>, Vec<(i64, i64)>)> {
+            |_, batch: Vec<u8>| -> Result<Formatted> {
                 let mut text = Vec::with_capacity(batch.len() * 2);
                 let mut sp = Vec::new();
                 let mut p = 0;
