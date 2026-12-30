@@ -88,7 +88,9 @@ pub fn format_sites(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Resu
 }
 
 /// FORMAT and the samples, each after a tab (nothing without samples).
-fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
+/// The FORMAT and sample columns of [`format_record`]'s line, each after a
+/// tab: what follows [`format_sites`]'s.
+pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>) -> Result<()> {
     if rec.n_sample() == 0 {
         return Ok(());
     }

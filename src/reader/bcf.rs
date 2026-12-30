@@ -14,7 +14,9 @@
 //! What only text has comes from the record formatted as text, made once
 //! per record and only when asked for: [`RecordView::line`], the `*_column`
 //! accessors, [`super::Sample::raw`], [`super::Info::raw`],
-//! [`super::Field::raw`].
+//! [`super::Field::raw`]. INFO text and the first eight columns need only
+//! CHROM to INFO, which is formatted alone unless the whole line is made
+//! already.
 //!
 //! A GT is copied from the record's vector; one whose values its VCF text
 //! would not give back (a negative value, before VCF 4.4 a first allele
@@ -27,11 +29,12 @@ use super::value::{Field, Info};
 use super::{Loc, Meta, RecordView};
 use crate::bcf::{
     BT_CHAR, BT_FLOAT, BT_INT8, BT_INT16, BT_INT32, BT_NULL, BcfHeader, BcfRecord, FIXED, Float, INT8_END,
-    INT16_END, INT32_END, Int, RawField, Values, dec_size, dec_typed_int1, fmt_gt, format_record, format_sites,
-    shift, update_phasing,
+    INT16_END, INT32_END, Int, RawField, Values, dec_size, dec_typed_int1, fmt_gt, format_record, format_samples,
+    format_sites, shift, update_phasing,
 };
 use crate::header::{FormatKey, InfoKey, Number, Type};
 use anyhow::{Result, bail};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// What reading a BCF needs beside the [`Header`](crate::Header): the
@@ -194,6 +197,8 @@ pub(crate) struct BcfCtx {
     sites: OnceLock<Text>,
     /// the buffers `sites` had for the record before
     spare_sites: Mutex<Text>,
+    /// `text` or `sites` is made for the record
+    made: AtomicBool,
 }
 
 /// A record's VCF text, and where its columns and INFO entries end, so a
@@ -662,7 +667,16 @@ impl BcfCtx {
     }
 
     /// Keeps the buffers of the record before's text for the next.
+    #[inline]
     fn drop_text(&mut self) {
+        // most records make no text: one load
+        if std::mem::take(self.made.get_mut()) {
+            self.drop_made();
+        }
+    }
+
+    #[cold]
+    fn drop_made(&mut self) {
         if let Some(v) = self.text.take() {
             *self.spare.get_mut().unwrap_or_else(|e| e.into_inner()) = v;
         }
@@ -687,6 +701,7 @@ impl BcfCtx {
                 let _ = format_sites(&r.attach(rec), h, &mut v.line);
             }
             v.index();
+            self.made.store(true, Ordering::Relaxed);
             v
         })
     }
@@ -698,9 +713,20 @@ impl BcfCtx {
             v.line.clear();
             if let (Some(r), Some(h)) = (&self.rec, self.hdr.as_deref()) {
                 // a record read from its values formats without an error
-                let _ = format_record(&r.attach(rec), h, &mut v.line);
+                let r = r.attach(rec);
+                match self.sites.get() {
+                    // CHROM to INFO made already: the samples follow them
+                    Some(s) => {
+                        v.line.extend_from_slice(&s.line);
+                        let _ = format_samples(&r, h, &mut v.line);
+                    }
+                    None => {
+                        let _ = format_record(&r, h, &mut v.line);
+                    }
+                }
             }
             v.index();
+            self.made.store(true, Ordering::Relaxed);
             v
         })
     }
@@ -770,7 +796,8 @@ impl<'a> BcfRef<'a> {
     /// Sample `j`'s text of a FORMAT field (`.` for an empty one that
     /// ends the line, as text reads it).
     pub(crate) fn field_raw(&self, j: usize) -> &'a [u8] {
-        let col = self.ctx.column(self.rec, 9 + j);
+        // a sample's column is past the first eight: the whole line's
+        let col = self.ctx.indexed(self.rec).column(9 + j);
         let f = col.split(|&c| c == b':').nth(self.k).unwrap_or(b"");
         if f.is_empty() && j + 1 == self.ctx.ns && self.k + 1 == self.ctx.fmts.len() { b"." } else { f }
     }
@@ -1161,7 +1188,14 @@ mod tests {
                     let alone = read(&c);
                     assert!(c.text.get().is_none() && c.sites.get().is_some(), "{name}: the samples are not formatted");
                     let sites = c.sites.get().unwrap().line.clone();
+                    // the whole line, made after CHROM to INFO, is the record's
                     let line = c.text(&b).to_vec();
+                    let mut whole = Vec::new();
+                    format_record(&c.record(&b), &bm.hdr, &mut whole).unwrap();
+                    assert_eq!(line, whole, "{name}");
+                    let mut eight = Vec::new();
+                    format_sites(&c.record(&b), &bm.hdr, &mut eight).unwrap();
+                    assert_eq!(sites, eight, "{name}");
                     assert!(line.starts_with(&sites) && matches!(line.get(sites.len()), None | Some(b'\t')), "{name}");
                     with_samples += usize::from(line.len() > sites.len());
                     assert_eq!(alone, read(&c), "{name}: {}", String::from_utf8_lossy(&line));

@@ -26,6 +26,7 @@
 #   OLD_TIMEOUT=SECONDS stops a run of reader_bench.old after that long, and
 #   skips its other runs of that input and mode (0.1.1 reads BCF records with
 #   many samples through text in time quadratic in the samples).
+#   ONLY=vcf or ONLY=bcf keeps the checks and timings of that input alone.
 # As an LSF job: bq -m 8G -n 4 -t 12h -J real -- "$PWD/real_check.sh" BIN X.vcf.gz REF OUT
 set -uo pipefail
 BIN=$1
@@ -83,43 +84,47 @@ check() {
 checks() {
     printf 'file\tcheck\tsame\tbytes_bcftools\tbytes_mmvt\texit\tsec_bcftools\tsec_mmvt\n' > "$T"
     local fmt
-    fmt=$("$BIN/reader_check" format "$VCF")
-    # VCF in
     local bv bq bu bn bnu
-    bv=$(run bview "$BIN/bcftools" view --no-version "$VCF")
-    check "VCF reader_check view" "$bv" "$(run mview "$BIN/reader_check" view "$VCF" -j 1)"
-    check "VCF reader_check view -j 4" "$bv" "$(run mview4 "$BIN/reader_check" view "$VCF" -j 4)"
-    bq=$(run bquery "$BIN/bcftools" query -f "$fmt" "$VCF")
-    check "VCF reader_check query" "$bq" "$(run mquery "$BIN/reader_check" query "$VCF" -j 4)"
-    check "VCF mmvt view" "$bv" "$(run mmview "$BIN/mmvt" view --quiet --no-provenance -j "$J" "$VCF")"
-    bu=$(run bviewu "$BIN/bcftools" view --no-version -Ou "$VCF")
-    check "VCF mmvt view -O u" "$bu" "$(run mmviewu "$BIN/mmvt" view --quiet --no-provenance -j "$J" -O u "$VCF")"
-    bn=$(run bnorm "$BIN/bcftools" norm --no-version -f "$REF" "$VCF")
-    check "VCF mmvt norm" "$bn" "$(run mmnorm "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -f "$REF" "$VCF")"
-    bnu=$(run bnormu "$BIN/bcftools" norm --no-version -Ou -f "$REF" "$VCF")
-    check "VCF mmvt norm -O u" "$bnu" "$(run mmnormu "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -O u -f "$REF" "$VCF")"
-    # mmvt norm copies the bytes of records it leaves alone, where htslib
-    # writes them again (docs/divergences.md): on VCF htslib writes, the two
-    # agree
-    check "VCF mmvt norm, of bcftools view's VCF" \
-        "$(run bvnorm bash -c "\"$BIN/bcftools\" view --no-version \"$VCF\" | \"$BIN/bcftools\" norm --no-version -f \"$REF\" -")" \
-        "$(run mvnorm bash -c "\"$BIN/bcftools\" view --no-version \"$VCF\" | \"$BIN/mmvt\" norm --quiet --no-provenance -j $J -f \"$REF\" -")"
+    # VCF in
+    if [ "${ONLY:-}" != bcf ]; then
+        fmt=$("$BIN/reader_check" format "$VCF")
+        bv=$(run bview "$BIN/bcftools" view --no-version "$VCF")
+        check "VCF reader_check view" "$bv" "$(run mview "$BIN/reader_check" view "$VCF" -j 1)"
+        check "VCF reader_check view -j 4" "$bv" "$(run mview4 "$BIN/reader_check" view "$VCF" -j 4)"
+        bq=$(run bquery "$BIN/bcftools" query -f "$fmt" "$VCF")
+        check "VCF reader_check query" "$bq" "$(run mquery "$BIN/reader_check" query "$VCF" -j 4)"
+        check "VCF mmvt view" "$bv" "$(run mmview "$BIN/mmvt" view --quiet --no-provenance -j "$J" "$VCF")"
+        bu=$(run bviewu "$BIN/bcftools" view --no-version -Ou "$VCF")
+        check "VCF mmvt view -O u" "$bu" "$(run mmviewu "$BIN/mmvt" view --quiet --no-provenance -j "$J" -O u "$VCF")"
+        bn=$(run bnorm "$BIN/bcftools" norm --no-version -f "$REF" "$VCF")
+        check "VCF mmvt norm" "$bn" "$(run mmnorm "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -f "$REF" "$VCF")"
+        bnu=$(run bnormu "$BIN/bcftools" norm --no-version -Ou -f "$REF" "$VCF")
+        check "VCF mmvt norm -O u" "$bnu" "$(run mmnormu "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -O u -f "$REF" "$VCF")"
+        # mmvt norm copies the bytes of records it leaves alone, where htslib
+        # writes them again (docs/divergences.md): on VCF htslib writes, the two
+        # agree
+        check "VCF mmvt norm, of bcftools view's VCF" \
+            "$(run bvnorm bash -c "\"$BIN/bcftools\" view --no-version \"$VCF\" | \"$BIN/bcftools\" norm --no-version -f \"$REF\" -")" \
+            "$(run mvnorm bash -c "\"$BIN/bcftools\" view --no-version \"$VCF\" | \"$BIN/mmvt\" norm --quiet --no-provenance -j $J -f \"$REF\" -")"
+    fi
     # BCF in
-    bv=$(run bbview "$BIN/bcftools" view --no-version "$B")
-    check "BCF reader_check view" "$bv" "$(run mbview "$BIN/reader_check" view "$B" -j 1)"
-    check "BCF reader_check view -j 4" "$bv" "$(run mbview4 "$BIN/reader_check" view "$B" -j 4)"
-    check "BCF reader_check view --bcf-text" "$bv" "$(run mbviewt "$BIN/reader_check" view "$B" -j 4 --bcf-text)"
-    fmt=$("$BIN/reader_check" format "$B")
-    bq=$(run bbquery "$BIN/bcftools" query -f "$fmt" "$B")
-    check "BCF reader_check query" "$bq" "$(run mbquery "$BIN/reader_check" query "$B" -j 4)"
-    check "BCF reader_check raw" \
-        "$(run rawv bash -c "\"$BIN/bcftools\" view --no-version \"$B\" | \"$BIN/reader_check\" raw - -j 4")" \
-        "$(run rawb "$BIN/reader_check" raw "$B" -j 4)"
-    check "BCF mmvt view" "$bv" "$(run mbmview "$BIN/mmvt" view --quiet --no-provenance -j "$J" "$B")"
-    check "BCF mmvt view -O u" "$(run bbviewu "$BIN/bcftools" view --no-version -Ou "$B")" \
-        "$(run mbmviewu "$BIN/mmvt" view --quiet --no-provenance -j "$J" -O u "$B")"
-    check "BCF mmvt norm" "$(run bbnorm "$BIN/bcftools" norm --no-version -f "$REF" "$B")" \
-        "$(run mbnorm "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -f "$REF" "$B")"
+    if [ "${ONLY:-}" != vcf ]; then
+        bv=$(run bbview "$BIN/bcftools" view --no-version "$B")
+        check "BCF reader_check view" "$bv" "$(run mbview "$BIN/reader_check" view "$B" -j 1)"
+        check "BCF reader_check view -j 4" "$bv" "$(run mbview4 "$BIN/reader_check" view "$B" -j 4)"
+        check "BCF reader_check view --bcf-text" "$bv" "$(run mbviewt "$BIN/reader_check" view "$B" -j 4 --bcf-text)"
+        fmt=$("$BIN/reader_check" format "$B")
+        bq=$(run bbquery "$BIN/bcftools" query -f "$fmt" "$B")
+        check "BCF reader_check query" "$bq" "$(run mbquery "$BIN/reader_check" query "$B" -j 4)"
+        check "BCF reader_check raw" \
+            "$(run rawv bash -c "\"$BIN/bcftools\" view --no-version \"$B\" | \"$BIN/reader_check\" raw - -j 4")" \
+            "$(run rawb "$BIN/reader_check" raw "$B" -j 4)"
+        check "BCF mmvt view" "$bv" "$(run mbmview "$BIN/mmvt" view --quiet --no-provenance -j "$J" "$B")"
+        check "BCF mmvt view -O u" "$(run bbviewu "$BIN/bcftools" view --no-version -Ou "$B")" \
+            "$(run mbmviewu "$BIN/mmvt" view --quiet --no-provenance -j "$J" -O u "$B")"
+        check "BCF mmvt norm" "$(run bbnorm "$BIN/bcftools" norm --no-version -f "$REF" "$B")" \
+            "$(run mbnorm "$BIN/mmvt" norm --quiet --no-provenance -j "$J" -f "$REF" "$B")"
+    fi
     echo "records: $("$BIN/reader_check" query "$B" -j 4 2>/dev/null | wc -l) (query lines)"
     for f in "$W"/mm*.err "$W"/b*.err; do
         [ -s "$f" ] && { echo "== $(basename "$f")"; head -n 5 "$f"; }
@@ -133,6 +138,7 @@ bench() {
     for input in "$VCF" "$B"; do
         local kind=vcf.gz
         [ "$input" = "$B" ] && kind=bcf
+        [ "${ONLY:-}" = "${kind%.gz}" ] || [ -z "${ONLY:-}" ] || continue
         for mode in count gt fields; do
             for rep in 1 2 3; do
                 for bin in reader_bench.old reader_bench; do
@@ -157,6 +163,7 @@ bench() {
     for input in "$VCF" "$B"; do
         local kind=vcf.gz
         [ "$input" = "$B" ] && kind=bcf
+        [ "${ONLY:-}" = "${kind%.gz}" ] || [ -z "${ONLY:-}" ] || continue
         for job in "view -Ou" "view" "norm -f $REF"; do
             for rep in 1 2 3; do
                 for tool in bcftools mmvt; do
