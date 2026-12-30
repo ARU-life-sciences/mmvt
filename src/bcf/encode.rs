@@ -134,6 +134,9 @@ struct Fmt {
     /// [`fill_fast`]: each sample's string (start, end) in the sample
     /// columns; (0, 0) for a string the sample leaves out
     spans: Vec<(u32, u32)>,
+    /// [`fill_fast`]: the key and the stride it ended with on the last
+    /// line it read, the stride to start from if the key is the same
+    last: (i32, usize),
 }
 
 /// Encodes VCF lines as BCF records against a header. Reuse one per
@@ -147,6 +150,11 @@ pub struct Encoder {
     fmts: Vec<Fmt>,
     /// where each sample's column is in the line
     seen: Vec<(usize, usize)>,
+    /// the FILTER, INFO and FORMAT numbers the last line had at each place
+    /// (guesses, see [`tag_id_at`])
+    flt_ids: Vec<u32>,
+    info_ids: Vec<u32>,
+    fmt_ids: Vec<u32>,
     /// tests: every line through the exact path, none through [`fill_fast`]
     #[cfg(test)]
     exact: bool,
@@ -175,8 +183,8 @@ impl Encoder {
         let mut cols = [(0usize, 0usize); 8];
         let mut start = 0;
         for (k, c) in cols.iter_mut().enumerate() {
-            let end = match memchr::memchr(b'\t', &line[start..]) {
-                Some(i) => start + i,
+            let end = match find(line, start, b'\t') {
+                Some(i) => i,
                 None if k == 7 => line.len(),
                 None => bail!("a VCF line needs 8 columns, this has {}", k + 1),
             };
@@ -225,10 +233,10 @@ impl Encoder {
         } else {
             let flt = flt.strip_suffix(b";").unwrap_or(flt);
             self.ints.clear();
-            for t in flt.split(|&c| c == b';') {
-                match hdr.tag_id(t).filter(|&i| hdr.is_filter(i)) {
+            for (k, t) in flt.split(|&c| c == b';').enumerate() {
+                // any name the header has, a FILTER or not, is written
+                match tag_id_at(hdr, &mut self.flt_ids, k, t) {
                     Some(i) => self.ints.push(i as i32),
-                    None if hdr.tag_id(t).is_some() => self.ints.push(hdr.tag_id(t).expect("just seen") as i32),
                     None => return Err(Undeclared::new(Missing::Filter, t).into()),
                 }
             }
@@ -270,7 +278,7 @@ impl Encoder {
             let c = at(s, r);
             let (val, end, c) = if c == b'=' {
                 let v = r + 1;
-                let e = v + memchr::memchr(b';', &s[v..]).unwrap_or(s.len() - v);
+                let e = find(s, v, b';').unwrap_or(s.len());
                 (Some(&s[v..e]), e, at(s, e))
             } else {
                 (None, r, c)
@@ -283,7 +291,7 @@ impl Encoder {
                 key = end + 1;
                 continue;
             }
-            let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
+            let Some((id, def)) = tag_id_at(hdr, &mut self.info_ids, n_info, k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
                 return Err(Undeclared::new(Missing::Info, k).into());
             };
             n_info += 1;
@@ -292,7 +300,7 @@ impl Encoder {
                 None => enc_size(&mut self.shared, 0, BT_NULL),
                 Some(v) if matches!(def.ty, TagType::Flag | TagType::String) => enc_vchar(&mut self.shared, v),
                 Some(v) => {
-                    let n_val = 1 + memchr::memchr_iter(b',', v).count();
+                    let n_val = 1 + if v.len() <= 16 { v.iter().filter(|&&c| c == b',').count() } else { memchr::memchr_iter(b',', v).count() };
                     let mut t = 0;
                     if def.ty == TagType::Integer {
                         self.ints.clear();
@@ -349,7 +357,7 @@ impl Encoder {
     /// the number of samples and of FORMAT fields.
     fn format(&mut self, hdr: &BcfHeader, rest: &[u8]) -> Result<(usize, usize)> {
         let nsamples = hdr.samples().len();
-        let (fmt, samples) = match memchr::memchr(b'\t', rest) {
+        let (fmt, samples) = match find(rest, 0, b'\t') {
             Some(i) => (&rest[..i], &rest[i + 1..]),
             None => bail!("a FORMAT column with no sample columns"),
         };
@@ -365,7 +373,7 @@ impl Encoder {
             if k == b"." {
                 bail!("a FORMAT field named '.'");
             }
-            let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
+            let Some((id, def)) = tag_id_at(hdr, &mut self.fmt_ids, nf, k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
                 return Err(Undeclared::new(Missing::Format, k).into());
             };
             if self.fmts.len() <= nf {
@@ -669,8 +677,9 @@ fn fill_fast(fmts: &mut [Fmt], s: &[u8], nsamples: usize) -> bool {
         if f.htype == 3 && !f.is_gt {
             f.stride = 0;
         } else {
-            f.stride = 1;
-            f.words.resize(nsamples, 0);
+            // as long as the last line's, or one
+            f.stride = if f.last.0 == f.key { f.last.1.max(1) } else { 1 };
+            f.words.resize(nsamples * f.stride, 0);
         }
     }
     let n = s.len();
@@ -836,12 +845,42 @@ fn fill_fast(fmts: &mut [Fmt], s: &[u8], nsamples: usize) -> bool {
                     x[..(b - a) as usize].copy_from_slice(&s[a as usize..b as usize]);
                 }
             }
-        } else if size / 4 != f.stride {
-            // not met: the stride grows to the longest vector, from one
-            return false;
+        } else {
+            let k = size / 4;
+            if k > f.stride {
+                // not met: the stride grows to the longest vector
+                return false;
+            }
+            if k < f.stride {
+                // started from the last line's, longer than this line needs
+                for i in 1..nsamples {
+                    f.words.copy_within(i * f.stride..i * f.stride + k, i * k);
+                }
+                f.words.truncate(k * nsamples);
+                f.stride = k;
+            }
+            f.last = (f.key, k);
         }
     }
     true
+}
+
+/// `hdr.tag_id(k)`, trying first the number `k`'s place `i` had on the
+/// last line (`ids[i]`), which holds if the header gives that number `k`'s
+/// name (names and numbers are one to one), and noting the number found.
+#[inline]
+fn tag_id_at(hdr: &BcfHeader, ids: &mut Vec<u32>, i: usize, k: &[u8]) -> Option<usize> {
+    if let Some(&g) = ids.get(i)
+        && hdr.tag_name(g as usize) == Some(k)
+    {
+        return Some(g as usize);
+    }
+    let id = hdr.tag_id(k)?;
+    if ids.len() <= i {
+        ids.resize(i + 1, u32::MAX);
+    }
+    ids[i] = id as u32;
+    Some(id)
 }
 
 /// The value of the ASCII digits at `s[p..]`, and where they end (nine at
@@ -872,6 +911,17 @@ fn grow(f: &mut Fmt, m: usize, stride: usize) {
         f.words[i * stride + old..(i + 1) * stride].fill(end);
     }
     f.stride = stride;
+}
+
+/// The first `c` in `s` at or after `i`: the first 16 bytes looked at one
+/// by one (VCF columns and values are mostly short), memchr past them.
+#[inline]
+fn find(s: &[u8], i: usize, c: u8) -> Option<usize> {
+    let near = (i + 16).min(s.len());
+    if let Some(k) = s.get(i..near).and_then(|w| w.iter().position(|&b| b == c)) {
+        return Some(i + k);
+    }
+    memchr::memchr(c, s.get(near..)?).map(|k| near + k)
 }
 
 /// The 32-bit words of a FORMAT buffer as signed integers.
@@ -1002,7 +1052,7 @@ pub(crate) fn patch_record(rec: &BcfRecord, hdr: &BcfHeader, p: &Patch, out: &mu
     for a in p.alleles {
         enc_vchar(&mut shared, a);
     }
-    let endid = hdr.tag_id(b"END");
+    let endid = hdr.end_id();
     match p.end {
         // INFO and FILTER unpacked: an empty FILTER is written as htslib encodes one
         Some(_) if rec.filters().is_empty() => shared.push(0),

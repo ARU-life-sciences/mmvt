@@ -931,7 +931,7 @@ pub(crate) fn get_rlen(
     shared: &[u8],
     indiv: &[u8],
 ) -> i64 {
-    let endid = hdr.tag_id(b"END").map(|x| x as i32);
+    let endid = hdr.end_id().map(|x| x as i32);
     let mut svlenals = vec![0u8; 2 + n_allele / 8];
     let (mut len_ref, mut use_svlen, mut gvcf) = (0i64, false, false);
     let mut f = 0;

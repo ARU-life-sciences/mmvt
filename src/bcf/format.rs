@@ -124,6 +124,43 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
         })
         .collect();
     out.reserve(rec.n_sample() * (2 * fmts.len() + 2));
+    if fmts.len() <= 8 && how.iter().all(|h| matches!(h, How::Gt2 | How::Int8)) {
+        // each sample made in a buffer on the stack (at most 1 + 8 * 5
+        // bytes), then copied out at once
+        let data: Vec<&[u8]> = fmts.iter().map(|f| f.values().as_bytes()).collect();
+        let mut buf = [0u8; 64];
+        for j in 0..rec.n_sample() {
+            buf[0] = b'\t';
+            let mut k = 1;
+            for (i, &h) in how.iter().enumerate() {
+                if i > 0 {
+                    buf[k] = b':';
+                    k += 1;
+                }
+                match h {
+                    How::Gt2 => {
+                        let d = &data[i][2 * j..2 * j + 2];
+                        let (a, b) = (GT_CHAR[d[0] as usize], GT_CHAR[d[1] as usize]);
+                        if a != 0 && b != 0 {
+                            buf[k..k + 3].copy_from_slice(&[a, if d[1] & 1 == 1 { b'|' } else { b'/' }, b]);
+                            k += 3;
+                        } else {
+                            out.extend_from_slice(&buf[..k]);
+                            k = 0;
+                            fmt_gt(out, &fmts[i].sample(j), false)?;
+                        }
+                    }
+                    _ => {
+                        let (n, t) = INT8_TEXT[data[i][j] as usize];
+                        buf[k..k + 4].copy_from_slice(&t);
+                        k += n as usize;
+                    }
+                }
+            }
+            out.extend_from_slice(&buf[..k]);
+        }
+        return Ok(());
+    }
     for j in 0..rec.n_sample() {
         out.push(b'\t');
         for (i, f) in fmts.iter().enumerate() {
@@ -142,6 +179,40 @@ pub(crate) fn format_samples(rec: &BcfRecord, hdr: &BcfHeader, out: &mut Vec<u8>
     }
     Ok(())
 }
+
+/// Each 8-bit FORMAT value as [`fmt_array1`] writes it: the length and
+/// the bytes (nothing for the vector end, `.` for missing, else the number).
+const INT8_TEXT: [(u8, [u8; 4]); 256] = {
+    let mut t = [(0u8, [0u8; 4]); 256];
+    let mut b = 0;
+    while b < 256 {
+        let x = b as u8 as i8 as i32;
+        t[b] = if x == INT8_END as i32 {
+            (0, [0; 4])
+        } else if x == INT8_MISSING as i32 {
+            (1, [b'.', 0, 0, 0])
+        } else {
+            let mut s = [0u8; 4];
+            let mut n = 0;
+            let mut v = x;
+            if v < 0 {
+                s[0] = b'-';
+                n = 1;
+                v = -v;
+            }
+            let digits = if v >= 100 { 3 } else if v >= 10 { 2 } else { 1 };
+            let mut d = digits;
+            while d > 0 {
+                s[n + d - 1] = b'0' + (v % 10) as u8;
+                v /= 10;
+                d -= 1;
+            }
+            ((n + digits) as u8, s)
+        };
+        b += 1;
+    }
+    t
+};
 
 /// How [`format_samples`] writes one FORMAT field's values.
 #[derive(Clone, Copy)]
@@ -173,12 +244,8 @@ fn fmt_gt2(out: &mut Vec<u8>, v: &Values) -> Result<()> {
 /// [`fmt_array1`] for one 8-bit integer.
 #[inline]
 fn fmt_int8(out: &mut Vec<u8>, v: &Values) {
-    match v.as_bytes()[0] as i8 {
-        x @ 0..=9 => out.push(b'0' + x as u8),
-        INT8_END => {}
-        INT8_MISSING => out.push(b'.'),
-        x => put_int(out, x),
-    }
+    let (n, t) = INT8_TEXT[v.as_bytes()[0] as usize];
+    out.extend_from_slice(&t[..n as usize]);
 }
 
 /// A GT value byte as text where that is one character (`.`, or alleles 0
