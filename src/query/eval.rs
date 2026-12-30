@@ -77,6 +77,16 @@ fn put_f6(out: &mut Vec<u8>, x: f64) {
     }
 }
 
+/// `a / b` as x86 computes it. An invalid division (inf/inf, 0/0) makes a
+/// new NaN: x86 sets its sign bit, so bcftools there prints `-nan`, but ARM
+/// (Apple silicon, aarch64 Linux) leaves it clear and prints `nan`. mmvt
+/// takes x86's, the platform its outputs are checked on, so that its output
+/// does not depend on the CPU. A NaN operand passes through as it is on both.
+fn div_x86(a: f64, b: f64) -> f64 {
+    let r = a / b;
+    if r.is_nan() && !a.is_nan() && !b.is_nan() { -f64::NAN } else { r }
+}
+
 /// Integers as `bcf_fmt_array` prints them (`.` for missing), or element
 /// `sub` (`.` if missing or past the end).
 fn put_ints(out: &mut Vec<u8>, v: &[Option<i32>], sub: i32) {
@@ -1029,13 +1039,13 @@ impl Query {
             let s = sum as f64;
             if j == rec.n_alleles() {
                 out.push(b' ');
-                put_f6(out, p(at(base)) / s);
+                put_f6(out, div_x86(p(at(base)), s));
                 out.extend_from_slice(b" 0 ");
-                put_f6(out, p(at(base + 1)) / s);
+                put_f6(out, div_x86(p(at(base + 1)), s));
             } else {
                 for k in 0..3 {
                     out.push(b' ');
-                    put_f6(out, p(at(base + k)) / s);
+                    put_f6(out, div_x86(p(at(base + k)), s));
                 }
             }
         }
@@ -1690,6 +1700,22 @@ fn add_dummies(hdr: &mut BcfHeader, line: &[u8]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// bcftools on x86 prints `-nan` for PL_TO_PROB3 of a missing PL
+    /// (inf/inf); on ARM the same division gives `nan`. mmvt gives x86's
+    /// everywhere (this failed on Apple silicon before div_x86).
+    #[test]
+    fn invalid_division_gives_x86s_nan_on_every_cpu() {
+        let inf = f64::INFINITY;
+        assert!(div_x86(inf, inf).is_nan() && div_x86(inf, inf).is_sign_negative());
+        assert!(div_x86(0.0, 0.0).is_sign_negative());
+        assert!(div_x86(f64::NAN, 1.0).is_nan() && div_x86(f64::NAN, 1.0).is_sign_positive());
+        assert!(div_x86(1.0, -f64::NAN).is_sign_negative());
+        assert_eq!(div_x86(1.0, 4.0), 0.25);
+        let mut out = Vec::new();
+        put_f6(&mut out, div_x86(inf, inf));
+        assert_eq!(out, b"-nan");
+    }
 
     #[test]
     fn put_small_prints_as_put_int() {

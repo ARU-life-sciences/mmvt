@@ -57,6 +57,8 @@ Some of bcftools' behaviour is easy to miss. mmvt copies it:
 - `%_GT_TO_HAP2` at a site where every GT is haploid reads each sample's second allele from the
   next sample's GT, and the last sample's from the next byte of the record (BCF-23): for GTs
   `0`, `1`, `0` and GT followed by DP it prints `0 1 1 0 0 7`.
+- `%_PL_TO_PROB3` of a missing PL divides infinity by infinity. bcftools on x86 prints `-nan`
+  and on ARM `nan` (the sign of a new NaN is the CPU's); mmvt prints `-nan` on every CPU.
 - `%TGT`, `%IUPACGT`, `%PBINOM` and `%_GT_TO_HAP` take the GT's ploidy and integer type from the
   record as htslib stores it (from BCF, the record's own; from VCF, the kept samples').
 - `%MASK` prints nothing; `%RSX` drops the ID's first two characters, whatever they are, and
