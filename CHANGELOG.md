@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (Hebestigma)
 
 - bcftools 1.25's filter expressions, with the same output byte for byte: `mmvt view -i/-e`,
   `mmvt query -i/-e` (records, and the samples `[...]` prints), `mmvt norm -i/-e` (the records
