@@ -22,23 +22,27 @@ mmvt norm -f hap1.fa calls.vcf.gz -o calls.norm.vcf.gz       # left-align and tr
 mmvt norm -m -any -f hap1.fa calls.vcf.gz -o split.vcf.gz    # split multiallelics, then realign
 mmvt view calls.vcf.gz -o calls.bcf                          # convert VCF to BCF
 mmvt view -s NA1,NA2 -v snps -c 1 calls.vcf.gz -o sub.bcf     # subset samples, filter records
+mmvt view -i 'QUAL>30 && INFO/DP>10' -W calls.vcf.gz -o pass.vcf.gz   # filter; write a .csi
 mmvt view -r chr1:1-100000,chr2 calls.vcf.gz                 # regions, through the .tbi or .csi
 mmvt query -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' calls.bcf   # print fields
+mmvt query -r chr1 -f '%POS\t%N_PASS(GT="alt")\n' calls.bcf  # count samples with an ALT
 mmvt sort unsorted.vcf.gz -o sorted.vcf.gz                   # sort; past -m 768M, temporary files
 mmvt concat chr1.bcf chr2.bcf -o all.bcf                     # join files of the same samples
 ```
 
 | Command | Writes what bcftools 1.25 writes for | Details |
 |---|---|---|
-| `norm` | `norm -f REF`, `-c e\|w\|x\|c\|C`, `-w`; `-m -\|+TYPE`, `-d`, `--old-rec-tag` (with or without `-f`) | `norm -h`, [norm_ops](docs/norm_ops.md) |
-| `view` | conversion; `-r`/`-R`; `-s`/`-S`, `-a`, `-A`, `-G`, `-v`/`-V`, `-m`/`-M`, `-c`/`-C`, `-q`/`-Q`, `-k`/`-n`, `-p`/`-P`, `-x`/`-X`, `-u`/`-U`, `-g`, `-f`, `-t`/`-T` | [view](docs/view.md), [regions](docs/regions.md) |
-| `query` | `-f FORMAT`, `-H`, `-l`, `-s`/`-S`, `-u`, `-N` | [query](docs/query.md) |
+| `norm` | `-f REF`, `-c e\|w\|x\|s\|c\|C`, `-w`, `-N`; `-a`, `-m -\|+TYPE`, `-d`, `--old-rec-tag`, `-S`; `-i`/`-e`; `-r`/`-R`/`-t`/`-T` | `norm -h`, [norm_ops](docs/norm_ops.md) |
+| `view` | conversion; `-r`/`-R`; `-s`/`-S`, `-a`, `-A`, `-G`, `-v`/`-V`, `-m`/`-M`, `-c`/`-C`, `-q`/`-Q`, `-k`/`-n`, `-p`/`-P`, `-x`/`-X`, `-u`/`-U`, `-g`, `-f`, `-i`/`-e`, `-t`/`-T` | [view](docs/view.md), [regions](docs/regions.md) |
+| `query` | `-f FORMAT` with its functions and `%N_PASS`, `-i`/`-e`, `-H`, `-l`, `-s`/`-S`, `-u`, `-N`, `-F`; `-r`/`-R`/`-t`/`-T`; several files, `-v` | [query](docs/query.md) |
 | `sort` | `-m`, `-T` | [sort](docs/sort.md) |
-| `concat` | files joined in order, `-f`, `-n` | [concat](docs/concat.md) |
+| `concat` | files joined in order, `-f`, `-n`; `-a`, `-d`/`-D`, `-r`/`-R`, `-G` | [concat](docs/concat.md) |
 
 Every command reads plain, gzip, BGZF or zstd VCF, or BCF, from a file or stdin. `-j` sets the
 threads, `-o` and `-O` the output as in bcftools, and `--no-provenance` stands for bcftools'
-`--no-version`. Logging is `--quiet` and `--verbose`; `-q` and `-v` are left to `view`, which uses
+`--no-version`. `-W`/`--write-index` on `view`, `norm`, `sort` and `concat` writes bcftools' CSI
+or tabix index with the output ([index](docs/index.md)). `-i`/`-e` take bcftools' filter
+expressions ([expressions](docs/expressions.md)). Logging is `--quiet` and `--verbose`; `-q` and `-v` are left to `view`, which uses
 them for bcftools' `--min-af` and `--types`.
 
 ### Library
@@ -58,7 +62,8 @@ while let Some(rec) = r.next()? {
 `Reader` reads VCF or BCF through one API, values as bcftools 1.25 reads them, on one thread or
 several in file order (`par_map`). `Header`, `Record` and `Writer` write VCF or BCF, normalised
 against a reference when given one. Each command is also a function: `normalise_file`,
-`normalise_ops`, `view::view_file`, `query_file`, `sort_file`, `concat_files`.
+`normalise_ops`, `view::view_file`, `query_file`, `sort_file`, `concat_files`. `expr::Filter`
+evaluates filter expressions, and `index::IndexBuilder` writes CSI and tabix indexes as htslib does.
 [docs/library.md](docs/library.md) has examples; API docs at [docs.rs/mmvt](https://docs.rs/mmvt).
 
 ## Output
@@ -66,7 +71,9 @@ against a reference when given one. Each command is also a function: `normalise_
 VCF 4.3 text to stdout, or to `-o FILE`. As in bcftools, the `-o` name decides the type when it
 says one: `.vcf` is plain, `.vcf.gz` or `.bgz` BGZF, `.bcf` BCF. `-O z`, `b` and `u` give BGZF VCF,
 BCF and uncompressed BCF; `z0` to `z9` and `b0` to `b9` set the level. Uncompressed BCF is
-bcftools' byte for byte, and compressed output the same once decompressed. `query` writes text.
+bcftools' byte for byte. Compressed output is cut into blocks as htslib cuts it, so it is bcftools'
+byte for byte when bcftools uses the same libdeflate (1.27), and the same once decompressed otherwise.
+`-W` writes `OUT.csi`, or `OUT.tbi` with `-W=tbi`, as bcftools names them. `query` writes text.
 Coordinates are 1-based, as in every VCF.
 
 A VCF or BCF written to a file carries a provenance line, `##mm={json}`, last among the `##` lines:
@@ -102,16 +109,19 @@ of memory and mmvt up to 300 MB on eight threads. `sort -m 4G` took 866 MB in bc
 1.2 GB in mmvt. Every output was bcftools' byte for byte, compressed ones once decompressed.
 
 Differential tests on generated data found no difference from bcftools beyond those documented.
-They ran 616,804 BCF checks, 622,858 for `norm -m`/`-d`, 384,000 for `view`'s filters, 241,572
-`query` formats and 57,206 `concat` runs (harnesses in `dev/README.md`).
+They ran 616,804 BCF checks, 622,858 for `norm -m`/`-d` and 980,246 for `norm -a`, `-c s` and
+regions. `view`'s filters had 384,000, `query` formats 241,572, `concat` 57,206 and indexes 91,009.
+Filter expressions had 304,800 cases plus bcftools' own 153 filter tests (harnesses in `dev/README.md`).
 
 ## Limitations
 
-- Not ported: `norm -a` (atomise) and `-c s` (fix REF); `-i`/`-e` expressions; `query`'s functions
-  (`%SUM` and the like) and its `-r`/`-R`; `concat -a`, `-d`, `--ligate`; regions in `norm` and `sort`.
-- Writes no index (`tabix -p vcf`, `mmbt index` or `bcftools index`); reads `.tbi` and `.csi` for regions.
-- A contig, INFO, FORMAT or FILTER name missing from the header is read as htslib reads it by
-  `norm -f` and plain `view`, but refused by `norm -m`/`-d` and `view`'s filters.
+- Not ported: `concat --ligate` (and `--ligate-force`, `--ligate-warn`, `-c`, `-q`); `norm -g` and
+  `--right-align`; `perl:` in expressions; indexing a finished file (use `bcftools index` or `tabix -p vcf`).
+- `-i`/`-e` follow bcftools 1.25 except where [expressions](docs/expressions.md) says (BCF-57 in
+  `view` and `norm`, BCF-58).
+- A contig, INFO, FORMAT or FILTER name missing from the header is read as htslib reads it by every
+  command. To BCF, mmvt adds the header lines htslib assumed, where bcftools fails or writes BCF it
+  can't read back ([undeclared](docs/undeclared.md)).
 - On VCF that htslib would reformat (float digits, odd header lines), `norm` keeps the input's bytes.
 - Error messages differ from bcftools', and the exit status on an error is 1, not 255.
 - bcftools 1.25 bugs met on the way are written up in `notes/bcftools_repros.md`: mmvt copies some,
@@ -136,7 +146,7 @@ They ran 616,804 BCF checks, 622,858 for `norm -m`/`-d`, 384,000 for `view`'s fi
   [doi:10.1093/bioinformatics/btv112](https://doi.org/10.1093/bioinformatics/btv112): the
   normalisation (left-aligned, parsimonious) that bcftools and mmvt follow.
 - [mmft](https://github.com/ARU-life-sciences/mmft) reads the reference;
-  [mmbt](https://github.com/ARU-life-sciences/mmbt) indexes the output.
+  [mmbt](https://github.com/ARU-life-sciences/mmbt) indexes finished files (`mmbt index`).
 
 ## Licence
 
