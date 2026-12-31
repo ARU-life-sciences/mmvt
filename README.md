@@ -2,7 +2,7 @@
 
 mmvt is a command-line tool and Rust library that reads and writes VCF 4.3 and BCF 2.2. It
 reimplements five bcftools 1.25 commands, `norm`, `view`, `query`, `sort` and `concat`, with the
-same output byte for byte. On eight threads it is about 3 to 13 times faster than bcftools on one.
+same output byte for byte. On eight threads it is about 4 to 13 times faster than bcftools on one.
 On one thread it is as fast as bcftools or up to 7 times faster.
 
 ## Install
@@ -86,7 +86,7 @@ done, 1 on an error and 2 for a wrong command line.
 
 ## Performance
 
-Wall seconds, medians of 3 runs. The data are random records on the *Abraxas grossulariata*
+Wall seconds, medians of 3 runs (6 to 30 for `view`). The data are random records on the *Abraxas grossulariata*
 assembly GCA_976010855.1 (549 Mb): 10,014,197 records with 2 samples (241 MB BGZF VCF), or 999,882
 with 100 samples.
 
@@ -95,8 +95,8 @@ with 100 samples.
 | `norm -f`, BGZF VCF | 31.5 | 6.0 | 2.4 |
 | `norm -m -any -f`, BGZF VCF | 35.6 | 13.7 | 3.9 |
 | `norm -d exact`, 20.2M records | 86.7 | 12.7 | 6.8 |
-| `view -s` 10 of 100 samples, BGZF VCF | 12.0 | 11.8 | 2.8 |
-| `view -r`, 1,000 regions, BGZF VCF | 1.00 | 0.97 | 0.36 |
+| `view -s` 10 of 100 samples, BGZF VCF | 10.4 | 6.1 | 1.7 |
+| `view -r`, 1,000 regions, BGZF VCF | 1.04 | 0.80 | 0.27 |
 | `query`, every field, 100 samples, BGZF VCF | 20.3 | 11.5 | 2.6 |
 | `query`, every field, 2 samples, BCF | 8.7 | 7.8 | 2.0 |
 | `sort -m 4G`, BGZF VCF | 44.5 | 24.1 | 6.2 |

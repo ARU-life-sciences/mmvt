@@ -81,7 +81,7 @@
   `-T`, streamed; `--targets-overlap`) as `bcftools norm` does, and also `-N`/`--no-realign[=N]`
   (realign only records shorter than N), `-S lex` (sort by alleles at a position) and bcftools'
   hidden `--do-not-normalize`, `--verbosity` and `--progress`. bcftools norm options mmvt lacks
-  (`-i`, `-e`, `-g`, `-W`, `--right-align`) are refused with an error rather than ignored.
+  (`-g`, `--right-align`) are refused with an error rather than ignored.
 - Three bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-65 (`-a` writes a
   Number=A or R String FORMAT value past its bytes: cut short, which mmvt copies, or an abort, where
   mmvt stops with an error), BCF-66 (`-a` adds missing values into AD and QS sums; copied) and
