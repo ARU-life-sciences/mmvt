@@ -166,14 +166,72 @@ view_file("calls.vcf.gz".as_ref(), "out.bcf".as_ref(), &opts)?;
   compared), `REGIONS=1` seeds 1,000 to 1,199 gave 48,000 checks and 0 differences (45,024
   compared), and `examples/fuzz_view` (debug assertions on) ran 160,000 corrupted inputs (8 seeds
   of 20,000) with 0 panics and 0 hangs.
+- With main merged in twice (names missing from the header and `--write-index` at 94b4e34, then
+  the `-i`/`-e` expressions at af95ebc), the same `view.sh` runs gave the same counts at both
+  (96,000 and 48,000 checks, 0 differences) and `fuzz_view` ran 160,000 inputs (16 seeds of
+  10,000) with 0 panics. At af95ebc, `dev/expr/fuzz_diff.sh` seeds 1 to 400 gave 74,000 cases
+  (`view -i`/`-e` and `query` on one and three threads, with regions, targets and several files)
+  and 0 differences, `dev/golden/undeclared_ops.sh` seeds 1 to 200 gave 80,557 checks and 0
+  differences, and `dev/index/fuzz_diff.sh` seeds 1 to 300 gave 35,732 checks and 0 differences
+  (4,810 of them `view`, 142 `view -G`, and more with names missing from the header).
 
 dev/README.md says how to run these.
 
 ## Speed
 
-One job on an 8-core node (job 909523, node-13-19): 999,882 random records with 100 samples on a
-549 Mb genome (`dev/bench/view.sh`), run three times in the job (mmvt 0.2.0, this branch at
-5852d3b, 0.2.0 again), in seconds of wall time, medians of every run (bcftools 9, 0.2.0 6, now 3).
+With main merged in (af95ebc: names missing from the header, `--write-index`, BGZF VCF compressed
+as htslib compresses it, `-i`/`-e`), one job on an 8-core node (job 920261, node-14-17): 999,882
+random records with 100 samples on a 549 Mb genome (`dev/bench/view.sh`), run six times in the job
+(0.2.0, main 71b3e1b, af95ebc, af95ebc, main, 0.2.0), in seconds of wall time, medians of every run
+(bcftools 18, each build 6). Input is BGZF VCF with plain VCF out, or BCF with `-O u` out. Every
+output had bcftools' bytes.
+
+| filter | input | bcftools | 0.2.0 `-j 1` | main `-j 1` | now `-j 1` | 0.2.0 `-j 8` | main `-j 8` | now `-j 8` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `-s` 10 of 100 samples | VCF | 10.44 | 10.64 | 10.92 | 6.06 | 2.67 | 2.66 | 1.67 |
+| `-s` 10 of 100 samples | BCF | 2.99 | 1.52 | 1.39 | 1.25 | 0.71 | 0.73 | 0.67 |
+| `-v snps -m2 -M2` | VCF | 13.19 | 15.04 | 14.38 | 6.62 | 3.42 | 3.36 | 1.79 |
+| `-v snps -m2 -M2` | BCF | 2.38 | 1.08 | 1.12 | 1.14 | 0.78 | 0.82 | 0.83 |
+| `-c 1` | VCF | 15.44 | 16.91 | 16.95 | 8.94 | 3.97 | 3.89 | 2.18 |
+| `-c 1` | BCF | 3.23 | 1.40 | 1.39 | 1.34 | 0.93 | 1.18 | 1.05 |
+
+At 8 threads mmvt held up to 294 MB of anonymous memory (`-c 1` on BCF; 0.2.0 204 MB, main
+279 MB). In the `-r`/`-R` benchmark of the same job (`dev/region/bench.sh`, 10,014,197 records with
+2 samples), 1,000 regions from BGZF VCF took 0.80 s at one thread and 0.27 s at eight, against
+1.04 s for bcftools and, for main, 1.38 s (1.03 s at least) and 0.34 s. Runs of every program on
+that benchmark fell into two modes about twofold apart, so the file
+(`dev/bench/results/2026-12-31-view-speed-merged-readme.tsv`) gives minimums beside the medians.
+
+Main's writer changes cost some speed where compression is most of the work. BGZF VCF output is
+now compressed as htslib compresses it (libdeflate level 7, in htslib's block cuts), so `-O z`
+gives bcftools' compressed bytes and not only its text. At one thread with 100 samples that took
+1.06 to 1.25 times as long as this branch before the merge, which leaves `-O z` at 0.46 to 0.59 of
+bcftools' time and 1.0 to 1.2 of 0.2.0's (BGZF VCF to BGZF VCF with no filter: 2.34 s, against
+4.47 s for bcftools and 1.95 s for 0.2.0). VCF input to BCF output that is not a regular file (a
+pipe, `/dev/null`) now holds its first 32 chunks before compressing them, so that names missing
+from the header can still be added to it; to `/dev/null` that cost up to 12% at one thread, and
+nothing to a file. On `view.sh`'s input, VCF to VCF and to BGZF VCF with `-s` and `-c 1`, the
+branch took the same time before and after the merge (13 alternating runs each, within 1%).
+`dev/bench/results/2026-12-31-view-speed-merged-writer.tsv` has these runs.
+
+The close cases of the matrix (the 31 below) and eight `view -i` cases ran again on the merged
+build (job 920262, 9 runs each; the closest 19 again in job 921675, 21 runs; one thread, output to
+`/dev/null`; `dev/bench/results/2026-12-31-view-speed-merged-close.tsv`). Every output of af95ebc
+and of main had bcftools' bytes, and for `-O z` and `-O b` its compressed bytes too. mmvt beat
+bcftools in every case (the 19 by the fastest of 21 runs) but the `-r` query from BCF to `-O u`
+(0.04 s against 0.03 s, start-up as before). By medians two more were level with it: the `-r` query
+from BGZF VCF to `-O u` (0.26 s against 0.24 s, in runs where wall time ran far above CPU time;
+fastest runs 0.12 and 0.16 s), and `-i 'QUAL>30 && INFO/DP>10'` from BCF to VCF on 2 samples (0.80
+s against 0.75 s; fastest 0.63 and 0.72 s), where a profile puts about a quarter of mmvt's time in
+evaluating the expression (`src/expr`). The other `-i` cases took 0.35 to 0.99 of bcftools' time
+and 0.31 to 1.00 of main's. Against 0.2.0 the cases behind are those with `-O z` output (the level
+7 above: `-a` on 100 samples 2.08 to 2.16 s against 1.68 to 1.71 s, fastest runs) and VCF to BCF
+with `-c 1` on 2 samples to `/dev/null` (1.55 s against 1.36 s), which the hold above slows.
+
+Before main was merged in, one job on an 8-core node (job 909523, node-13-19): 999,882 random
+records with 100 samples on a 549 Mb genome (`dev/bench/view.sh`), run three times in the job (mmvt
+0.2.0, this branch at 5852d3b, 0.2.0 again), in seconds of wall time, medians of every run
+(bcftools 9, 0.2.0 6, now 3).
 Input is BGZF VCF with plain VCF out, or BCF with `-O u` out.
 
 | filter | input | bcftools | 0.2.0 `-j 1` | now `-j 1` | 0.2.0 `-j 8` | now `-j 8` |
