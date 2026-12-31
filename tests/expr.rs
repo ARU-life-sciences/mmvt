@@ -720,8 +720,10 @@ fn values_bcftools_has_not_set_are_errors() {
 /// BCF-57: bcftools makes N_MISSING and F_MISSING site values at the first
 /// record with GT, and a value computed from a FORMAT field per-sample at
 /// the first record where it has values, and keeps both so from then on.
-/// mmvt refuses the first at a record without GT, and treats the second as
-/// bcftools does once it has had values (bcftools differs before that).
+/// mmvt refuses the first at a record without GT. query copies the second
+/// (its records go through one state in order until the samples settle);
+/// view and norm treat the value throughout as bcftools does once it has
+/// had values.
 #[test]
 fn bcf_57_per_sample_state_set_at_first_values() {
     let f = write(
@@ -740,9 +742,47 @@ fn bcf_57_per_sample_state_set_at_first_values() {
              chr1\t30\t.\tA\tC,G\t.\t.\tAF=.,0.5\tDP\t3\t4\n"
         ),
     );
-    // bcftools 1.25 also prints 10 (A B): INFO/DP*FMT/DP has had no values
-    // yet, so it compares it as a site value
-    assert_eq!(ok(&query(&["-i", "INFO/DP*FMT/DP!=AF", "-f", "%POS [%SAMPLE ]\n"], &g)), "20 A B \n");
+    // INFO/DP*FMT/DP has had no values at 10, so bcftools compares it as a
+    // site value there, and 10 passes; 30, with the same values, does not
+    let e = "INFO/DP*FMT/DP!=AF";
+    let fmt = "%POS [%SAMPLE ]\n";
+    assert_eq!(ok(&query(&["-i", e, "-f", fmt], &g)), "10 A B \n20 A B \n");
+    assert_eq!(ok(&query(&["-j", "3", "--chunk-bytes", "100", "-i", e, "-f", fmt], &g)), "10 A B \n20 A B \n");
+    assert_eq!(ok(&query(&["-e", e, "-f", fmt], &g)), "30 A B \n");
+    // the first record -t keeps is the first the filter sees
+    assert_eq!(ok(&query(&["-t", "chr1:25-40", "-i", e, "-f", fmt], &g)), "30 A B \n");
+    assert_eq!(ok(&query(&["-t", "chr1:15-40", "-i", e, "-f", fmt], &g)), "20 A B \n");
+    // view keeps the samples bcftools works out at the first record with
+    // values from the start (bcftools 1.25 prints 10 as well)
+    let o = mmvt().args(["view", "--quiet", "--no-provenance", "-i", e]).arg(&g).output().unwrap();
+    let pos: Vec<String> = ok(&o).lines().filter(|l| !l.starts_with('#')).map(|l| l.split('\t').nth(1).unwrap().to_string()).collect();
+    assert_eq!(pos, ["20"]);
+}
+
+/// BCF-54 through query: a format with no FORMAT field makes htslib read a
+/// VCF record without its samples (vcfquery.c's max_unpack), so AC, AN,
+/// AF, MAC and MAF have no genotypes to count where INFO/AC or INFO/AN is
+/// absent, and bcftools 1.25 dies of SIGFPE; mmvt stops with an error. A
+/// format with a FORMAT field reads the genotypes.
+#[test]
+fn bcf_54_query_without_format_fields_reads_no_genotypes() {
+    let f = write(
+        "bcf54q.vcf",
+        "##fileformat=VCFv4.2
+##contig=<ID=1>
+##INFO=<ID=AC,Number=A,Type=Integer,Description=\"c\">
+##INFO=<ID=AN,Number=1,Type=Integer,Description=\"n\">
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB
+1\t10\t.\tA\tC\t.\t.\tAC=1;AN=4\tGT\t0/1\t0/0
+1\t20\t.\tA\tC\t.\t.\t.\tGT\t0/1\t1/1
+",
+    );
+    let o = query(&["-i", "MAF>0.1", "-f", "%POS\n"], &f);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(text(&o.stdout), "10\n");
+    assert!(text(&o.stderr).contains("bcftools 1.25 crashes here"), "{}", text(&o.stderr));
+    assert_eq!(ok(&query(&["-i", "MAF>0.1", "-f", "%POS [%GT]\n"], &f)), "10 0/10/0\n20 0/11/1\n");
 }
 
 /// BCF-58: a filter that does not see every record gets each record's own

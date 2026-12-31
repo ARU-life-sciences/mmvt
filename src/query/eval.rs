@@ -872,7 +872,7 @@ impl Query {
 
     /// The first eight columns of a VCF line, encoded into `st.bcf`
     /// against the header without samples (`st.hdr0`).
-    fn encode_site(&self, rec: &RecordView<'_>, st: &mut QueryState) -> Result<()> {
+    pub(super) fn encode_site(&self, rec: &RecordView<'_>, st: &mut QueryState) -> Result<()> {
         if st.hdr0.is_none() {
             st.hdr0 = Some(BcfHeader::parse(&self.with_samples(&rec.header().to_bytes(), &[]))?);
         }

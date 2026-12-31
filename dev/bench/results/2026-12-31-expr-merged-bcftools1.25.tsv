@@ -1,0 +1,81 @@
+# job 918679, node-11-3-2 (8 cores; load average 51 to 54 at the end: a shared, busy node), 2026-12-31; bcftools 1.25 (htslib 1.25); mmvt at the commit that adds this file: the filter expressions branch with main 2ad2c47 merged (norm ops, undeclared names, query regions and files, --write-index), dev/bench/expr.sh
+# reference: Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1); inputs from examples/bench_vcf, GT:DP:GQ per sample, INFO DP and AF
+# 2 samples: 1,995,983 records, BGZF and BCF; 100 samples: 199,953 records (BCF from bcftools view -Ob)
+# view site = view -i 'QUAL>30 && INFO/DP>10'; view per sample = view -i 'FMT/DP>10 & GT="het"'; query -i = query -i 'GT="alt"' -f '%CHROM\t%POS[\t%SAMPLE]\n'
+# query functions = query -f '%CHROM\t%POS\t%SUM(FMT/DP)\t%N_PASS(GT="het")\n'; norm -m- -i = norm -m- -i 'TYPE="snp"'; norm -f -i = norm -f ref.fa -i 'TYPE="snp"' (norm's ops path since the merge); view and norm write plain VCF; all output to /dev/null
+# outputs: bcftools, mmvt -j 1 and mmvt -j 8 give the same md5 for all 24 input/command pairs
+# medians of 3 runs, wall and CPU (user + system) seconds, peak RSS in MB from /usr/bin/time (norm -f counts the memory-mapped reference, about 530 MB); every run is in 2026-12-31-expr-merged-bcftools1.25.times.tsv
+# noisy: an earlier run of the same script on the merged build before the last query fixes (job 915578, node of the same kind) gave bcftools 4.43 s for "2 samples, BGZF, query -i" (2.49 here) and 1.94 s for "100 samples, BCF, query -i" (1.24 here), so single-thread differences within about 2x are noise
+run	wall_s_median	cpu_s_median	peak_rss_mb_median
+2 samples, BGZF, view site: bcftools	4.55	4.55	4
+2 samples, BGZF, view site: mmvt -j 1	3.65	4.08	12
+2 samples, BGZF, view site: mmvt -j 8	0.86	6.52	86
+2 samples, BGZF, view per sample: bcftools	5.32	3.17	4
+2 samples, BGZF, view per sample: mmvt -j 1	3.64	4.21	12
+2 samples, BGZF, view per sample: mmvt -j 8	0.97	6.78	84
+2 samples, BGZF, query -i: bcftools	2.49	2.45	4
+2 samples, BGZF, query -i: mmvt -j 1	3.09	3.64	11
+2 samples, BGZF, query -i: mmvt -j 8	0.80	5.98	80
+2 samples, BGZF, query functions: bcftools	3.33	2.90	4
+2 samples, BGZF, query functions: mmvt -j 1	3.66	4.22	11
+2 samples, BGZF, query functions: mmvt -j 8	0.98	7.47	80
+2 samples, BGZF, norm -m- -i: bcftools	3.80	3.75	5
+2 samples, BGZF, norm -m- -i: mmvt -j 1	4.81	3.63	13
+2 samples, BGZF, norm -m- -i: mmvt -j 8	0.97	5.75	104
+2 samples, BGZF, norm -f -i: bcftools	3.86	3.85	5
+2 samples, BGZF, norm -f -i: mmvt -j 1	3.42	3.84	541
+2 samples, BGZF, norm -f -i: mmvt -j 8	0.85	6.18	609
+2 samples, BCF, view site: bcftools	1.51	1.50	4
+2 samples, BCF, view site: mmvt -j 1	2.23	2.31	13
+2 samples, BCF, view site: mmvt -j 8	0.49	3.44	88
+2 samples, BCF, view per sample: bcftools	1.74	1.61	4
+2 samples, BCF, view per sample: mmvt -j 1	2.87	2.40	12
+2 samples, BCF, view per sample: mmvt -j 8	0.56	3.89	89
+2 samples, BCF, query -i: bcftools	2.23	1.33	4
+2 samples, BCF, query -i: mmvt -j 1	1.44	1.94	12
+2 samples, BCF, query -i: mmvt -j 8	0.64	3.60	81
+2 samples, BCF, query functions: bcftools	1.48	1.41	4
+2 samples, BCF, query functions: mmvt -j 1	1.87	2.25	12
+2 samples, BCF, query functions: mmvt -j 8	0.58	4.24	81
+2 samples, BCF, norm -m- -i: bcftools	2.76	2.37	4
+2 samples, BCF, norm -m- -i: mmvt -j 1	2.23	2.74	16
+2 samples, BCF, norm -m- -i: mmvt -j 8	0.62	3.78	161
+2 samples, BCF, norm -f -i: bcftools	2.54	2.54	5
+2 samples, BCF, norm -f -i: mmvt -j 1	2.68	3.28	545
+2 samples, BCF, norm -f -i: mmvt -j 8	0.69	4.56	665
+100 samples, BGZF, view site: bcftools	3.00	2.89	4
+100 samples, BGZF, view site: mmvt -j 1	4.57	4.70	12
+100 samples, BGZF, view site: mmvt -j 8	0.97	6.50	82
+100 samples, BGZF, view per sample: bcftools	4.50	4.01	4
+100 samples, BGZF, view per sample: mmvt -j 1	7.08	6.55	12
+100 samples, BGZF, view per sample: mmvt -j 8	1.56	9.46	83
+100 samples, BGZF, query -i: bcftools	4.83	3.62	4
+100 samples, BGZF, query -i: mmvt -j 1	3.68	4.37	11
+100 samples, BGZF, query -i: mmvt -j 8	0.91	6.81	73
+100 samples, BGZF, query functions: bcftools	2.86	2.84	4
+100 samples, BGZF, query functions: mmvt -j 1	5.96	5.10	11
+100 samples, BGZF, query functions: mmvt -j 8	1.23	6.94	71
+100 samples, BGZF, norm -m- -i: bcftools	7.16	4.36	5
+100 samples, BGZF, norm -m- -i: mmvt -j 1	2.45	3.15	12
+100 samples, BGZF, norm -m- -i: mmvt -j 8	0.68	4.86	79
+100 samples, BGZF, norm -f -i: bcftools	3.41	3.37	5
+100 samples, BGZF, norm -f -i: mmvt -j 1	2.89	3.29	541
+100 samples, BGZF, norm -f -i: mmvt -j 8	0.70	5.11	596
+100 samples, BCF, view site: bcftools	3.29	1.42	4
+100 samples, BCF, view site: mmvt -j 1	1.67	2.00	17
+100 samples, BCF, view site: mmvt -j 8	0.43	3.07	94
+100 samples, BCF, view per sample: bcftools	2.51	2.29	4
+100 samples, BCF, view per sample: mmvt -j 1	5.74	4.20	16
+100 samples, BCF, view per sample: mmvt -j 8	0.88	6.03	95
+100 samples, BCF, query -i: bcftools	1.24	1.18	4
+100 samples, BCF, query -i: mmvt -j 1	2.17	2.28	15
+100 samples, BCF, query -i: mmvt -j 8	0.46	3.28	78
+100 samples, BCF, query functions: bcftools	1.44	1.26	4
+100 samples, BCF, query functions: mmvt -j 1	2.03	2.33	14
+100 samples, BCF, query functions: mmvt -j 8	0.52	3.45	71
+100 samples, BCF, norm -m- -i: bcftools	1.41	1.39	5
+100 samples, BCF, norm -m- -i: mmvt -j 1	1.99	2.27	19
+100 samples, BCF, norm -m- -i: mmvt -j 8	0.48	3.30	113
+100 samples, BCF, norm -f -i: bcftools	1.74	1.55	5
+100 samples, BCF, norm -f -i: mmvt -j 1	1.79	2.25	549
+100 samples, BCF, norm -f -i: mmvt -j 8	0.56	3.44	634

@@ -68,6 +68,13 @@ pub(crate) struct FState {
     /// any had (convert.c's `dat->nval`, kept from record to record)
     pub cache: Vec<(bool, Vec<f64>, usize)>,
     pub warnings: Vec<String>,
+    /// whether the expressions follow bcftools record by record
+    /// ([`Filter::state_in_order`]): for the state that sees every record
+    /// in order
+    pub in_order: bool,
+    /// whether, after the last record, each expression's samples are
+    /// those it keeps from then on ([`Filter::settled`])
+    pub settled: bool,
 }
 
 fn compile(exprs: &[String], hdr: &BcfHeader, main: bool) -> Result<Vec<Filter>> {
@@ -135,6 +142,12 @@ impl Filters {
         self.text.flt.iter().fold(0, |u, f| u | f.max_unpack())
     }
 
+    /// Whether an expression's samples depend on the records tested
+    /// before ([`Filter::needs_order`]).
+    pub(super) fn needs_order(&self) -> bool {
+        self.text.flt.iter().any(|f| f.needs_order())
+    }
+
     /// The expressions as compiled for `rec`'s file.
     fn bound(&self, rec: &RecordView<'_>) -> Result<&Bound> {
         let Some(b) = &rec.meta.bcf else { return Ok(&self.text) };
@@ -169,7 +182,17 @@ impl Query {
             self.cut(&r, st);
             return Ok(());
         }
-        let none = self.encode(rec, st)?;
+        // vcfquery.c sets the reader's max_unpack to the format's and the
+        // filters': without FORMAT, htslib stops a VCF line after INFO and
+        // the record has no samples (and filter.c then divides by zero
+        // counting genotypes for AC/AN/AF/MAC/MAF where INFO/AC or INFO/AN
+        // is absent)
+        let none = if self.reads_fmt {
+            self.encode(rec, st)?
+        } else {
+            self.encode_site(rec, st)?;
+            true
+        };
         let hdr = if none { st.hdr0.as_ref() } else { st.hdr.as_ref() }.expect("made by encode");
         if cut_bcf && !none {
             let bcf = std::mem::take(&mut st.bcf);
@@ -202,7 +225,7 @@ impl Query {
         let bound = fl.bound(rec)?;
         let QueryState { hdr, hdr0, fs, .. } = st;
         if fs.fst.is_empty() {
-            fs.fst = bound.flt.iter().map(|f| f.state()).collect();
+            fs.fst = bound.flt.iter().map(|f| if fs.in_order { f.state_in_order() } else { f.state() }).collect();
         }
         let file_hdr;
         let (raw, h): (&[u8], &BcfHeader) = match fs.at {
@@ -219,6 +242,9 @@ impl Query {
         let fst = &mut fs.fst[k];
         let pass = bound.flt[k].test(&r, h, fst).map_err(|e| rec.err(format_args!("{e:#}")))?;
         fs.warnings.extend(fst.take_warnings());
+        if fs.in_order {
+            fs.settled = bound.flt.iter().zip(&fs.fst).all(|(f, s)| f.settled(s));
+        }
         Ok(pass)
     }
 

@@ -105,13 +105,22 @@ bcftools plugins.
   field (BCF-51), the same functions in `query` formats, and `TAG=@file` of an INFO string, which
   crashes if no earlier record had the tag (BCF-52). mmvt can't copy this: with `-j`, a thread
   doesn't see the record before its first.
-- **Per-sample or not is fixed when the expression is compiled.** bcftools decides at run time
-  whether a value computed from FORMAT fields (`FMT/DP*INFO/DP`, `SMPL_MEAN(FMT/DP)-INFO/XI`) is
-  per-sample, at the first record where its operands have values, and keeps that; before such a
-  record it compares the value as a site value, which can select other records and samples
-  (BCF-57). mmvt treats it throughout as bcftools does once it has had values. This matters when
-  a tag the value is computed from is absent from the first records, and in every record for a
-  value that never has values, such as `INFO/DP[1]*FMT/DP` when INFO/DP has one value.
+- **In view and norm, per-sample or not is fixed when the expression is compiled.** bcftools
+  decides at run time whether a value computed from FORMAT fields (`FMT/DP*INFO/DP`,
+  `SMPL_MEAN(FMT/DP)-INFO/XI`) is per-sample, at the first record where its operands have values,
+  and keeps that; before such a record it compares the value as a site value, which can select
+  other records and samples (BCF-57). `query` copies this: it reads the records through one filter
+  state, in order, until every such value has the samples it keeps (usually after the first
+  record), and on all threads from there; with `-r`/`-t` that starts at the first record they
+  keep. `view` and `norm` treat the value throughout as bcftools does once it has had values, which
+  can select other records where a tag the value is computed from is absent from the first
+  records, or for a value that never has values, such as `INFO/DP[1]*FMT/DP` when INFO/DP has
+  one value; it takes a sample subscript, as in `FMT/DP[0]*INFO/DP`, for the record to be selected
+  differently.
+- **query reads a VCF record without its samples when nothing reads FORMAT,** as htslib does with
+  bcftools' `max_unpack`: AC, AN, AF, MAC and MAF then count no genotypes where INFO/AC or INFO/AN
+  is absent, and mmvt stops where bcftools 1.25 dies of SIGFPE (BCF-54). Printing a FORMAT field
+  (`%POS [%GT]`) reads the samples.
 - **AC, AN, AF, MAC and MAF are each record's own.** bcftools keeps the counts it made by the
   record's address in memory, so a filter that doesn't see every record can get an earlier
   record's: `view -i` after `-m`, `-M`, `-k`, `-n`, `-v` or `-V` (`view -v snps -i 'MAF>0.05'`),
@@ -135,28 +144,37 @@ The bugs are written up in `notes/bcftools_repros.md`, each with a test named af
 - `tests/expr.rs`: 95 expressions on a fixture of every kind of record and value, through `query
   -i` (records) and `query -e` (samples), the functions, `-F`, `-H`, `-s`, `view` with `-s` and
   `-G`, and `norm -m-`, each against bcftools 1.25's output; norm's filter with `-a`, `-m+`, `-S
-  lex`, `-c s`, `-N` and `-t`; query's on two files, with `-r`, `-t` and `-v`; and BCF-50 to BCF-59.
+  lex`, `-c s`, `-N` and `-t`; query's on two files, with `-r`, `-t` and `-v`; and BCF-50 to BCF-59
+  (BCF-54 also through a query format without FORMAT fields, BCF-57 as query copies it).
 - `dev/expr/bcftools_suite.py`: the 153 filter and function cases of bcftools' own `test/test.pl`
   (`test_vcf_query` and `test_vcf_view` cases with `-i`, `-e` or a function), on each case's VCF
   and BCF: 306 runs, 300 the same, 6 failing in both, none different.
 - `dev/expr/fuzz_diff.sh`: random VCF and BCF files (`examples/expr_gen.rs`) and random
   expressions and query formats, through `view -i/-e` and `query` of both tools, mmvt on one and
-  three threads; see dev/README.md. At 54613fc, 1,600 files (16 LSF tasks of 100 seeds, 120
-  records each) gave 216,000 cases: 149,274 the same, 60,341 failing in both at the same
-  record, 3,900 where bcftools crashed and mmvt stopped with an error, 2,485 refused by mmvt
-  (bcftools reads values it has not set), and none different.
+  three threads, and each expression and format once more in a random `-r`, `-t`, two-file or `-v`
+  case; see dev/README.md. After main's merge (norm ops, undeclared names, query regions and
+  files, `--write-index`), 480 files (16 LSF tasks of 30 seeds, 120 records each) gave 88,800
+  cases: 61,420 the same, 24,843 failing in both at the same record, 1,517 where bcftools crashed
+  and mmvt stopped with an error, 1,020 refused by mmvt (bcftools reads values it has not set),
+  and none different. Their first run found the two query fixes above (BCF-54 without FORMAT
+  fields, 20 cases; BCF-57, 2). At 54613fc, before the regional cases, 1,600 files gave 216,000
+  cases and none different.
 - `dev/golden/norm_m.sh` runs `norm -i/-e` with `-m`, `-d`, `-f -c`, `--old-rec-tag` and
-  `-c C` against bcftools.
+  `-c C` against bcftools (seeds 1 to 150: 138,744 checks, none different), `dev/golden/norm_a.sh`
+  with `-a`, `-c s`, `-N`, `-S lex` and regions (seeds 1 to 300: 389,730 checks, none different),
+  `dev/golden/undeclared_ops.sh` on records with names missing from the header (seeds 1 to 200:
+  80,557 checks, none different), and `dev/index/fuzz_diff.sh` with `--write-index`.
 
 ## Speed
 
 `dev/bench/expr.sh` times bcftools against mmvt on 2 million random records with 2 samples and
 200,000 with 100, as BGZF and BCF, with a site expression and a per-sample one in `view -i`,
-`query -i`, query's functions with `%N_PASS`, and `norm -m- -i`
-(dev/bench/results/2026-12-30-expr-bcftools1.25.tsv, one LSF job on an 8-core node). Every output
-is bcftools' byte for byte, at `-j 1` and `-j 8`. On one thread mmvt takes 0.45 to 1.64 times
-bcftools' wall time (median of the 20 pairs about 1.1); the node was busy, and the same rows in an
-earlier run differed by up to twofold. On 8 threads it is 2.6 to 9.1 times faster than bcftools,
-which has no threads for these commands. Peak memory is 11 to 17 MB on one thread and 70 to 153
-MB on 8 (bcftools: 3 to 5 MB). With a filter, mmvt reads each VCF record whole as bcftools does,
+`query -i`, query's functions with `%N_PASS`, `norm -m- -i` and `norm -f -i`
+(dev/bench/results/2026-12-31-expr-merged-bcftools1.25.tsv, one LSF job on an 8-core node, after
+main's merge). Every output is bcftools' byte for byte, at `-j 1` and `-j 8`. On one thread mmvt
+takes 0.34 to 2.29 times bcftools' wall time (median of the 24 pairs about 1.2); the node was busy,
+and bcftools' own times for the same rows in an earlier run differed by up to 1.8 times. On 8
+threads it is 2.3 to 10.5 times faster than bcftools, which has no threads for these commands.
+Peak memory is 11 to 19 MB on one thread and 71 to 161 MB on 8 (bcftools: 4 to 5 MB); `norm -f`
+counts the memory-mapped reference, 541 to 665 MB. With a filter, mmvt reads each VCF record whole as bcftools does,
 so `query -i` does not get the speed-up that `query` without one has (docs/query.md).

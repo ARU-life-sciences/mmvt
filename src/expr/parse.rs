@@ -369,6 +369,10 @@ pub(crate) struct Parsed {
     /// whether it reads AC, AN, AF, MAC or MAF that filter.c counts
     /// (`filters_cache_AC_stats`), not an INFO tag of that name
     pub counts: bool,
+    /// whether filter.c works out some token's samples only at a record
+    /// where both operands have values, so that the shapes depend on the
+    /// records before (see [`reshape`](super::eval::reshape))
+    pub order: bool,
 }
 
 /// `filters_next_token`: the type of the token at `*p` (moving `*p` past
@@ -1283,12 +1287,12 @@ pub(crate) fn parse(hdr: &BcfHeader, expr: &[u8]) -> Result<Parsed> {
         t.func = Some(f);
         t.t = TOK_FUNC;
     }
-    shapes(&mut out);
+    let order = shapes(&mut out);
     let unpack = 1 | if init.flt { 2 } else { 0 } | if init.info { 4 } else { 0 } | if init.fmt { 8 } else { 0 };
     let counts = out.iter().any(|t| {
         matches!(t.setter, Some(Setter::Ac | Setter::An | Setter::Af | Setter::Mac | Setter::Maf))
     });
-    Ok(Parsed { toks: out, fmt: init.fmt, unpack, comma_warning, counts })
+    Ok(Parsed { toks: out, fmt: init.fmt, unpack, comma_warning, counts, order })
 }
 
 /// The pass after the shunting-yard loop. Returns whether the warning
@@ -1537,8 +1541,13 @@ fn post_pass(init: &Init, out: &mut [Tok]) -> Result<bool> {
 /// operands' samples (`tok_init_samples`), a comparison of two per-sample
 /// values only the samples both use, and the per-sample functions those of
 /// their argument. filter.c works these out at the first record that
-/// reaches each token, and keeps them.
-fn shapes(toks: &mut [Tok]) {
+/// reaches each token, and keeps them; but an arithmetic result's at the
+/// first record where both operands have values (VECTOR_ARITHMETICS), and
+/// a comparison of two per-sample values drops the samples either leaves
+/// out only at such a record (CMP_VECTORS). Returns whether the expression
+/// has such a token, whose shapes then depend on the records before.
+fn shapes(toks: &mut [Tok]) -> bool {
+    let mut order = false;
     let mut stack: Vec<usize> = Vec::new();
     for i in 0..toks.len() {
         let t = toks[i].t;
@@ -1553,7 +1562,7 @@ fn shapes(toks: &mut [Tok]) {
                 _ => 1,
             };
             if stack.len() < nargs.max(1) {
-                return;
+                return order;
             }
             let base = stack.len() - nargs.max(1);
             let a = stack[base];
@@ -1590,13 +1599,15 @@ fn shapes(toks: &mut [Tok]) {
             continue;
         }
         if stack.len() < 2 {
-            return;
+            return order;
         }
         let b = stack.pop().expect("two");
         let a = stack.pop().expect("two");
         let (ta, tb) = (&toks[a], &toks[b]);
         let (ns, us) = if matches!(t, TOK_ADD | TOK_SUB | TOK_MULT | TOK_DIV | TOK_MODULO) {
-            union(ta, tb)
+            let (ns, us) = union(ta, tb);
+            order |= ns > 0;
+            (ns, us)
         } else if toks[i].comparator.is_some() {
             (0, None)
         } else if let Some(c) = tb.comparator.or(ta.comparator) {
@@ -1623,13 +1634,9 @@ fn shapes(toks: &mut [Tok]) {
             // leaves out (when both have values, and from then on)
             let (ns, mut us) = union(ta, tb);
             if ta.nsamples > 0 && tb.nsamples > 0 && ta.nsamples == tb.nsamples
-                && let (Some(u), Some(x), Some(y)) = (us.as_mut(), ta.usmpl.as_ref(), tb.usmpl.as_ref())
+                && let Some(u) = us.as_mut()
             {
-                for s in 0..u.len() {
-                    if x.get(s).is_none_or(|&v| v == 0) || y.get(s).is_none_or(|&v| v == 0) {
-                        u[s] = 0;
-                    }
-                }
+                order |= drop_unshared(u, ta, tb);
             }
             (ns, us)
         };
@@ -1637,10 +1644,26 @@ fn shapes(toks: &mut [Tok]) {
         toks[i].usmpl = us;
         stack.push(i);
     }
+    order
+}
+
+/// CMP_VECTORS on two per-sample values: the samples either operand
+/// leaves out are left out of the result, `u`, from then on. Returns
+/// whether that changed any.
+pub(crate) fn drop_unshared(u: &mut [u8], a: &Tok, b: &Tok) -> bool {
+    let used = |t: &Tok, s: usize| t.usmpl.as_ref().is_some_and(|x| x.get(s).is_some_and(|&v| v != 0));
+    let mut changed = false;
+    for s in 0..u.len() {
+        if u[s] != 0 && (!used(a, s) || !used(b, s)) {
+            u[s] = 0;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// `tok_init_samples` for a result made from `a` and `b`.
-fn union(a: &Tok, b: &Tok) -> (usize, Option<Vec<u8>>) {
+pub(crate) fn union(a: &Tok, b: &Tok) -> (usize, Option<Vec<u8>>) {
     if a.nsamples == 0 && b.nsamples == 0 {
         return (0, None);
     }

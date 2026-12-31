@@ -919,6 +919,7 @@ fn run(p: &mut Prepared, threads: usize, out: &mut Box<dyn Write>, sum: &mut Que
     let unpack = q.unpack();
     let r = &mut p.r;
     let mut st = q.state();
+    st.fs.in_order = true;
     let mut buf = Vec::new();
     // FORMAT tags the header lacks: decided by the first records
     if !q.undef_fmt.is_empty() && !q.samples.is_empty() && !q.allow_undef {
@@ -963,9 +964,37 @@ fn run(p: &mut Prepared, threads: usize, out: &mut Box<dyn Write>, sum: &mut Que
         out.write_all(&buf)?;
         res?;
     }
+    // bcftools works out the samples of some parts of an expression record
+    // by record (Filter::needs_order): the records go through one state in
+    // order until every part has those it keeps from then on, the same in
+    // every state
+    let order = q.fl.as_ref().is_some_and(|f| f.needs_order());
+    if order && !q.seq {
+        let mut buf = Vec::new();
+        let mut res: Result<()> = Ok(());
+        while !st.fs.settled {
+            let Some(rec) = r.next()? else { break };
+            let pass = match targets {
+                Some(t) => q.in_targets(&rec, &mut st, t, unpack),
+                None => Ok(true),
+            };
+            match pass.and_then(|p| if p { q.write(&rec, &mut st, &mut buf).map(|()| 1) } else { Ok(0) }) {
+                Ok(i) => sum.records += i,
+                Err(e) => {
+                    res = Err(e);
+                    break;
+                }
+            }
+        }
+        warn(st.take_warnings());
+        out.write_all(&buf)?;
+        res?;
+    }
     // an expression in [...] keeps state from record to record (convert.c's
-    // value count): one worker, the one that read the first records
-    let states: Vec<QueryState> = if q.seq { vec![st] } else { (0..threads).map(|_| q.state()).collect() };
+    // value count): one worker, the one that read the first records; and so
+    // does a filter whose samples have not settled
+    let seq = q.seq || (order && !st.fs.settled);
+    let states: Vec<QueryState> = if seq { vec![st] } else { (0..threads).map(|_| q.state()).collect() };
     let n = &mut sum.records;
     r.par_chunks(
         states,

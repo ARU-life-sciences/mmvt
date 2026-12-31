@@ -1474,7 +1474,12 @@ When the header lacks INFO/AC or INFO/AN, `filters_cache_AC_stats()` counts alle
 genotypes, starting with `int ngt1 = ngt/line->n_sample;` (`filter.c:1488` at 1.25). In a file
 with no samples `n_sample` is 0, and the integer division kills bcftools with SIGFPE. So `-i
 'AF>0.1'` on a sites-only VCF without AC and AN crashes instead of finding no values (or saying
-why). Suggested fix: return -1 (no values) when `line->n_sample` is 0.
+why). `query` gets there on a file with samples too: vcfquery.c sets the reader's `max_unpack` to
+what the format and the expression read (`vcfquery.c:104-110`), and htslib leaves `n_sample` at 0
+for a VCF line it reads without FORMAT, so `bcftools query -i 'MAF>0.1' -f '%POS\n'` on a VCF
+with genotypes, whose header has INFO/AC and AN, crashes at the first record without them (a
+format with a FORMAT field, such as `%POS [%GT]`, reads the genotypes). Suggested fix: return -1
+(no values) when `line->n_sample` is 0.
 
 ```bash
 d=$(mktemp -d); cd "$d"
@@ -1644,10 +1649,11 @@ exit 0
 Expected: `20 A B` both times; and 20 alone from c.vcf, as for record 30, which has the same values
 as record 10 and is not printed.
 
-Reproduced: **yes** (1.25). Upstream: none. mmvt sets these when it compiles the expression, as
-bcftools has them once the value has had values; for `N_MISSING` and `F_MISSING` at a record
-without FORMAT/GT it stops with an error, since bcftools' answer depends on the records before
-(`docs/divergences.md`).
+Reproduced: **yes** (1.25). Upstream: none. mmvt's `query` copies the arithmetic case: it reads
+records through one filter state in order until each value has the samples it keeps, then on all
+threads. `view` and `norm` set them when they compile the expression, as bcftools has them once
+the value has had values (`docs/divergences.md`). For `N_MISSING` and `F_MISSING` at a record
+without FORMAT/GT mmvt stops with an error, since bcftools' answer depends on the records before.
 
 ---
 

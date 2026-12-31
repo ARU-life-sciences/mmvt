@@ -63,6 +63,7 @@ pub struct Filter {
     names: Vec<Vec<u8>>,
     comma_warning: bool,
     counts: bool,
+    order: bool,
 }
 
 /// A thread's working state for [`Filter::test`], and the result of the
@@ -93,6 +94,7 @@ impl Filter {
             names: hdr.samples().to_vec(),
             comma_warning: p.comma_warning,
             counts: p.counts,
+            order: p.order,
         })
     }
 
@@ -135,6 +137,40 @@ impl Filter {
     pub fn state(&self) -> FilterState {
         let fns = if self.fmt { self.names.len() } else { 0 };
         FilterState { st: eval::State::new(&self.toks, fns), top: 0, pass: false }
+    }
+
+    /// Whether the samples bcftools works out for some part of the
+    /// expression depend on the records tested before: an arithmetic
+    /// operation on FORMAT values takes them only at the first record
+    /// where both operands have values, and until then is one value for
+    /// the site (filter.c's VECTOR_ARITHMETICS); a comparison of two
+    /// per-sample values that read different samples leaves samples out
+    /// only from such a record. [`Filter::state`] tests every record as if
+    /// that had happened before it; [`Filter::state_in_order`] gives
+    /// bcftools' results to a caller that tests every record in order with
+    /// one state.
+    pub fn needs_order(&self) -> bool {
+        self.order
+    }
+
+    /// A state that follows bcftools from the first record tested, for a
+    /// caller that tests every record in order with it (see
+    /// [`Filter::needs_order`]); the same as [`Filter::state`] for an
+    /// expression that does not need that.
+    pub fn state_in_order(&self) -> FilterState {
+        if !self.order {
+            return self.state();
+        }
+        let fns = if self.fmt { self.names.len() } else { 0 };
+        FilterState { st: eval::State::in_order(&self.toks, fns), top: 0, pass: false }
+    }
+
+    /// Whether `st` has come to the samples [`Filter::state`] starts
+    /// with, and so gives the same results as such a state from here on
+    /// (the samples bcftools works out only change towards those).
+    pub fn settled(&self, st: &FilterState) -> bool {
+        let d = &st.st.dyn_toks;
+        d.is_empty() || d.iter().zip(&self.toks).all(|(a, b)| a.nsamples == b.nsamples && a.usmpl == b.usmpl)
     }
 
     fn prog(&self) -> eval::Prog<'_> {

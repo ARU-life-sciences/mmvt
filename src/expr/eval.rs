@@ -136,6 +136,11 @@ pub(crate) struct State {
     pub(crate) warnings: Vec<String>,
     warned_alleles: bool,
     warned_index: bool,
+    /// The tokens with the samples filter.c has worked out so far, for an
+    /// expression whose shapes depend on the records before
+    /// ([`reshape`]); empty to use the compiled ones, which are the shapes
+    /// once every token has been through such a record.
+    pub(crate) dyn_toks: Vec<Tok>,
 }
 
 /// What an evaluation needs besides the state: the compiled expression and
@@ -529,6 +534,25 @@ impl State {
         State { vals: toks.iter().map(|_| Val { pass: vec![0; fns], ..Val::default() }).collect(), ..State::default() }
     }
 
+    /// A state that works out the samples of each token as filter.c does,
+    /// record by record ([`reshape`]): before the first record only the
+    /// tags have samples.
+    pub(crate) fn in_order(toks: &[Tok], fns: usize) -> State {
+        let mut st = State::new(toks, fns);
+        st.dyn_toks = toks
+            .iter()
+            .map(|t| {
+                let mut t = t.clone();
+                if t.t != TOK_VAL {
+                    t.nsamples = 0;
+                    t.usmpl = None;
+                }
+                t
+            })
+            .collect();
+        st
+    }
+
     /// Every token as it starts a record.
     fn begin(&mut self, toks: &[Tok]) {
         for (v, t) in self.vals.iter_mut().zip(toks) {
@@ -628,7 +652,8 @@ impl State {
         if ns == 0 {
             bail!(
                 "AC, AN, AF, MAC and MAF need INFO/AC and INFO/AN or genotypes, and the record at {} has neither \
-                 (bcftools 1.25 crashes here)",
+                 (bcftools 1.25 crashes here; query reads no genotypes from VCF unless its format or \
+                 expressions read a FORMAT field)",
                 cx.at()
             );
         }
@@ -713,10 +738,137 @@ impl State {
 
 /// `filter_test`: whether the record passes, with each sample's result in
 /// the top token's `pass` when the expression reads FORMAT.
-pub(crate) fn run(p: &Prog, cx: &Ctx, st: &mut State) -> Result<(bool, usize)> {
-    let toks = p.toks;
-    st.begin(toks);
-    for i in 0..toks.len() {
+pub(crate) fn run(p0: &Prog, cx: &Ctx, st: &mut State) -> Result<(bool, usize)> {
+    let mut own = std::mem::take(&mut st.dyn_toks);
+    let r = run_with(p0, &mut own, cx, st);
+    st.dyn_toks = own;
+    r
+}
+
+/// The samples of the token about to run, `i`, as filter.c works them out
+/// at this record from its operands' (on top of the stack): an arithmetic
+/// result's (`tok_init_samples` in VECTOR_ARITHMETICS) only if both
+/// operands have values, a comparison's and a logical operation's always,
+/// but only the first time an operand has samples; the per-sample
+/// functions take their argument's. A comparison of two per-sample values
+/// that both have values leaves out, from then on, the samples either
+/// operand leaves out. Before a record where both operands of an
+/// arithmetic operation on FORMAT values have values, its result is one
+/// value for the site, and so may be what it is compared with.
+fn reshape(st: &State, own: &mut [Tok], i: usize) {
+    let t = &own[i];
+    let n = st.stack.len();
+    if let Some(f) = t.func {
+        let nargs = match f {
+            Func::Or | Func::And => 2,
+            Func::Binom | Func::Fisher => t.nargs,
+            _ => 1,
+        };
+        if n < nargs.max(1) {
+            return;
+        }
+        let a = st.stack[n - nargs.max(1)];
+        match f {
+            Func::Or | Func::And => init_samples(own, a, st.stack[n - 1], i),
+            Func::SMax
+            | Func::SMin
+            | Func::SAvg
+            | Func::SMedian
+            | Func::SStdev
+            | Func::SSum
+            | Func::SCount
+            | Func::Binom
+            | Func::Fisher => {
+                if own[a].nsamples > 0 {
+                    own[i].nsamples = own[a].nsamples;
+                    own[i].usmpl = own[a].usmpl.clone();
+                }
+            }
+            Func::Abs => {
+                let ns = own[a].nsamples;
+                own[i].nsamples = ns;
+                if let Some(u) = &own[a].usmpl {
+                    own[i].usmpl = Some(u[..ns.min(u.len())].to_vec());
+                }
+            }
+            Func::Phred => {
+                let ns = own[a].nsamples;
+                own[i].nsamples = ns;
+                if own[i].usmpl.is_none() {
+                    own[i].usmpl = Some(own[a].usmpl.as_ref().map_or(Vec::new(), |u| u[..ns.min(u.len())].to_vec()));
+                }
+            }
+            _ => {}
+        }
+        return;
+    }
+    if n < 2 {
+        return;
+    }
+    let (a, b) = (st.stack[n - 2], st.stack[n - 1]);
+    let has = |k: usize| st.vals[k].nvalues > 0;
+    if matches!(t.t, TOK_ADD | TOK_SUB | TOK_MULT | TOK_DIV | TOK_MODULO) {
+        if has(a) && has(b) {
+            init_samples(own, a, b, i);
+        }
+        return;
+    }
+    if t.comparator.is_some() {
+        return;
+    }
+    let (ta, tb) = (&own[a], &own[b]);
+    if let Some(c) = tb.comparator.or(ta.comparator) {
+        if matches!(c, Cmp::StringHash) {
+            let other = if tb.comparator.is_some() {
+                if ta.hash.is_some() { b } else { a }
+            } else if tb.hash.is_some() {
+                a
+            } else {
+                b
+            };
+            if own[other].nsamples > 0 {
+                init_samples(own, a, b, i);
+            }
+        }
+        return;
+    }
+    let (sa, sb) = (ta.is_str_eval(), tb.is_str_eval());
+    if sa && sb {
+        init_samples(own, a, b, i);
+        return;
+    }
+    if sa || sb {
+        return;
+    }
+    init_samples(own, a, b, i);
+    let (ta, tb) = (&own[a], &own[b]);
+    if has(a) && has(b) && ta.nsamples > 0 && tb.nsamples > 0 && ta.nsamples == tb.nsamples {
+        let mut u = own[i].usmpl.take().unwrap_or_default();
+        super::parse::drop_unshared(&mut u, &own[a], &own[b]);
+        own[i].usmpl = Some(u);
+    }
+}
+
+/// `tok_init_samples`: the result `r` takes the union of its operands'
+/// samples the first time either has samples, and keeps it.
+fn init_samples(own: &mut [Tok], a: usize, b: usize, r: usize) {
+    if own[r].nsamples > 0 || (own[a].nsamples == 0 && own[b].nsamples == 0) {
+        return;
+    }
+    let (ns, us) = super::parse::union(&own[a], &own[b]);
+    own[r].nsamples = ns;
+    own[r].usmpl = us;
+}
+
+fn run_with(p0: &Prog, own: &mut [Tok], cx: &Ctx, st: &mut State) -> Result<(bool, usize)> {
+    let dynamic = !own.is_empty();
+    st.begin(p0.toks);
+    for i in 0..p0.toks.len() {
+        if dynamic && p0.toks[i].t != TOK_VAL {
+            reshape(st, own, i);
+        }
+        let p = &Prog { toks: if dynamic { &*own } else { p0.toks }, text: p0.text, fmt: p0.fmt, names: p0.names };
+        let toks = p.toks;
         let t = &toks[i];
         if t.t == TOK_VAL {
             let mut v = std::mem::take(&mut st.vals[i]);
@@ -754,11 +906,12 @@ pub(crate) fn run(p: &Prog, cx: &Ctx, st: &mut State) -> Result<(bool, usize)> {
         st.stack[n - 2] = i;
     }
     if st.stack.len() != 1 {
-        bail!("Error occurred while processing the filter \"{}\" (2:{})", p.text, st.stack.len());
+        bail!("Error occurred while processing the filter \"{}\" (2:{})", p0.text, st.stack.len());
     }
     let top = st.stack[0];
     let v = &mut st.vals[top];
-    if p.fmt && toks[top].nsamples == 0 {
+    let toks: &[Tok] = if dynamic { own } else { p0.toks };
+    if p0.fmt && toks[top].nsamples == 0 {
         let ps = v.pass_site as u8;
         v.pass.fill(ps);
     }
