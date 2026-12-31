@@ -45,6 +45,9 @@ pub(crate) struct Incoming<'a> {
     pub als: &'a [u8],
     /// its span for an index ([`RecordOut::span`]), None to read the text's
     pub span: Option<(i64, i64)>,
+    /// `-i`/`-e` left it as it is: written as it is, not joined or
+    /// dropped as a duplicate (bcftools' `pass` 0)
+    pub filtered: bool,
 }
 
 #[derive(Default)]
@@ -59,6 +62,7 @@ struct Slot {
     case_changed: bool,
     als: Vec<u8>,
     span: Option<(i64, i64)>,
+    filtered: bool,
 }
 
 /// See the [module docs](self).
@@ -177,6 +181,7 @@ impl OpsBuffer {
         s.als.clear();
         s.als.extend_from_slice(r.als);
         s.span = r.span;
+        s.filtered = r.filtered;
         self.q.push_back(s);
         let mut j = self.q.len() - 1;
         while j > 0 {
@@ -282,6 +287,10 @@ impl OpsBuffer {
         let mut prev_type = 0u8;
         for _ in 0..n {
             let s = self.q.pop_front().expect("n is within the buffer");
+            if s.filtered {
+                self.write_slot(s, out)?;
+                continue;
+            }
             if self.merge.is_some() {
                 if self.mrows.len() > self.mrows_first {
                     let f = &self.mrows[self.mrows_first];

@@ -190,6 +190,8 @@ pub struct Stats {
     /// T and N), and the records made from them
     pub atomized: u64,
     pub atoms: u64,
+    /// records `-i`/`-e` left as they are (bcftools' "skipped")
+    pub filtered: u64,
 }
 
 impl std::ops::AddAssign for Stats {
@@ -213,6 +215,7 @@ impl std::ops::AddAssign for Stats {
         self.dup_fixed += o.dup_fixed;
         self.atomized += o.atomized;
         self.atoms += o.atoms;
+        self.filtered += o.filtered;
     }
 }
 

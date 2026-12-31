@@ -183,6 +183,8 @@ struct Ctx<'a> {
     /// `-t`/`-T`, and the header's facts to work a line's length out
     targets: Option<&'a Targets>,
     facts: Facts,
+    /// `-i`/`-e`, and whether it is `-e`
+    filter: Option<&'a (crate::expr::Filter, bool)>,
 }
 
 /// How a record comes to [`Worker::finish`]: which steps are still to
@@ -251,6 +253,9 @@ struct Item {
     /// split's); None reads it from the text
     span: Option<(i64, i64)>,
     pend: Pend,
+    /// `-i`/`-e` left it as it is: the buffer writes it as it is, not
+    /// joined or dropped as a duplicate
+    filtered: bool,
 }
 
 struct Done {
@@ -287,6 +292,9 @@ struct Worker {
     abuilt: Vec<Built>,
     fasta: Vec<u8>,
     stats: Stats,
+    /// `-i`/`-e`: the expression's state, and its warnings
+    flt: Option<crate::expr::FilterState>,
+    flt_warnings: Vec<String>,
 }
 
 /// A worker's counts and warnings before a line, to put back when the line
@@ -296,6 +304,7 @@ struct Mark {
     stats: Stats,
     norm: Option<(Stats, usize)>,
     split_warnings: usize,
+    flt_warnings: usize,
 }
 
 impl Worker {
@@ -304,6 +313,7 @@ impl Worker {
             stats: self.stats,
             norm: self.norm.as_ref().map(|n| (n.stats, n.warnings.len())),
             split_warnings: self.cx.warnings.len(),
+            flt_warnings: self.flt_warnings.len(),
         }
     }
 
@@ -314,6 +324,7 @@ impl Worker {
             n.warnings.truncate(warnings);
         }
         self.cx.warnings.truncate(m.split_warnings);
+        self.flt_warnings.truncate(m.flt_warnings);
     }
 }
 
@@ -850,6 +861,89 @@ impl Worker {
     }
 
     /// Whether `-m -` splits the record on this VCF line.
+    /// `-i`/`-e` on a record (read with `cx.hdr`): whether bcftools goes on
+    /// to normalise it. A record it leaves out is not set from the
+    /// reference, realigned, split, decomposed or cased, but still sorted
+    /// into the buffer (bcftools' `filter_pass` 0).
+    fn filter_keeps(&mut self, cx: &Ctx, rec: &BcfRecord) -> Result<bool> {
+        let Some(f) = cx.filter else { return Ok(true) };
+        let keep = crate::run::filter_keeps(f, rec, cx.hdr, &mut self.flt, &mut self.flt_warnings)?;
+        if !keep {
+            self.stats.filtered += 1;
+        }
+        Ok(keep)
+    }
+
+    /// `-i`/`-e` on a VCF line: None if it uses a name `cx.hdr` lacks (the
+    /// sink tests it, against its header).
+    fn filter_line(&mut self, cx: &Ctx, line: &[u8]) -> Result<Option<bool>> {
+        if cx.filter.is_none() {
+            return Ok(Some(true));
+        }
+        let mut src = std::mem::take(&mut self.src);
+        src.clear();
+        let r = match self.enc.encode(cx.hdr, line, &mut src) {
+            Err(e) if e.is::<Undeclared>() => Ok(None),
+            r => r.with_context(|| at(line)).and_then(|_| {
+                let rec = BcfRecord::parse(&src, cx.hdr).with_context(|| at(line))?;
+                self.filter_keeps(cx, &rec).map(Some)
+            }),
+        };
+        self.src = src;
+        r
+    }
+
+    /// A record `-i`/`-e` left as it is, added to `d` as it was read: the
+    /// VCF line `text` (`from` a line), or the BCF record `from` (`text`
+    /// its VCF line when VCF is written).
+    fn pass_over(&mut self, cx: &Ctx, text: &[u8], from: From, d: &mut Done) -> Result<bool> {
+        let mut item = Item { in_out: true, filtered: true, check: true, ..Item::default() };
+        if cx.lex {
+            // its alleles, for -S lex: bcftools sorts it into the buffer too
+            let s = d.aux.len();
+            let mut push = |a: &[u8]| {
+                d.aux.extend(a.iter().map(u8::to_ascii_lowercase));
+                d.aux.push(0);
+            };
+            match &from {
+                From::Bcf(rec, _) => rec.alleles().for_each(&mut push),
+                From::Line(..) => {
+                    let (c, _) = cols(text)?;
+                    let alts: &[u8] = if c[4] == b"." { b"" } else { c[4] };
+                    std::iter::once(c[3]).chain(alts.split(|&b| b == b',').filter(|_| !alts.is_empty())).for_each(&mut push);
+                }
+            }
+            item.als = (s, d.aux.len());
+        }
+        let start = d.out.len();
+        match from {
+            From::Bcf(rec, rlen) => {
+                item.pos0 = rec.pos();
+                if cx.to_bcf {
+                    d.out.extend_from_slice(rec.raw());
+                } else {
+                    d.out.extend_from_slice(text);
+                    // bcftools keeps the rlen it read
+                    item.span = Some((rec.pos(), rec.pos() + rlen));
+                }
+                (item.start, item.end) = (start, d.out.len());
+            }
+            From::Line(s, e) => {
+                let (c, _) = cols(text)?;
+                item.pos0 = parse_i64(c[1]).map(|p| p - 1).unwrap_or(0);
+                if cx.to_bcf {
+                    // tested, so it uses no name this copy of the header lacks
+                    self.enc.encode(cx.hdr, text, &mut d.out).with_context(|| at(text))?;
+                    (item.start, item.end) = (start, d.out.len());
+                } else {
+                    (item.start, item.end, item.in_out) = (s, e, false);
+                }
+            }
+        }
+        d.items.push(item);
+        Ok(true)
+    }
+
     fn split_candidate(cx: &Ctx, line: &[u8]) -> Result<bool> {
         if cx.split.is_none() {
             return Ok(false);
@@ -895,6 +989,15 @@ impl Worker {
                 }
                 self.stats.total += 1;
                 before = Some(self.mark());
+                match self.filter_line(cx, line)? {
+                    Some(true) => {}
+                    Some(false) => return self.pass_over(cx, line, From::Line(s, s + line.len()), &mut d),
+                    // a name this copy of the header lacks: the sink tests it
+                    None => {
+                        d.items.push(Item { start: s, end: s + line.len(), pend: Pend::Line, ..Item::default() });
+                        return Ok(false);
+                    }
+                }
                 if Self::split_candidate(cx, line)? {
                     let mut src = std::mem::take(&mut self.src);
                     src.clear();
@@ -965,6 +1068,14 @@ impl Worker {
                     return Ok(false);
                 }
                 self.stats.total += 1;
+                if !self.filter_keeps(cx, &rec).with_context(|| at_bcf(&rec, hdr))? {
+                    let mut text = std::mem::take(&mut self.text);
+                    text.clear();
+                    let r = if cx.to_bcf { Ok(()) } else { format_record(&rec, hdr, &mut text) }
+                        .and_then(|_| self.pass_over(cx, &text, From::Bcf(&rec, rec.rlen()), &mut d));
+                    self.text = text;
+                    return r.with_context(|| at_bcf(&rec, hdr));
+                }
                 if Self::splits(cx, rec.alleles(), rec.n_allele()) {
                     self.split(cx, &rec, &mut d).with_context(|| at_bcf(&rec, hdr))
                 } else {
@@ -1131,6 +1242,9 @@ pub fn normalise_ops(
         }
         None => None,
     };
+    // -i/-e, against the header as bcftools has it when it compiles them:
+    // the input's, with --old-rec-tag's line
+    let filter = crate::run::norm_filter(&hdr, opts)?;
     let keep_sum = if ops.keep_sum_ad {
         match hdr.tag_id(b"AD") {
             Some(i) => Some(i),
@@ -1147,7 +1261,7 @@ pub fn normalise_ops(
         Some(Multiallelics::Join(c)) => Some(c),
         _ => None,
     };
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = filter.iter().filter_map(|f| f.0.comma_warning()).map(str::to_string).collect();
     if split.is_some()
         && let Some(id) = hdr.tag_id(b"SVLEN")
         && hdr.info(id).is_none_or(|d| d.number != crate::bcf::TagNumber::A)
@@ -1238,6 +1352,7 @@ pub fn normalise_ops(
         lex: ops.sort_lex,
         targets: ops.targets.as_ref(),
         facts,
+        filter: filter.as_ref(),
     };
     let new_worker = |norm| Worker {
         norm,
@@ -1255,6 +1370,8 @@ pub fn normalise_ops(
         abuilt: Vec::new(),
         fasta: Vec::new(),
         stats: Stats::default(),
+        flt: None,
+        flt_warnings: Vec::new(),
     };
     let mut workers = Vec::with_capacity(threads);
     // the sink sets the case of joined records itself
@@ -1378,8 +1495,26 @@ pub fn normalise_ops(
                             let mut cx = cxr.clone();
                             cx.hdr = h;
                             // split, or (a line that met the name in -c s or
-                            // -a) finished from the start, as a worker would
-                            let kept = if Worker::split_candidate(&cx, line)? {
+                            // -a) finished from the start, as a worker would;
+                            // or left as it is by -i/-e
+                            let pass = match cx.filter {
+                                Some(_) => {
+                                    let rec = BcfRecord::parse(&src, h).with_context(|| at(line))?;
+                                    sink_worker.filter_keeps(&cx, &rec).with_context(|| at(line))?
+                                }
+                                None => true,
+                            };
+                            let kept = if !pass {
+                                sd.chunk.clear();
+                                sd.chunk.extend_from_slice(line);
+                                if cx.to_bcf {
+                                    // as encoded against the sink's header
+                                    let rec = BcfRecord::parse(&src, h)?;
+                                    sink_worker.pass_over(&cx, &[], From::Bcf(&rec, rec.rlen()), &mut sd)?
+                                } else {
+                                    sink_worker.pass_over(&cx, line, From::Line(0, line.len()), &mut sd)?
+                                }
+                            } else if Worker::split_candidate(&cx, line)? {
                                 let rec = BcfRecord::parse(&src, h)?;
                                 sink_worker.split(&cx, &rec, &mut sd).with_context(|| at(line))?
                             } else {
@@ -1455,9 +1590,11 @@ pub fn normalise_ops(
             (s.total, s.split) = (own.total, own.split);
             (s.ref_checked, s.ref_swapped, s.ref_set, s.dup_fixed) = (own.ref_checked, own.ref_swapped, own.ref_set, own.dup_fixed);
             (s.atomized, s.atoms) = (own.atomized, own.atoms);
+            s.filtered = own.filtered;
             warnings.extend(n.warnings);
         }
         warnings.extend(w.cx.warnings);
+        warnings.extend(w.flt_warnings);
         norm += s;
     }
     if dropped > 0 {
@@ -1476,6 +1613,7 @@ pub fn normalise_ops(
         bail!("{what}: {msg}");
     }
     undeclared.append(&mut buf.firsts);
+    let warnings = crate::run::once_each(warnings);
     Ok(Summary { records: buf.written, norm, out_of_order: buf.out_of_order, warnings, path, undeclared })
 }
 
@@ -1562,6 +1700,7 @@ fn insert(buf: &mut OpsBuffer, d: &Done, it: &Item, to_bcf: bool, chrom: &mut Ve
         &rec[..memchr::memchr(b'\t', rec).unwrap_or(rec.len())]
     };
     buf.insert(Incoming {
+        filtered: it.filtered,
         chrom: name,
         pos0: it.pos0,
         out: rec,

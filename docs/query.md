@@ -42,8 +42,15 @@ The format language is convert.c's (bcftools 1.25):
 - `\n`, `\t` and the other backslash escapes; a newline is added to a format without one
   unless `-N`.
 
-Not supported: `-i/-e` filters, `%N_PASS(...)` and the expression functions (`%SUM(...)` and the
-rest). mmvt says so and exits 1 rather than print something else.
+Filters and expressions (docs/expressions.md):
+
+- `-i EXPR`, `-e EXPR`: print the records that pass (or fail) the expression, and when it reads
+  FORMAT fields, only the samples that pass (or fail) in `[...]`;
+- `-F STR` (`--print-filtered`): print the samples that don't pass too, with STR for each field;
+- `%N_PASS(EXPR)`: the number of samples that pass;
+- the functions: `%SUM(TAG)`, `%MAX`, `%MIN`, `%AVG`, `%MEDIAN`, `%STDEV`, `%COUNT`, `%ABS`,
+  `%PHRED`, `%strlen`, `%BINOM` and the rest, per record outside `[...]` and per sample inside
+  (`%sSUM(FMT/AD)`, `%SMPL_MAX(FMT/AD)`).
 
 ## Regions, targets and several files
 

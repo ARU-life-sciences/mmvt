@@ -89,6 +89,13 @@ pub struct FilterArgs {
     /// none)
     #[arg(short = 'f', long = "apply-filters", value_name = "LIST")]
     apply_filters: Option<String>,
+    /// Only records for which the expression is true, e.g. 'QUAL>30 &&
+    /// FMT/DP[*]>10' (bcftools' filter expressions: docs/expressions.md)
+    #[arg(short = 'i', long = "include", value_name = "EXPR", allow_hyphen_values = true, conflicts_with = "exclude")]
+    include: Option<String>,
+    /// Only records for which the expression is false
+    #[arg(short = 'e', long = "exclude", value_name = "EXPR", allow_hyphen_values = true)]
+    exclude: Option<String>,
     /// Only records in these targets (chr, chr:pos, chr:beg-end, chr:beg-,
     /// comma-separated); ^ first leaves them out. Read as a stream: no index
     #[arg(short = 't', long = "targets", value_name = "[^]LIST", allow_hyphen_values = true, conflicts_with = "targets_file")]
@@ -173,6 +180,8 @@ impl FilterArgs {
             uncalled: keep(self.uncalled, self.exclude_uncalled),
             genotype: self.genotype.as_deref().map(GtSelect::parse).transpose()?,
             apply_filters: self.apply_filters.clone(),
+            include_expr: self.include.clone(),
+            exclude_expr: self.exclude.clone(),
             targets,
             ..ViewOpts::default()
         };

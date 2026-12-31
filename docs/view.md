@@ -51,6 +51,9 @@ mmvt view -T ^blacklist.bed --targets-overlap record calls.vcf.gz
   `bcf_all_phased`).
 - `-g [^]hom|het|miss`: records where some sample has a homozygous, heterozygous or missing
   genotype; with `^`, records where no sample has one.
+- `-i EXPR`, `-e EXPR`: only records that pass, or leave out records that pass, a bcftools filter
+  expression (docs/expressions.md). The expression sees the whole record, all samples included,
+  before `-s`/`-S` subset them.
 
 Allele counts come from INFO/AC and INFO/AN when the record has both, and from the genotypes
 otherwise (htslib's `bcf_calc_ac`). After `-s` or `-S` they are counted again from the genotypes of
@@ -84,7 +87,7 @@ because bcftools then reads it through the index, with different column rules.
   INFO, as htslib's `bcf_update_info` does. After `-s` or `-S`, a record without FORMAT/GT keeps
   its AC and AN.
 - **The order of the steps** is bcftools 1.25's: the targets and `-f` while reading; then `-m`/`-M`,
-  `-k`/`-n`, `-v`/`-V`; counting alleles; `-s`/`-S` and counting again; `-x`/`-X`; `-g`; the `-c`,
+  `-k`/`-n`, `-v`/`-V`; `-i`/`-e`; counting alleles; `-s`/`-S` and counting again; `-x`/`-X`; `-g`; the `-c`,
   `-C`, `-q` and `-Q` thresholds; `-u`/`-U`; AC and AN written; `-a`; `-A`; `-p`/`-P`; and `-G` last.
   So `-c 1 -a` tests the count before the ALTs are trimmed, and `-p` sees the genotypes of the
   samples kept.
@@ -106,7 +109,7 @@ because bcftools then reads it through the index, with different column rules.
   has no `-V` for the version (use `mmvt --version`).
 - **Errors** have mmvt's messages and exit status 1 (2 for clashing options), not 255. The
   messages for unknown samples are bcftools'.
-- **Not supported:** `-i`/`-e` expressions, `-h`, `-H`,
+- **Not supported:** `-h`, `-H`,
   `--with-header`, `-l` (use `-O z0`..`z9` or `-O b0`..`b9`), `--threads` (use `-j`), and a
   targets file read through its index. `-W`/`--write-index` is supported (docs/index.md).
 - **A contig, FILTER, INFO or FORMAT name missing from the header** is read as htslib reads it,

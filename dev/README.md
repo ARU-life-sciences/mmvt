@@ -116,9 +116,11 @@ BCFTOOLS=/path/to/bcftools-1.25/bcftools MMVT=target/release/mmvt GEN=target/rel
 Each seed makes a set with `gen_multi --undeclared` (INFO, FORMAT and FILTER names and a contig
 missing from the header, each first used part way through the file, in records to split, join and
 drop) and runs 28 `norm` cases (`-m`, `-d`, `--old-rec-tag`, `-f` with `-c w`, `wx` and `s`, `-a`
-alone and with `-m`, `-d`, `--atom-overlaps .` and `--old-rec-tag`, `-t`), plain
-`view` and 22 `view` filter and subset cases, `sort`, `concat` and two `query` formats on it, VCF
-and BCF out. Where bcftools succeeds, VCF out must be its bytes and BCF out its records byte for
+alone and with `-m`, `-d`, `--atom-overlaps .` and `--old-rec-tag`, `-t`) and 7 with `-i`/`-e` (8 with
+samples), plain `view` and 22 `view` filter and subset cases and 5 with `-i`/`-e` (9 with samples;
+some naming a FILTER or
+INFO name the header lacks, which both tools refuse), `sort`, `concat` and two `query` formats on
+it, alone and with five `-i`/`-e` expressions, VCF and BCF out. Where bcftools succeeds, VCF out must be its bytes and BCF out its records byte for
 byte, with its header plus the lines htslib assumes for the names the records written use
 (`undeclared.py bcfcmp`). Where bcftools fails, mmvt must fail too, except norm to VCF and view to
 BCF, which write; then bcftools must read mmvt's BCF back to mmvt's VCF. `-j 1` and `-j 3` with 4
@@ -300,10 +302,10 @@ Each seed makes two inputs with `examples/gen_multi --atom` (MNPs and complex al
 share or overlap changes, `*`, symbolic alleles, N, ALTs equal to REF, REF bases that differ from
 the reference, AD and QS to sum, Number=A/R/G/1/2/./0 fields, GT haploid to tetraploid, 0 to 5
 samples), one of them with `--odd` (wrong value counts, bad REF; bcftools often stops). Each runs
-under 58 option sets (10 of them with regions or targets) with VCF and BCF in (BGZF VCF with `.tbi`
+under 76 option sets (14 of them with regions or targets, 18 with `-i`/`-e`) with VCF and BCF in (BGZF VCF with `.tbi`
 and BCF with `.csi` where `-r` or `-R` is given), and is checked for the same exit status, the
 record named when both stop, VCF out at 1 and 8 threads, BCF out (`-O u`) and the summary counts
-(with `-c s`, the REF/ALT counts). Where bcftools is killed by a signal and mmvt succeeds the run is
+(with `-c s`, the REF/ALT counts; with `-i`/`-e`, the records left as they are). Where bcftools is killed by a signal and mmvt succeeds the run is
 counted apart (CRASH lines): bcftools corrupting its heap (BCF-65, BCF-67), which the clean set
 mostly avoids. Seeds 1 to 1000 (50 jobs of 20 seeds, 7 to 23 minutes each, job 907614): 980,246
 checks, 0 differ; 59,742 option sets stop in both tools at the same record, and in 76 runs bcftools
@@ -376,6 +378,41 @@ records with 2 samples, 1M with 100; BGZF and BCF), with the GT-only format and 
 medians of 3 runs, and each output's md5 against bcftools'. Results:
 `bench/results/*query*.tsv`.
 
+## expr/: filter expressions against bcftools
+
+```sh
+cargo build --release --bin mmvt --example expr_gen
+# copy mmvt, expr_gen and bcftools 1.25 into BIN, then as an LSF array:
+bq -a 1-16 -m 2G -t 4h -J ediff -- "$PWD/dev/expr/fuzz_diff.sh BIN '\$((LSB_JOBINDEX*1000))' 100 120"
+dev/expr/bcftools_suite.py BCFTOOLS_SRC BCFTOOLS target/release/mmvt
+```
+
+`fuzz_diff.sh`: each seed is a random VCF from `examples/expr_gen.rs` (0 to 5 samples, random
+INFO and FORMAT fields, absent and missing values, haploid and diploid GTs; BCF from bcftools on
+odd seeds) whose first record has every tag and three ALTs, 40 random expressions, each through `view -i` and
+`view -e`, and 10 random query formats with functions, `%N_PASS`, `-i/-e`, `-s`, `-F` and `-H`,
+through bcftools and mmvt at `-j 1` and at `-j 3` with small chunks. Each expression and format
+runs once more on a bgzipped, indexed copy and a BCF without every third record, in one of `view
+-r`, `view -t`, `query` on the two files, `query -r` on them, `query -t` and `query -v` (picked at
+random, seeded). Outputs must match byte for
+byte; where both fail, mmvt must stop at the record bcftools names; mmvt's refusals ("bcftools
+1.25 ..." in its message) and bcftools' crashes are counted apart. It prints `N cases, ... M
+differ` per task; `KEEP=1` keeps the inputs that differ. `bcftools_suite.py` runs the `-i`, `-e`
+and function cases of bcftools' `test/test.pl` (from the 1.25 source, with its `test/` inputs) on
+each case's VCF and BCF.
+
+## bench/expr.sh: filter expression timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/expr.sh GENOME.fa.gz WORKDIR   # in an 8-core job, BCFTOOLS set
+```
+
+bcftools against `mmvt -j 1` and `-j 8` on 2M random records with 2 samples and 200k with 100
+(BGZF and BCF): `view -i` of a site expression and a per-sample one, `query -i` printing the
+samples that pass, query's functions and `%N_PASS`, and `norm -m- -i`. Medians of 3 runs, and each
+output's md5 against bcftools'. Results: `bench/results/*expr*.tsv`.
+
 ## index/fuzz_diff.sh: --write-index against bcftools
 
 ```sh
@@ -394,13 +431,14 @@ longer than a BGZF block, END past the next records), and writes each from VCF a
 then re-indexes mmvt's file with `bcftools index` and `tabix -p vcf` and counts differences from
 the on-the-fly index apart (htslib's own: see docs/index.md), queries region lists through both
 indexes, and also runs `view -G` and `-s s0 -a`, `sort -W` on shuffled records, `concat -W` on the
-file split in three, `norm -W` with `-d` or `-m`, `norm -f` and `norm -m- -f` on gen_vcf's data
+file split in three, `norm -W` with `-d` or `-m` (and again with `-i`/`-e`), `view -W` with
+`-i`/`-e` (a random expression), `norm -f`, `norm -m- -f` and `norm -f -e` on gen_vcf's data
 (GEN2), and swapped records (unsorted, or a sequence that comes back: BCF-85). One seed in two runs
 `concat -a -W` on three overlapping parts (BGZF VCF, or BCF one time in three) with a random `-d` or
 `-D`, a region list (`-r`) and `-G`, and `concat -G -W` on the three parts. With GEN3 each seed also
 writes a VCF whose records use names missing from its header (`gen_multi --undeclared`) through
-`view` (with `-v`, `-f`, `-m`, `-G`, `-s`, `-c`) and `norm` (`-m-`, `-m+`, `-d exact`,
-`--old-rec-tag`, `-f -c w`) with `-W`, mmvt at `-j 1` and at `-j 3` with 4 KiB chunks: where
+`view` (with `-v`, `-f`, `-m`, `-G`, `-s`, `-c`, `-i`) and `norm` (`-m-`, `-m+`, `-d exact`,
+`--old-rec-tag`, `-f -c w`, `-m- -e`) with `-W`, mmvt at `-j 1` and at `-j 3` with 4 KiB chunks: where
 bcftools writes the same data the index must be the same; where mmvt's BCF header has the lines
 htslib assumed, `index/csishift.py` checks the record blocks are the same and the CSI is bcftools'
 moved by the header's growth; where bcftools refuses (view to BCF, norm to VCF), mmvt's index must

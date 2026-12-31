@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- bcftools 1.25's filter expressions, with the same output byte for byte: `mmvt view -i/-e`,
+  `mmvt query -i/-e` (records, and the samples `[...]` prints), `mmvt norm -i/-e` (the records
+  that fail are written as they are), and query's `%N_PASS(EXPR)` and functions (`%SUM(FMT/AD)`,
+  `%sMAX(FMT/DP)`, `%SMPL_MEAN(...)`, ...). Comparisons of CHROM, POS, ID, REF, ALT, QUAL, FILTER,
+  INFO and FORMAT values, `&&`, `||`, `&`, `|` and parentheses, arithmetic, missing values,
+  sample and value subscripts, TYPE, N_ALT, N_SAMPLES, ILEN, AC, AN, AF, MAC, MAF, N_MISSING,
+  F_MISSING, GT classes, `~`/`!~` regexes, `@file` lists and the functions, as filter.c computes
+  them. `perl:` expressions stop with an error. In the library, `mmvt::expr::Filter`. See
+  docs/expressions.md.
+- Ten bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md (BCF-50 to BCF-59).
+  `ID!~` selecting what `ID~` selects is copied (BCF-50); where bcftools crashes, aborts or reads
+  memory it has not set, mmvt stops with an error (BCF-53 to BCF-56). Not copied: values of an
+  earlier record used where a tag is absent (BCF-51, BCF-52), a value's per-sample state set by
+  the first record where it has values (BCF-57; copied by `query`, not by `view` and `norm`), and AC/AF/MAF counted on the fly taken from an
+  earlier record when the filter skips records, as in `view -v snps -i 'MAF>0.05'` (BCF-58; mmvt
+  warns). `norm --old-rec-tag X` with an expression naming X works where bcftools 1.25 crashes
+  without `-a` (BCF-59, fixed on bcftools' develop branch). See docs/divergences.md.
+- The filters work with everything else these commands do: norm's `-a`, `-c s`, `-N`, `-S lex`,
+  `-m`, `-d`, regions and targets, in vcfnorm.c's order (a record that fails is not set from the
+  reference, realigned, split, decomposed, joined or dropped as a duplicate, but is sorted and
+  written in place; with `-m +` it goes out at once, before the records held to be joined, as in
+  bcftools); `query` on several files, with `-r`/`-t` and with `-v`; records that use names
+  missing from the header; and `--write-index`, which indexes only the records written. `query`
+  reads a VCF record without its samples when neither the format nor the expressions read a
+  FORMAT field, as htslib does there, so AC/AN/AF/MAC/MAF count no genotypes and mmvt stops where
+  bcftools 1.25 crashes (BCF-54).
 - libdeflater is asked for as "1.25", not "1.27", so mmvt builds beside crates that pin
   libdeflater 1.26 (mmbt does, for Windows builds); libdeflate links C, so cargo allows only one
   version. mmvt's own builds still use 1.27.1. mmft 0.10.0 (its library is unchanged).

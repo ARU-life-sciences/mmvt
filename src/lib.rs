@@ -56,6 +56,7 @@
 
 pub mod bcf;
 mod bgzf;
+pub mod expr;
 pub mod header;
 pub mod index;
 pub mod norm;

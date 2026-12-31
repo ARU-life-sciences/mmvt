@@ -36,6 +36,11 @@
 # must give the file's bytes and index, unless mmvt refuses with the documented error for a name
 # first used after the 32 chunks held back (counted as "FIFO late name").
 #
+# Filters (-i/-e, docs/expressions.md): each input also goes through `view -i` or `-e` with a
+# random expression (the records left out are not indexed), the `norm -W` arm through `norm -i`/`-e`
+# as well (records left as they are, indexed as read), GEN2's through `norm -f -e`, and GEN3's
+# through `view -i` and `norm -e`.
+#
 # Prints `N checks, M differ; K htslib re-index checks, L differ (by cause: see cause())` and the
 # checks by command; KEEP=1 keeps the data of seeds that differ. BCFTOOLS (bgzip and tabix beside
 # it; bcftools 1.25 built with the libdeflate mmvt uses, else compressed bytes differ), MMVT, GEN
@@ -320,6 +325,14 @@ for seed in $(seq "$first" $((first + n - 1))); do
                 fi
             done
         done
+        # -i/-e: the records left out are not indexed
+        flts=('POS%3==0' 'TYPE="snp"' 'QUAL>20' 'ALT~"<"' 'REF~"^[AC]" || POS>100000' 'N_ALT>1')
+        e=${flts[$((RANDOM % 6))]}
+        ty=$((RANDOM % 3)); o=z; ext=vcf.gz; W=-W
+        [ $ty = 1 ] && W=--write-index=tbi
+        [ $ty = 2 ] && o=b && ext=bcf
+        fl=-i; [ $((RANDOM % 2)) = 1 ] && fl=-e
+        pair "$v.flt" $ext view -O$o $W "$fl" "$e" "${srcs##* }"
         if [ "$(grep -m1 '^#CHROM' "$v.vcf" | awk '{print NF}')" -gt 9 ]; then
             ty=$((RANDOM % 3)); o=z; ext=vcf.gz; W=-W
             [ $ty = 1 ] && W=--write-index=tbi
@@ -356,8 +369,11 @@ EOF
             ops=("-d exact" "-m-" "-m+" "-m-any" "-d all")
             op=${ops[$((RANDOM % 5))]}
             # shellcheck disable=SC2086
-            "$B" view --no-version -o "$v.canon.vcf" "$v.vcf" 2> /dev/null &&
+            if "$B" view --no-version -o "$v.canon.vcf" "$v.vcf" 2> /dev/null; then
                 pair "$v.norm" $ext norm -O$o -W $op "$v.canon.vcf"
+                # shellcheck disable=SC2086
+                pair "$v.normf" $ext norm -O$o -W $op "$fl" "$e" "$v.canon.vcf"
+            fi
         fi
         if [ $((RANDOM % 2)) = 0 ]; then
             # concat -a: three overlapping files (records dealt in turn, every fifth one also in
@@ -409,6 +425,7 @@ EOF
                 ext=vcf.gz; [ $o = b ] && ext=bcf
                 pair "g.f.$o" $ext norm -O$o -W -f g/ref.fa g/canon.vcf
                 pair "g.m.$o" $ext norm -O$o -W -m- -f g/ref.fa g/canon.vcf
+                pair "g.e.$o" $ext norm -O$o -W -f g/ref.fa -e 'TYPE="indel" && POS%2==0' g/canon.vcf
             done
         else
             echo "seed $seed: gen_vcf failed"; bad=$((bad + 1))
@@ -424,7 +441,7 @@ EOF
             # htslib writes a PASS line, which mmvt norm (copying the header) does not add
             sed -i '1a ##FILTER=<ID=PASS,Description="All filters passed">' u/raw.vcf
             ucases=("view" "view -v snps" "view -f PASS" "view -m3" "norm -m-" "norm -m+" "norm -d exact"
-                "norm -m- --old-rec-tag OR" "norm -f u/ref.fa -c w")
+                "norm -m- --old-rec-tag OR" "norm -f u/ref.fa -c w" "view -i QUAL>20" "norm -m- -e TYPE=\"snp\"")
             if [ "$(grep -m1 '^#CHROM' u/raw.vcf | awk '{print NF}')" -gt 9 ]; then
                 ucases+=("view -G" "view -s s0" "view -c 1")
             fi
