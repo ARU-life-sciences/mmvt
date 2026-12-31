@@ -50,13 +50,15 @@
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 //!
-//! Writing indexes (`.tbi`/`.csi`) is mmbt's job: `mmbt index` (from its
-//! VCF release), or `tabix -p vcf`; [`region`] reads them.
+//! - [`index`] builds a CSI or tabix index while BGZF is written, byte for
+//!   byte as `bcftools --write-index` (htslib 1.25) builds it
+//!   ([`WriterOpts::write_index`], [`index::IndexBuilder`]), and reads one.
 
 pub mod bcf;
+mod bgzf;
 pub mod expr;
 pub mod header;
-mod index;
+pub mod index;
 pub mod norm;
 pub mod normops;
 pub mod num;
@@ -67,6 +69,7 @@ pub mod record;
 pub mod region;
 pub mod run;
 pub mod sort;
+mod synced;
 pub mod text;
 pub mod view;
 pub mod vcfconcat;
@@ -76,7 +79,7 @@ pub mod writer;
 pub use header::{Def, FilterKey, FormatKey, Header, InfoKey, Number, Type};
 pub use norm::{AlleleCase, CheckRef, Facts, Normaliser, Outcome, Stats, Step};
 pub use normops::{Collapse, Multiallelics, NormOps, RmDup, normalise_ops};
-pub use query::{Query, QueryOpts, SampleList, query_file};
+pub use query::{Query, QueryOpts, SampleList, query_file, query_files, query_list};
 pub use reader::{Genotypes, Reader, ReaderOpts, RecordView};
 pub use record::Record;
 pub use run::{NormOpts, convert_file, convert_regions, normalise_file};

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod view_regions;
+mod cli_query;
 mod cli_view;
 mod cli_sort;
 use cli_sort::{ConcatArgs, SortArgs};
@@ -86,20 +87,25 @@ Examples:
   mmvt query -f '%CHROM\\t%POS\\t%REF\\t%ALT[\\t%GT]\\n' calls.vcf.gz
   mmvt query -H -f '%CHROM:%POS %INFO/DP{0}[ %SAMPLE=%AD]\\n' -s a,b calls.bcf
   mmvt query -l calls.vcf.gz
+  mmvt query -r chr1:10000-20000 -f '%POS\t%MASK\n' a.vcf.gz b.bcf
 
 The format is bcftools query's: %CHROM %POS %POS0 %END %END0 %ID %REF %ALT %ALT{N} %FIRST_ALT
-%QUAL %FILTER %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX, INFO tags as %TAG or %INFO/TAG (with
-{N} for one value), %INFO for the whole column, %FORMAT for FORMAT and the samples; in [...], once
-per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %PBINOM(TAG); and %_GT_TO_PROB3,
+%QUAL %FILTER %TYPE %IS_TS %MASK %LINE %_CHROM_POS_ID %RSX %VKX, INFO tags as %TAG or %INFO/TAG
+(with {N} for one value), %INFO for the whole column, %FORMAT for FORMAT and the samples; in [...],
+once per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %TBCSQ %PBINOM(TAG); and %_GT_TO_PROB3,
 %_PL_TO_PROB3, %_GP_TO_PROB3, %_GT_TO_HAP, %_GT_TO_HAP2. \\n and \\t are newline and tab. Output
 is what bcftools 1.25 prints, byte for byte, but for the cases docs/query.md lists (a GT keeps
-VCFv4.4's leading phase, an empty FORMAT string prints `.`). Not supported: -i/-e, -r/-R/-t/-T,
-several files, and the expression functions (%SUM(...), N_PASS(...), ...).";
+VCFv4.4's leading phase, an empty FORMAT string prints `.`). With several files (each indexed),
+or -v, the records come from htslib's synced reader, as in bcftools. -i/-e take bcftools'
+filter expressions; %N_PASS(EXPR) and the functions (%SUM(TAG), %sMAX(FMT/AD), ...) print their
+values (docs/expressions.md).";
 
 #[derive(clap::Args)]
 struct QueryArgs {
-    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for stdin
-    file: Option<PathBuf>,
+    /// Input VCF (plain, gzip, BGZF or zstd) or BCF; `-` or nothing for
+    /// stdin. Several are read together (each BGZF with an index) and the
+    /// first one's records printed
+    files: Vec<PathBuf>,
     /// The format, as bcftools query -f (see below)
     #[arg(short = 'f', long, value_name = "FORMAT", allow_hyphen_values = true)]
     format: Option<String>,
@@ -146,6 +152,8 @@ struct QueryArgs {
     /// Bytes of input per chunk handed to a thread
     #[arg(long, hide = true, value_name = "BYTES")]
     chunk_bytes: Option<usize>,
+    #[command(flatten)]
+    sel: cli_query::QuerySel,
 }
 
 impl QueryArgs {
@@ -154,7 +162,7 @@ impl QueryArgs {
     }
 
     fn input(&self) -> &Path {
-        self.file.as_deref().unwrap_or(Path::new("-"))
+        self.files.first().map_or(Path::new("-"), |p| p.as_path())
     }
 
     fn output(&self) -> &Path {
@@ -178,11 +186,11 @@ fn query(a: &QueryArgs) -> Result<()> {
         out.flush()?;
         return Ok(());
     }
-    let Some(format) = &a.format else {
+    let Some(format) = a.sel.annots_format().or(a.format.as_deref()) else {
         bail!("give the format with -f, as for bcftools query (e.g. -f '%CHROM\\t%POS[\\t%GT]\\n')");
     };
     let opts = mmvt::QueryOpts {
-        format: format.clone(),
+        format: format.to_string(),
         header: a.print_header,
         samples,
         force_samples: a.force_samples,
@@ -193,8 +201,17 @@ fn query(a: &QueryArgs) -> Result<()> {
         include: a.include.clone(),
         exclude: a.exclude.clone(),
         print_filtered: a.print_filtered.clone(),
+        regions: a.sel.regions()?,
+        targets: a.sel.targets()?,
     };
-    let s = mmvt::query_file(a.input(), a.output(), &opts)?;
+    let s = match &a.sel.vcf_list {
+        Some(list) => mmvt::query::query_list(list, &a.files, a.output(), &opts)?,
+        None if a.files.len() > 1 => mmvt::query::query_files(&a.files, a.output(), &opts)?,
+        None => mmvt::query_file(a.input(), a.output(), &opts)?,
+    };
+    for w in &s.warnings {
+        warn!("{w}");
+    }
     step!("{} records", fmt::count(s.records));
     Ok(())
 }
@@ -237,6 +254,20 @@ struct ViewArgs {
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     no_provenance: bool,
@@ -294,12 +325,23 @@ struct NormArgs {
     output_type: Option<String>,
     /// A REF that does not match the reference, or alleles with other than
     /// ACGTN: e stops with an error; w warns and keeps the record as it is;
-    /// x leaves the record out (wx: both). Add c to write REF in the
-    /// reference's case (ALTs in the case of its first base), or C for
-    /// uppercase (as bcftools 1.25) [default with -f: e]. Given more than
-    /// once, the letters add up
-    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|wx|c|C", action = clap::ArgAction::Append)]
+    /// x leaves the record out (wx: both); s sets REF from the reference
+    /// (swapping it with an ALT that is the reference) and drops ALTs equal
+    /// to REF. Add c to write REF in the reference's case (ALTs in the case
+    /// of its first base), or C for uppercase (as bcftools 1.25) [default
+    /// with -f: e; e wins over w, x and s]. Given more than once, the
+    /// letters add up
+    #[arg(short = 'c', long = "check-ref", value_name = "e|w|x|s|c|C", action = clap::ArgAction::Append)]
     check_ref: Vec<String>,
+    /// Decompose complex variants: MNPs into SNVs, and an SNV and an indel
+    /// in one allele into two records (only records whose alleles are all
+    /// A, C, G, T and N)
+    #[arg(short = 'a', long)]
+    atomize: bool,
+    /// With -a: an ALT that has another variant over a new record's bases
+    /// becomes '*' there (*) or missing (.) [default: *]
+    #[arg(long = "atom-overlaps", value_name = ".|*", allow_hyphen_values = true)]
+    atom_overlaps: Option<String>,
     /// Split multiallelic records (-) or join biallelic records at one
     /// position (+): of SNPs, indels, both (SNPs with SNPs, MNPs with MNPs,
     /// indels with indels) or any [default type: both]
@@ -351,9 +393,48 @@ struct NormArgs {
     /// How far (bp) a record may move left and still be put back in order
     #[arg(short = 'w', long = "site-win", value_name = "INT", default_value_t = 1000)]
     site_win: i64,
+    /// Do not realign; or, given a number (-N10, --no-realign=10), realign
+    /// only records shorter than that on the reference
+    #[arg(short = 'N', long = "no-realign", value_name = "NUM", num_args = 0..=1, require_equals = true, default_missing_value = "0")]
+    no_realign: Option<String>,
+    /// As -N (bcftools' old name)
+    #[arg(long = "do-not-normalize", hide = true)]
+    do_not_normalize: bool,
+    /// How records at one position are ordered: pos keeps the order they
+    /// come in, lex sorts them by their alleles [default: pos]
+    #[arg(short = 'S', long = "sort", value_name = "pos|lex")]
+    sort: Option<String>,
+    #[command(flatten)]
+    regions: view_regions::NormRegionArgs,
+    /// Only records in these targets (chr, chr:pos, chr:beg-end, chr:beg-,
+    /// comma-separated); ^ first leaves them out. Read as a stream: no index
+    #[arg(short = 't', long = "targets", value_name = "[^]LIST", allow_hyphen_values = true, overrides_with = "targets_file")]
+    targets: Option<String>,
+    /// Only records in the targets in FILE (CHROM POS or CHROM BEG END
+    /// columns; BED if named .bed); ^FILE leaves them out
+    #[arg(short = 'T', long = "targets-file", value_name = "[^]FILE", overrides_with = "targets")]
+    targets_file: Option<String>,
+    /// What overlapping a target means: pos (0, POS in it), record (1, any
+    /// base of REF), variant (2, any base that differs) [default: pos]
+    #[arg(long = "targets-overlap", value_name = "pos|record|variant|0|1|2")]
+    targets_overlap: Option<String>,
     /// Threads [default: $LSB_DJOB_NUMPROC, else up to 8]
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+    /// Write an index as the output is written, as bcftools --write-index:
+    /// OUT.csi, or OUT.tbi with =tbi (BGZF VCF only; BCF gets a CSI), or
+    /// the name after ##idx## in -o. Needs -o and BGZF output (-O z or b);
+    /// records must be sorted
+    #[arg(
+        short = 'W',
+        long = "write-index",
+        value_name = "csi|tbi",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "csi",
+        value_parser = parse_index_format
+    )]
+    write_index: Option<mmvt::index::IndexFormat>,
     /// Leave out the ##mm= provenance line (for comparing with bcftools)
     #[arg(long)]
     no_provenance: bool,
@@ -374,6 +455,18 @@ struct NormArgs {
     /// More on stderr (as --verbose)
     #[arg(short = 'v', action = clap::ArgAction::Count, hide = true)]
     verbose_short: u8,
+    /// Accepted for bcftools command lines (htslib's verbosity); unused
+    #[arg(long = "verbosity", hide = true, value_name = "INT")]
+    verbosity: Option<i32>,
+    /// Accepted for bcftools command lines: mmvt shows its own progress
+    #[arg(long = "progress", hide = true, value_name = "INT", num_args = 0..=1, require_equals = true, default_missing_value = "0")]
+    progress: Option<String>,
+    /// bcftools' -g/--gff-annot and --right-align, refused with a clear
+    /// error
+    #[arg(short = 'g', long = "gff-annot", hide = true, value_name = "FILE")]
+    gff_annot: Option<String>,
+    #[arg(long = "right-align", hide = true)]
+    right_align: bool,
 }
 
 impl NormArgs {
@@ -414,7 +507,9 @@ fn output_format(output_type: Option<&str>, output: Option<&Path>) -> Result<(Op
         // a digit alone means plain VCF at that level, as for bcftools
         ty.or(level.map(|_| 'v'))
     };
-    let vcf_level = level.unwrap_or(mmio::bgzf::DEFAULT_LEVEL);
+    // htslib's levels (`bgzf_compress`: 6 by default, through its table to
+    // libdeflate's), for VCF as for BCF: blocks as bcftools compresses them
+    let vcf_level = mmvt::bcf::htslib_level(level.unwrap_or(6));
     Ok(match ty {
         None => (None, None, vcf_level),
         Some('v') => (Some(false), Some(false), vcf_level),
@@ -451,6 +546,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
             bgzf,
             level,
             bcf,
+            write_index: a.write_index,
             provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
             chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
             ..v
@@ -462,6 +558,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
             None => mmvt::view::view_file(a.input(), a.output(), &opts)?,
         };
         step!("{} records written", fmt::count(s.records));
+        warn_undeclared(&s, bcf);
         if let Some(p) = &s.path {
             let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
             step!("wrote {} ({size})", p.display());
@@ -473,6 +570,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         bgzf,
         level,
         bcf,
+        write_index: a.write_index,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
         ..NormOpts::default()
@@ -482,7 +580,7 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
         None => mmvt::convert_file(a.input(), a.output(), &opts)?,
     };
     step!("{} records", fmt::count(s.records));
-    warn_undeclared(&s, bcf == Some(true));
+    warn_undeclared(&s, bcf);
     if let Some(p) = &s.path {
         let size = std::fs::metadata(p).map(|m| fmt::bytes(m.len())).unwrap_or_default();
         step!("wrote {} ({size})", p.display());
@@ -491,12 +589,17 @@ fn view(a: &ViewArgs, prov: &mmio::Provenance) -> Result<()> {
 }
 
 /// Names the input header lacked, and what became of them.
-fn warn_undeclared(s: &mmvt::Summary, bcf: bool) {
+fn warn_undeclared(s: &mmvt::Summary, bcf: Option<bool>) {
+    // -O, else the output's name
+    let bcf = bcf.unwrap_or_else(|| s.path.as_deref().is_some_and(mmvt::bcf::is_bcf_name));
     for (u, at) in &s.undeclared {
         let line = String::from_utf8_lossy(&u.header_line()).into_owned();
         let name = format!("{} {}", u.what.word(), String::from_utf8_lossy(&u.name));
         if bcf {
-            warn!("{name} is not in the header (first used at {at}): added {line} to the BCF header, as htslib assumes it");
+            warn!(
+                "{name} is not in the header (first used at {at}): read as htslib reads it, with {line}, which the BCF \
+                 header has if a record written uses the name"
+            );
         } else {
             warn!(
                 "{name} is not in the header (first used at {at}): read as htslib reads it, as if the header had {line} \
@@ -504,6 +607,54 @@ fn warn_undeclared(s: &mmvt::Summary, bcf: bool) {
             );
         }
     }
+}
+
+/// `-W`/`--write-index=FMT` as bcftools 1.25 reads it
+/// (`write_index_parse`): csi or tbi, also as `=csi` or `=tbi`.
+pub(crate) fn parse_index_format(s: &str) -> std::result::Result<mmvt::index::IndexFormat, String> {
+    match s {
+        "csi" | "=csi" => Ok(mmvt::index::IndexFormat::Csi),
+        "tbi" | "=tbi" => Ok(mmvt::index::IndexFormat::Tbi),
+        _ => Err(format!("unsupported index format '{s}': csi or tbi")),
+    }
+}
+
+/// The command line with `-WFMT` as `--write-index=FMT`: getopt reads the
+/// rest of `-Wtbi` as -W's optional argument (bcftools' `W::`), where clap
+/// would read `-W -t bi`.
+fn getopt_w(args: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let mut past = false;
+    args.into_iter()
+        .map(|a| {
+            if past || a == "--" {
+                past = true;
+                return a;
+            }
+            match a.to_str() {
+                Some(s) if s.len() > 2 && s.starts_with("-W") && !s.starts_with("-W=") => format!("--write-index={}", &s[2..]).into(),
+                _ => a,
+            }
+        })
+        .collect()
+}
+
+/// What makes `--write-index` impossible for this command line, checked
+/// before anything runs (bcftools finds out once the output is open).
+fn write_index_problem(cmd: &Cmd) -> Option<String> {
+    let (fmt, output, output_type, naive) = match cmd {
+        Cmd::View(a) => (a.write_index, a.output.as_deref(), a.output_type.as_deref(), None),
+        Cmd::Norm(a) => (a.write_index, a.output.as_deref(), a.output_type.as_deref(), None),
+        Cmd::Sort(a) => (a.write_index(), a.output.as_deref(), a.output_type(), None),
+        Cmd::Concat(a) => (a.write_index(), a.output.as_deref(), a.output_type(), Some(a.naive_mode())),
+        Cmd::Query(_) => (None, None, None, None),
+    };
+    let fmt = fmt?;
+    if let Some(Some(mode)) = naive {
+        return Some(format!("cannot --write-index in the {mode} mode"));
+    }
+    let output = output.unwrap_or(Path::new("-"));
+    let (bcf, bgzf, _) = output_format(output_type, Some(output)).ok()?;
+    mmvt::writer::index_path(output, fmt, bcf, bgzf).err().map(|e| format!("{e:#}"))
 }
 
 /// bcftools' reading of -O: a type letter (v, z, u, b) and an optional
@@ -522,20 +673,30 @@ fn parse_output_type(t: &str) -> Result<(Option<char>, Option<u32>)> {
     Ok((ty, level))
 }
 
-/// bcftools 1.25's reading of `-c`: the letters e, w, x and s (s, fix REF,
-/// is not supported here), and c or C for the allele case; e wins over w
-/// and x. None of e, w and x: e with a reference, else no checking.
-fn parse_check_ref(s: &str) -> Result<(Option<CheckRef>, AlleleCase)> {
+/// `-c` as bcftools 1.25 reads it: what to do about a bad REF, and whether
+/// to set REF from the reference (s).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CheckArg {
+    check: Option<CheckRef>,
+    case: AlleleCase,
+    fix: bool,
+}
+
+/// bcftools 1.25's reading of `-c`: the letters e, w, x and s, and c or C
+/// for the allele case; e wins over w, x and s. None of e, w, x and s: e
+/// with a reference, else no checking. s alone neither stops, warns nor
+/// leaves a record out.
+fn parse_check_ref(s: &str) -> Result<CheckArg> {
     if s.is_empty() {
-        bail!("-c needs one or more of e, w, x, c and C");
+        bail!("-c needs one or more of e, w, x, s, c and C");
     }
-    let (mut exit, mut warn, mut exclude, mut case) = (false, false, false, AlleleCase::Keep);
+    let (mut exit, mut warn, mut exclude, mut fix, mut case) = (false, false, false, false, AlleleCase::Keep);
     for ch in s.chars() {
         match ch {
             'e' => exit = true,
             'w' => warn = true,
             'x' => exclude = true,
-            's' => bail!("-c {s}: setting REF from the reference (bcftools' -c s) is not supported; use e, w, x or wx"),
+            's' => fix = true,
             'c' | 'C' => {
                 let mode = if ch == 'c' { AlleleCase::Fasta } else { AlleleCase::Upper };
                 if case != AlleleCase::Keep && case != mode {
@@ -543,17 +704,17 @@ fn parse_check_ref(s: &str) -> Result<(Option<CheckRef>, AlleleCase)> {
                 }
                 case = mode;
             }
-            _ => bail!("-c {s}: '{ch}' is not one of e, w, x, c and C"),
+            _ => bail!("-c {s}: '{ch}' is not one of e, w, x, s, c and C"),
         }
     }
     let check = if exit {
         Some(CheckRef::Exit)
-    } else if warn || exclude {
+    } else if warn || exclude || fix {
         Some(CheckRef::Lenient { warn, exclude })
     } else {
         None
     };
-    Ok((check, case))
+    Ok(CheckArg { check, case, fix: fix && !exit })
 }
 
 /// bcftools 1.25's reading of `-m`.
@@ -606,17 +767,40 @@ fn parse_multiallelics_all(v: &[String]) -> Result<Option<Multiallelics>> {
 }
 
 /// `-c` given one or more times: the letters add up, as in bcftools 1.25.
-fn parse_check_ref_all(v: &[String]) -> Result<(Option<CheckRef>, AlleleCase)> {
+fn parse_check_ref_all(v: &[String]) -> Result<CheckArg> {
     if v.is_empty() {
-        return Ok((None, AlleleCase::Keep));
+        return Ok(CheckArg { check: None, case: AlleleCase::Keep, fix: false });
     }
     if v.iter().any(String::is_empty) {
-        bail!("-c needs one or more of e, w, x, c and C");
+        bail!("-c needs one or more of e, w, x, s, c and C");
     }
     parse_check_ref(&v.concat())
 }
 
+/// bcftools 1.25's reading of `-N NUM`: a number from 0 to 2^32-1 (strtod,
+/// then cut to an integer).
+fn parse_no_realign(s: &str) -> Result<u32> {
+    let bad = || anyhow::anyhow!("could not parse argument: -N, --no-realign {s}");
+    let v: f64 = s.trim_start().parse().map_err(|_| bad())?;
+    if !(0.0..=u32::MAX as f64).contains(&v) {
+        return Err(bad());
+    }
+    Ok(v as u32)
+}
+
 impl NormArgs {
+    /// bcftools norm options mmvt does not have.
+    fn refuse_unsupported(&self) -> Result<()> {
+        let no = |what: &str, why: &str| bail!("{what} is not supported by mmvt norm{why}");
+        if self.gff_annot.is_some() {
+            return no("-g/--gff-annot (right-aligning indels in transcripts on the - strand)", "");
+        }
+        if self.right_align {
+            return no("--right-align (a bcftools debugging option)", "");
+        }
+        Ok(())
+    }
+
     /// The options that make, join or drop records.
     fn ops(&self) -> Result<NormOps> {
         let mut ops = NormOps {
@@ -625,8 +809,44 @@ impl NormArgs {
             force: self.force,
             strict_filter: self.strict_filter,
             old_rec_tag: self.old_rec_tag.clone(),
+            atomize: self.atomize,
             ..NormOps::default()
         };
+        if let Some(o) = &self.atom_overlaps {
+            ops.atom_overlaps_missing = match o.as_bytes().first() {
+                Some(b'*') => false,
+                Some(b'.') => true,
+                _ => bail!("--atom-overlaps {o}: give '*' or . (perhaps you wanted --atom-overlaps '*')"),
+            };
+        }
+        if let Some(n) = &self.no_realign {
+            ops.realign_below = Some(parse_no_realign(n)?);
+        }
+        if self.do_not_normalize {
+            ops.realign_below = Some(0);
+        }
+        if let Some(o) = &self.sort {
+            ops.sort_lex = if o.eq_ignore_ascii_case("lex") {
+                true
+            } else if o.eq_ignore_ascii_case("pos") {
+                false
+            } else {
+                bail!("--sort {o}: give pos or lex");
+            };
+        }
+        ops.regions = self.regions.0.regions()?;
+        let targets = match (&self.targets, &self.targets_file) {
+            (Some(t), _) => Some(mmvt::view::Targets::parse(t)?),
+            (_, Some(f)) => Some(mmvt::view::Targets::read_file(f)?),
+            _ => None,
+        };
+        let overlap = self.targets_overlap.as_deref().map(mmvt::view::Overlap::parse).transpose()?;
+        ops.targets = targets.map(|mut t| {
+            if let Some(o) = overlap {
+                t.overlap = o;
+            }
+            t
+        });
         if self.remove_duplicates && ops.rm_dup.is_none() {
             warn!("-D is deprecated: it is -d exact");
             ops.rm_dup = Some(RmDup::Exact);
@@ -659,7 +879,18 @@ impl NormArgs {
 
 fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
     mmft::Indexed::open_or_build(path, threads)
-        .with_context(|| format!("cannot read the reference {}", path.display()))?
+        .map_err(|e| {
+            let what = format!("cannot read the reference {}", path.display());
+            // mmft's "cannot open PATH: ..." names the file already
+            if e.to_string() == format!("cannot open {}", path.display()) {
+                match e.downcast::<std::io::Error>() {
+                    Ok(io) => anyhow::Error::new(io).context(what),
+                    Err(e) => e,
+                }
+            } else {
+                e.context(what)
+            }
+        })?
         .with_context(|| {
             format!(
                 "the reference {} cannot be read at random: it must be plain FASTA or BGZF \
@@ -672,17 +903,19 @@ fn open_reference(path: &Path, threads: usize) -> Result<mmft::Indexed> {
 fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let threads = a.threads();
     let (bcf, bgzf, level) = a.output_type()?;
-    let (check, allele_case) = parse_check_ref_all(&a.check_ref)?;
+    let CheckArg { check, case: allele_case, fix } = parse_check_ref_all(&a.check_ref)?;
     if a.site_win < 0 {
         bail!("--site-win {} must be 0 or more", a.site_win);
     }
-    let ops = a.ops()?;
+    a.refuse_unsupported()?;
+    let mut ops = a.ops()?;
+    ops.fix_ref = fix;
     if a.fasta_ref.is_none() {
         if check.is_some() || allele_case == AlleleCase::Fasta {
-            bail!("-c {}: checking REF and -c c need the reference (-f)", a.check_ref.concat());
+            bail!("-c {}: checking REF, -c s and -c c need the reference (-f)", a.check_ref.concat());
         }
-        if ops.multiallelics.is_none() && ops.rm_dup.is_none() && allele_case == AlleleCase::Keep {
-            bail!("give the reference (-f), or -m, -d or -c C");
+        if ops.multiallelics.is_none() && ops.rm_dup.is_none() && !ops.atomize && allele_case == AlleleCase::Keep {
+            bail!("give the reference (-f), or -a, -m, -d or -c C");
         }
     }
     let reference = match &a.fasta_ref {
@@ -706,20 +939,37 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
         include: a.include.clone(),
         exclude: a.exclude.clone(),
+        write_index: a.write_index,
     };
     let s = match reference {
         Some(r) if ops.is_empty() => mmvt::normalise_file(a.input(), r, out, &opts)?,
         r => mmvt::normalise_ops(a.input(), r, out, &opts, &ops)?,
     };
-    warn_undeclared(&s, bcf == Some(true));
+    warn_undeclared(&s, bcf);
     let n = &s.norm;
     let some = |n: u64, what: &str| if n > 0 { format!(", {} {what}", fmt::count(n)) } else { String::new() };
     step!(
-        "{} records, {} realigned{}{}{}{}{}{}{}",
+        "{} records, {} realigned{}{}{}{}{}{}{}{}{}{}",
         fmt::count(n.total),
         fmt::count(n.changed),
         some(n.filtered, "left as they are by -i/-e"),
         some(n.split, "split"),
+        if n.atomized > 0 {
+            format!(", {} decomposed into {}", fmt::count(n.atomized), fmt::count(n.atoms))
+        } else {
+            String::new()
+        },
+        if fix {
+            format!(
+                ", {} REF checked ({} swapped with an ALT, {} set from the reference)",
+                fmt::count(n.ref_checked),
+                fmt::count(n.ref_swapped),
+                fmt::count(n.ref_set)
+            )
+        } else {
+            String::new()
+        },
+        some(n.dup_fixed, "with ALTs equal to REF dropped (-c s)"),
         some(n.joined, "joined"),
         some(n.dup_removed, "duplicates removed"),
         some(n.case_changed, "with letter case changed"),
@@ -772,16 +1022,44 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     Ok(())
 }
 
+/// The command line with `norm -N10` written `--no-realign=10`: getopt
+/// takes an optional value joined to a short option, which clap cannot
+/// (`-N 10` stays a bare -N followed by the file 10, as in bcftools).
+fn joined_optional_values(args: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let mut norm = false;
+    let mut out = Vec::new();
+    for (i, a) in args.into_iter().enumerate() {
+        if i > 0 && !norm && a == "norm" {
+            norm = true;
+        } else if norm
+            && let Some(s) = a.to_str()
+            && let Some(v) = s.strip_prefix("-N")
+            && !v.is_empty()
+            && !v.starts_with('=')
+        {
+            out.push(format!("--no-realign={v}").into());
+            continue;
+        }
+        out.push(a);
+    }
+    out
+}
+
 fn main() {
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(getopt_w(joined_optional_values(std::env::args_os())));
     if let Cmd::Norm(a) = &cli.cmd
         && a.fasta_ref.is_none()
         && a.multiallelics.is_empty()
         && a.rm_dup.is_none()
         && !a.remove_duplicates
+        && !a.atomize
         && !a.check_ref.iter().any(|c| c.contains('C'))
     {
-        eprintln!("mmvt: error: norm needs the reference (-f), or -m, -d or -c C");
+        eprintln!("mmvt: error: norm needs the reference (-f), or -a, -m, -d or -c C");
+        std::process::exit(2);
+    }
+    if let Some(msg) = write_index_problem(&cli.cmd) {
+        eprintln!("mmvt: error: {msg}");
         std::process::exit(2);
     }
     let (name, threads, inputs, output, no_prov, prov_full) = match &cli.cmd {
@@ -796,6 +1074,10 @@ fn main() {
         Cmd::View(a) => ("view", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
         Cmd::Sort(a) => ("sort", a.threads(), vec![a.input().to_path_buf()], a.output.clone(), a.no_provenance, a.provenance_full),
         Cmd::Concat(a) => {
+            if let Some(msg) = a.check() {
+                eprintln!("mmvt: error: {msg}");
+                std::process::exit(2);
+            }
             let inputs = match a.inputs() {
                 Ok(v) if !v.is_empty() => v,
                 Ok(_) => {
@@ -842,7 +1124,12 @@ fn main() {
         Ok(r) => r,
         Err(e) => {
             let file = cli.log.file().map(|p| p.display().to_string()).unwrap_or_default();
-            eprintln!("mmvt: error: cannot write the run log {file}: {e}");
+            // mm-io's error names the file when it could not create it
+            if !file.is_empty() && e.to_string().contains(&file) {
+                eprintln!("mmvt: error: cannot write the run log: {e}");
+            } else {
+                eprintln!("mmvt: error: cannot write the run log {file}: {e}");
+            }
             std::process::exit(1);
         }
     };
@@ -889,7 +1176,10 @@ mod tests {
 
     #[test]
     fn check_ref_is_read_as_bcftools_reads_it() {
-        let p = |s| parse_check_ref(s).unwrap();
+        let p = |s| {
+            let c = parse_check_ref(s).unwrap();
+            (c.check, c.case)
+        };
         let keep = AlleleCase::Keep;
         let exit = Some(CheckRef::Exit);
         assert_eq!(p("e"), (exit, keep));
@@ -903,7 +1193,67 @@ mod tests {
         assert!(parse_check_ref("cC").is_err());
         assert!(parse_check_ref("q").is_err());
         assert!(parse_check_ref("").is_err());
-        assert!(parse_check_ref("s").is_err());
+        // s: REF set from the reference; alone it neither stops, warns nor
+        // leaves a record out; e wins over it
+        let fix = |s| parse_check_ref(s).unwrap().fix;
+        assert_eq!(p("s"), (Some(CheckRef::Lenient { warn: false, exclude: false }), keep));
+        assert!(fix("s") && fix("ws") && fix("xsC"));
+        assert!(!fix("es") && !fix("w"));
+        assert_eq!(p("es"), (exit, keep));
+        assert_eq!(p("ws"), (Some(CheckRef::Lenient { warn: true, exclude: false }), keep));
+    }
+
+    #[test]
+    fn atomize_and_other_bcftools_options_are_read_as_bcftools_reads_them() {
+        let ops = |args: &[&str]| {
+            let mut v = vec!["mmvt", "norm"];
+            v.extend_from_slice(args);
+            let v = joined_optional_values(v.into_iter().map(std::ffi::OsString::from));
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            a.ops()
+        };
+        let o = ops(&["-a", "in.vcf"]).unwrap();
+        assert!(o.atomize && !o.atom_overlaps_missing && !o.is_empty());
+        assert!(ops(&["-a", "--atom-overlaps", ".", "in.vcf"]).unwrap().atom_overlaps_missing);
+        // only the first letter counts, as in bcftools
+        assert!(!ops(&["-a", "--atom-overlaps", "*x", "in.vcf"]).unwrap().atom_overlaps_missing);
+        assert!(ops(&["-a", "--atom-overlaps", "0", "in.vcf"]).is_err());
+        assert_eq!(ops(&["-N", "in.vcf"]).unwrap().realign_below, Some(0));
+        assert_eq!(ops(&["-N10", "in.vcf"]).unwrap().realign_below, Some(10));
+        assert_eq!(ops(&["--no-realign=2.5", "in.vcf"]).unwrap().realign_below, Some(2));
+        assert_eq!(ops(&["--do-not-normalize", "in.vcf"]).unwrap().realign_below, Some(0));
+        assert!(ops(&["-N-1", "in.vcf"]).is_err());
+        assert!(ops(&["-Nx", "in.vcf"]).is_err());
+        assert!(ops(&["-S", "LEX", "in.vcf"]).unwrap().sort_lex);
+        assert!(!ops(&["-S", "pos", "in.vcf"]).unwrap().sort_lex);
+        assert!(ops(&["-S", "alpha", "in.vcf"]).is_err());
+        // -N then a word: the word is the file, as getopt reads it
+        let Cmd::Norm(a) = Cli::try_parse_from(["mmvt", "norm", "-N", "10"]).unwrap().cmd else { unreachable!() };
+        assert_eq!(a.file.as_deref(), Some(Path::new("10")));
+        // options bcftools has and mmvt does not are refused
+        for args in [&["-g", "a.gff"][..], &["--right-align"]] {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            assert!(a.refuse_unsupported().is_err(), "{args:?}");
+        }
+        // -W is taken (docs/index.md)
+        for args in [&["-W"][..], &["--write-index=tbi"]] {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            assert!(a.refuse_unsupported().is_ok() && a.write_index.is_some(), "{args:?}");
+        }
+        // and so are -i and -e (docs/expressions.md)
+        for args in [&["-i", "QUAL>1"][..], &["-e", "QUAL>1"]] {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            assert!(a.refuse_unsupported().is_ok() && (a.include.is_some() || a.exclude.is_some()), "{args:?}");
+        }
     }
 
     #[test]
@@ -932,8 +1282,8 @@ mod tests {
         let ops = a.ops().unwrap();
         assert_eq!(ops.multiallelics, Some(Multiallelics::Join(Collapse::Snps)));
         assert_eq!(ops.rm_dup, Some(RmDup::Snps));
-        let (check, case) = parse_check_ref_all(&a.check_ref).unwrap();
-        assert_eq!((check, case), (Some(CheckRef::Lenient { warn: true, exclude: false }), AlleleCase::Upper));
+        let c = parse_check_ref_all(&a.check_ref).unwrap();
+        assert_eq!((c.check, c.case), (Some(CheckRef::Lenient { warn: true, exclude: false }), AlleleCase::Upper));
         assert!(parse_check_ref_all(&["w".into(), String::new()]).is_err());
         // -d and -D: the last given wins
         let dup = |args: &[&str]| {
@@ -951,7 +1301,8 @@ mod tests {
     fn bcftools_command_lines_parse() {
         let cli = Cli::try_parse_from(["mmvt", "norm", "-f", "r.fa", "--no-version", "-c", "w", "-w", "500", "-O", "z", "in.vcf"]).unwrap();
         let Cmd::Norm(a) = cli.cmd else { unreachable!() };
-        assert_eq!(a.output_type().unwrap(), (Some(false), Some(true), mmio::bgzf::DEFAULT_LEVEL));
+        // htslib's default level 6 is libdeflate's 7
+        assert_eq!(a.output_type().unwrap(), (Some(false), Some(true), 7));
         assert_eq!(a.site_win, 500);
     }
 
@@ -976,13 +1327,48 @@ mod tests {
         assert_eq!(t(&["-o", "x.bcf"]).unwrap(), (bcf, bgzf, 7));
         assert_eq!(t(&["-O", "z", "-o", "x.BCF"]).unwrap(), (bcf, bgzf, 7));
         assert_eq!(t(&["-O", "u", "-o", "x.bcf"]).unwrap(), (bcf, raw, 0));
-        assert_eq!(t(&["-O", "b", "-o", "x.vcf"]).unwrap(), (raw, raw, 6));
+        assert_eq!(t(&["-O", "b", "-o", "x.vcf"]).unwrap(), (raw, raw, 7));
         assert_eq!(t(&["-O", "u0", "-o", "x.vcf"]).unwrap(), (raw, raw, 0));
         assert_eq!(t(&["-O", "b0", "-o", "x.vcf.gz"]).unwrap(), (raw, bgzf, 0));
-        assert_eq!(t(&["-O", "5"]).unwrap(), (raw, raw, 5));
+        assert_eq!(t(&["-O", "5"]).unwrap(), (raw, raw, 6));
         assert_eq!(t(&["-O", "5", "-o", "x.bcf"]).unwrap(), (bcf, bgzf, 6));
         // other names follow -O, or mmvt's own rule without it (.gz is BGZF)
         assert_eq!(t(&["-O", "u", "-o", "x.gz"]).unwrap(), (bcf, raw, 0));
-        assert_eq!(t(&["-o", "x.gz"]).unwrap(), (None, None, 6));
+        assert_eq!(t(&["-o", "x.gz"]).unwrap(), (None, None, 7));
+    }
+
+    #[test]
+    fn write_index_reads_as_bcftools_reads_it() {
+        use mmvt::index::IndexFormat::{Csi, Tbi};
+        let w = |cmd: &str, args: &[&str]| {
+            let mut v = vec!["mmvt", cmd];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            match Cli::try_parse_from(getopt_w(v.iter().map(std::ffi::OsString::from))).map(|c| c.cmd) {
+                Ok(Cmd::View(a)) => Ok(a.write_index),
+                Ok(Cmd::Norm(a)) => Ok(a.write_index),
+                Ok(Cmd::Sort(a)) => Ok(a.write_index()),
+                Ok(Cmd::Concat(a)) => Ok(a.write_index()),
+                Ok(_) => unreachable!(),
+                Err(e) => Err(e.to_string()),
+            }
+        };
+        for cmd in ["view", "norm", "sort", "concat"] {
+            assert_eq!(w(cmd, &[]).unwrap(), None);
+            assert_eq!(w(cmd, &["-W"]).unwrap(), Some(Csi), "{cmd}");
+            assert_eq!(w(cmd, &["--write-index"]).unwrap(), Some(Csi));
+            assert_eq!(w(cmd, &["--write-index=tbi"]).unwrap(), Some(Tbi));
+            assert_eq!(w(cmd, &["--write-index=csi"]).unwrap(), Some(Csi));
+            assert_eq!(w(cmd, &["-W=tbi"]).unwrap(), Some(Tbi));
+            // getopt's optional argument after '=' keeps the '='
+            assert_eq!(w(cmd, &["--write-index==tbi"]).unwrap(), Some(Tbi));
+            assert!(w(cmd, &["--write-index=bai"]).is_err());
+            // attached, as getopt takes it (not -W -t bi)
+            assert_eq!(w(cmd, &["-Wtbi"]).unwrap(), Some(Tbi));
+            assert_eq!(w(cmd, &["-Wcsi"]).unwrap(), Some(Csi));
+            assert!(w(cmd, &["-Wbai"]).is_err());
+        }
+        // `-W tbi`: tbi is the input (and in.vcf one too many for view)
+        assert!(w("sort", &["-W", "tbi"]).is_err());
     }
 }

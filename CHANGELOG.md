@@ -11,13 +11,100 @@
   F_MISSING, GT classes, `~`/`!~` regexes, `@file` lists and the functions, as filter.c computes
   them. `perl:` expressions stop with an error. In the library, `mmvt::expr::Filter`. See
   docs/expressions.md.
-- Nine bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md (BCF-50 to BCF-58).
+- Ten bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md (BCF-50 to BCF-59).
   `ID!~` selecting what `ID~` selects is copied (BCF-50); where bcftools crashes, aborts or reads
   memory it has not set, mmvt stops with an error (BCF-53 to BCF-56). Not copied: values of an
   earlier record used where a tag is absent (BCF-51, BCF-52), a value's per-sample state set by
   the first record where it has values (BCF-57), and AC/AF/MAF counted on the fly taken from an
   earlier record when the filter skips records, as in `view -v snps -i 'MAF>0.05'` (BCF-58; mmvt
-  warns). See docs/divergences.md.
+  warns). `norm --old-rec-tag X` with an expression naming X works where bcftools 1.25 crashes
+  without `-a` (BCF-59, fixed on bcftools' develop branch). See docs/divergences.md.
+- The filters work with everything else these commands do: norm's `-a`, `-c s`, `-N`, `-S lex`,
+  `-m`, `-d`, regions and targets, in vcfnorm.c's order (a record that fails is not set from the
+  reference, realigned, split, decomposed, joined or dropped as a duplicate, but is sorted and
+  written in place; with `-m +` it goes out at once, before the records held to be joined, as in
+  bcftools); `query` on several files, with `-r`/`-t` and with `-v`; records that use names
+  missing from the header; and `--write-index`, which indexes only the records written.
+- libdeflater is asked for as "1.25", not "1.27", so mmvt builds beside crates that pin
+  libdeflater 1.26 (mmbt does, for Windows builds); libdeflate links C, so cargo allows only one
+  version. mmvt's own builds still use 1.27.1. mmft 0.10.0 (its library is unchanged).
+- Every command reads records that use a contig, FILTER, INFO or FORMAT name missing from the
+  header as htslib does, and writes what bcftools 1.25 writes: `norm` with `-m`, `-d`, `-D` and
+  `--old-rec-tag`, and `view` with its filtering and subsetting options, no longer refuse them.
+  `view` stops where bcftools stops when it subsets samples. A record `norm -m` splits or joins
+  loses the INFO and FORMAT fields whose names are missing from the header, as in bcftools (BCF-60,
+  new in notes/bcftools_repros.md; mmvt warns with a count). BCF output's header now has only the
+  lines htslib assumed for names that the records written use, so it is bcftools' header when they
+  use none. See docs/undeclared.md.
+- `norm` stops at a NUL byte in the FORMAT column or the sample columns of a VCF line, as htslib
+  does, also when it copies the line (VCF to VCF).
+- An error opening a file names it once ("cannot open x.vcf: No such file or directory", not
+  "cannot open x.vcf: cannot open x.vcf: ...").
+- `mmvt query` reads regions and several files as `bcftools query` 1.25 does, byte for byte:
+  `-r/-R` through the index and `-t/-T` streamed, with `--regions-overlap` and
+  `--targets-overlap`; several indexed files read together through a port of htslib's synced
+  reader (the records of one position paired as `bcf_sr_sort.c` pairs them), the first file's
+  records printed; `-v LIST`; `-a TAGS`. New format fields `%VKX` (variantkey) and `%TBCSQ`
+  (`bcftools csq` consequences per haplotype, `{0}`, `{1}`, `{*}`). See docs/query.md.
+- `mmvt concat -a` joins overlapping indexed files as `bcftools concat -a` does, with `-d
+  snps|indels|both|all|exact|none` and `-D`, and `-r/-R` with `--regions-overlap`; `-G` drops
+  the samples, with or without `-a`. `--ligate` is not ported. See docs/concat.md.
+- A record at POS 0 is now in every `-t`/`-T` target on its sequence in `mmvt view`, as htslib
+  finds it (BCF-73).
+- Six bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-70 (`query -v`
+  ignores the overlap options; copied), BCF-71 (`concat --regions-overlap` defaults to 0, not
+  the documented 1; copied), BCF-72 (`query --disable-automatic-newline` takes a value; not
+  copied), BCF-73 (POS 0 in every target; copied), BCF-74 (`%TBCSQ` reads missing values as
+  bits, and past its list; the first copied), BCF-75 (an assertion in `bcf_sr_sort.c` when
+  targets drop one record of a pair; mmvt reports an error).
+- Library: `mmvt::query_files` (several files) and `mmvt::query_list` (`-v`); `QueryOpts` gains
+  `regions` and `targets`, and `ConcatOpts` gains `allow_overlaps`, `rm_dups`, `regions` and
+  `drop_genotypes` (code that builds either struct field by field, without
+  `..Default::default()`, needs the new fields).
+- dev/region/synced_diff.sh compares `query` with regions, targets and several files, and
+  `concat -a`, with bcftools on random overlapping files.
+- `mmvt norm -a` (`--atomize`) splits MNPs and complex alleles into SNVs and indels as `bcftools
+  norm` 1.25 does, byte for byte, with `--atom-overlaps '*'|.`: INFO and FORMAT fields of Number A,
+  R and G cut to each atom, AD and QS summed where atoms of several ALTs are one record, GT carried
+  with its phase, and the records sorted back into place. It combines with `-m`, `-d`, `-f` (records
+  are realigned, then atomized), `--old-rec-tag`, `-w` and every `-c` mode, in bcftools' order.
+  `-a`, `-c s`, `-N` and `-t`/`-T` read records that use names missing from the header too; atoms
+  keep those fields, as bcftools atomizes through the header htslib adds the lines to (unlike `-m
+  -`, BCF-60).
+- `-c s` sets REF from the reference (an ALT equal to the reference's base swaps with REF, GT and
+  AC follow), alone or with `w`, `x`, `c` and `C`, with bcftools' `REF/ALT total/modified/added`
+  counts; ALTs equal to REF are dropped.
+- `mmvt norm` takes regions (`-r`, `-R`, through the index; `--regions-overlap`) and targets (`-t`,
+  `-T`, streamed; `--targets-overlap`) as `bcftools norm` does, and also `-N`/`--no-realign[=N]`
+  (realign only records shorter than N), `-S lex` (sort by alleles at a position) and bcftools'
+  hidden `--do-not-normalize`, `--verbosity` and `--progress`. bcftools norm options mmvt lacks
+  (`-i`, `-e`, `-g`, `-W`, `--right-align`) are refused with an error rather than ignored.
+- Three bcftools 1.25 bugs found on the way are in notes/bcftools_repros.md: BCF-65 (`-a` writes a
+  Number=A or R String FORMAT value past its bytes: cut short, which mmvt copies, or an abort, where
+  mmvt stops with an error), BCF-66 (`-a` adds missing values into AD and QS sums; copied) and
+  BCF-67 (`-a` writes past its buffer for haploid Number=G fields; mmvt writes the values). See
+  docs/norm_ops.md.
+- A record error found by a worker thread is now reported after the records before it have gone
+  through `-m +` and `-d`, so mmvt stops at the record bcftools stops at.
+- `mmvt view`, `norm`, `sort` and `concat` write an index with their output: `-W`/`--write-index`
+  (a CSI, `OUT.csi`) or `--write-index=tbi` (tabix, `OUT.tbi`, for BGZF VCF; BCF gets a CSI), and
+  `-o 'OUT##idx##NAME'`, as bcftools 1.25 does, with the index bytes bcftools writes. It is built
+  while the output is written, at any thread count. Stdout, output that is not BGZF and `concat
+  --naive` are refused before anything is written (exit status 2); unsorted records stop with
+  htslib's message. In the library, `WriterOpts::write_index` indexes what `Writer::create`
+  writes, and `mmvt::index::IndexBuilder` builds a CSI or tabix index from positions and virtual
+  offsets alone. With names missing from the header, where mmvt's BCF has the header lines htslib
+  assumed (written again at the end) the index is bcftools' with its offsets moved by the header's
+  growth; `concat -a` and `-G` index records by the end worked out before the samples went, as
+  bcftools does. See docs/index.md.
+- **Changed:** BGZF VCF output is cut into blocks as htslib cuts it (the header in blocks of its
+  own, a line that would not fit in a block starting a new one) and compressed at htslib's level
+  (`-O z` is libdeflate's 7, `-O z5` its 6, as for BCF). The decompressed output is unchanged; the
+  compressed bytes are now bcftools', given the same libdeflate. `concat` keeps copying VCF lines
+  into full blocks, as bcftools concat does, unless it indexes.
+- A bcftools 1.25 bug found on the way is in notes/bcftools_repros.md: BCF-85 (`--write-index` on
+  BGZF VCF lists a sequence that comes back after others twice, so `-r` misses its later records;
+  copied, with a warning).
 
 ## 0.2.0 (Microchloa)
 

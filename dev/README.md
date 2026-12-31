@@ -106,6 +106,29 @@ records it writes as VCF; VCF out must be `bcftools view`'s, and `norm`'s record
 writes from the declared VCF. It prints `N checks, M differ; K header lines assumed; S checks
 skipped` (skipped: where bcftools can't read back its own output, BCF-04 and BCF-05).
 
+## golden/undeclared_ops.sh: every command on names missing from the header
+
+```sh
+BCFTOOLS=/path/to/bcftools-1.25/bcftools MMVT=target/release/mmvt GEN=target/release/examples/gen_multi \
+    dev/golden/undeclared_ops.sh 1 100   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes a set with `gen_multi --undeclared` (INFO, FORMAT and FILTER names and a contig
+missing from the header, each first used part way through the file, in records to split, join and
+drop) and runs 28 `norm` cases (`-m`, `-d`, `--old-rec-tag`, `-f` with `-c w`, `wx` and `s`, `-a`
+alone and with `-m`, `-d`, `--atom-overlaps .` and `--old-rec-tag`, `-t`) and 7 with `-i`/`-e` (8 with
+samples), plain `view` and 22 `view` filter and subset cases and 5 with `-i`/`-e` (9 with samples;
+some naming a FILTER or
+INFO name the header lacks, which both tools refuse), `sort`, `concat` and two `query` formats on
+it, alone and with five `-i`/`-e` expressions, VCF and BCF out. Where bcftools succeeds, VCF out must be its bytes and BCF out its records byte for
+byte, with its header plus the lines htslib assumes for the names the records written use
+(`undeclared.py bcfcmp`). Where bcftools fails, mmvt must fail too, except norm to VCF and view to
+BCF, which write; then bcftools must read mmvt's BCF back to mmvt's VCF. `-j 1` and `-j 3` with 4
+KiB chunks, and BCF to a file and to stdout, must agree. A bcftools crash (killed by a signal)
+where mmvt succeeds is a `CRASH` line, counted apart. `ATOM=1` adds `--atom` to the generator (more
+MNPs and complex alleles, ALTs equal to REF, REF unlike the reference, AD and QS), for `-a` and
+`-c s`. It prints `N checks, M differ; ...`.
+
 ## Fuzzing the BCF reader and encoder
 
 ```sh
@@ -268,6 +291,28 @@ minutes each on node-local disk) against bcftools 1.25: 622,858 checks, 0 differ
 which 45,714 stop in both tools at the same record. The cases where bcftools 1.25 corrupts its
 memory (BCF-12 to BCF-14 in notes/bcftools_repros.md) are left out.
 
+## golden/norm_a.sh: norm -a, -c s, -N, -S and regions against bcftools
+
+```sh
+cargo build --release --bin mmvt --example gen_multi
+BCFTOOLS=/path/to/bcftools-1.25/bcftools dev/golden/norm_a.sh 1 20   # KEEP=1 keeps failing seeds
+```
+
+Each seed makes two inputs with `examples/gen_multi --atom` (MNPs and complex alleles, ALTs that
+share or overlap changes, `*`, symbolic alleles, N, ALTs equal to REF, REF bases that differ from
+the reference, AD and QS to sum, Number=A/R/G/1/2/./0 fields, GT haploid to tetraploid, 0 to 5
+samples), one of them with `--odd` (wrong value counts, bad REF; bcftools often stops). Each runs
+under 76 option sets (14 of them with regions or targets, 18 with `-i`/`-e`) with VCF and BCF in (BGZF VCF with `.tbi`
+and BCF with `.csi` where `-r` or `-R` is given), and is checked for the same exit status, the
+record named when both stop, VCF out at 1 and 8 threads, BCF out (`-O u`) and the summary counts
+(with `-c s`, the REF/ALT counts; with `-i`/`-e`, the records left as they are). Where bcftools is killed by a signal and mmvt succeeds the run is
+counted apart (CRASH lines): bcftools corrupting its heap (BCF-65, BCF-67), which the clean set
+mostly avoids. Seeds 1 to 1000 (50 jobs of 20 seeds, 7 to 23 minutes each, job 907614): 980,246
+checks, 0 differ; 59,742 option sets stop in both tools at the same record, and in 76 runs bcftools
+crashed (18 in the clean set at one seed, BCF-65's one byte past the buffer in the last sample,
+followed by `-m -`; 58 in the odd set at six seeds, BCF-67's writes past abuf's buffers for records
+given `*`; each rerun under valgrind).
+
 ## fuzz: examples/fuzz_normops.rs
 
 ```sh
@@ -276,7 +321,8 @@ target/fuzz/examples/fuzz_normops --seed 1 --iters 200000   # inputs: tests/data
 ```
 
 Corrupt VCF records and header lines and corrupt BCF bytes, run through `normalise_ops` with random
-`-m`, `-d`, `--old-rec-tag`, `-c` and thread settings; it reports panics by location, keeps the
+`-m`, `-d`, `--old-rec-tag`, `-c`, `-a`, `--atom-overlaps`, `-c s`, `-N`, `-S lex`, targets and
+thread settings (inputs also from tests/data/atomize); it reports panics by location, keeps the
 input of each, and exits 3 on a hang. Seeds 1 to 8 (10,000 each), 101 to 108 and 201 to 208
 (200,000 each): 3,280,000 inputs, 0 panics, 0 hangs; 31% to 36% run to the end, the rest stop with
 an error. About 1,000 inputs a second on node-local disk.
@@ -291,6 +337,16 @@ dev/bench/norm_ops.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOO
 `-m -any -f` on bench_vcf's records, `-m +any` on those records split by bcftools, and `-d exact`
 on the two merged by position, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3 runs,
 every output compared with bcftools'. Results: `bench/results/2026-12-30-norm-ops-*`.
+
+## bench/norm_atom.sh: norm -a timings
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/norm_atom.sh GENOME.fa.gz WORKDIR 10000000   # in an 8-core job, BCFTOOLS set
+```
+
+`-a` and `-a -f` on bench_vcf's records, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3
+runs, every output compared with bcftools'. Results: `bench/results/2026-12-30-norm-atom-*`.
 
 ## query/fuzz_diff.sh: mmvt query against bcftools query
 
@@ -335,7 +391,10 @@ dev/expr/bcftools_suite.py BCFTOOLS_SRC BCFTOOLS target/release/mmvt
 INFO and FORMAT fields, absent and missing values, haploid and diploid GTs; BCF from bcftools on
 odd seeds) whose first record has every tag and three ALTs, 40 random expressions, each through `view -i` and
 `view -e`, and 10 random query formats with functions, `%N_PASS`, `-i/-e`, `-s`, `-F` and `-H`,
-through bcftools and mmvt at `-j 1` and at `-j 3` with small chunks. Outputs must match byte for
+through bcftools and mmvt at `-j 1` and at `-j 3` with small chunks. Each expression and format
+runs once more on a bgzipped, indexed copy and a BCF without every third record, in one of `view
+-r`, `view -t`, `query` on the two files, `query -r` on them, `query -t` and `query -v` (picked at
+random, seeded). Outputs must match byte for
 byte; where both fail, mmvt must stop at the record bcftools names; mmvt's refusals ("bcftools
 1.25 ..." in its message) and bcftools' crashes are counted apart. It prints `N cases, ... M
 differ` per task; `KEEP=1` keeps the inputs that differ. `bcftools_suite.py` runs the `-i`, `-e`
@@ -354,3 +413,67 @@ bcftools against `mmvt -j 1` and `-j 8` on 2M random records with 2 samples and 
 samples that pass, query's functions and `%N_PASS`, and `norm -m- -i`. Medians of 3 runs, and each
 output's md5 against bcftools'. Results: `bench/results/*expr*.tsv`.
 
+## index/fuzz_diff.sh: --write-index against bcftools
+
+```sh
+cargo build --release --bin mmvt --example region_gen --example gen_vcf --example gen_multi
+# BCFTOOLS: bcftools 1.25 built with libdeflate 1.27 (mmvt's), else compressed bytes differ
+BCFTOOLS=... MMVT=... GEN=.../region_gen GEN2=.../gen_vcf GEN3=.../gen_multi \
+    dev/index/fuzz_diff.sh 1 30 3000
+BCFTOOLS=... GEN=.../region_gen dev/index/fixtures.sh   # remake tests/data/index
+```
+
+Each seed writes two sorted VCFs, `region_gen`'s (END, SVLEN, gVCF `<*>` with FORMAT/LEN, POS 0,
+empty sequences, a sequence over 2^29) and `index/gen_many.py`'s (up to 3,000 sequences, lines
+longer than a BGZF block, END past the next records), and writes each from VCF and from BCF with
+`view --write-index` as BGZF VCF with a CSI and a tabix index and as BCF, at a random level and
+`-j 1` or `-j 8`, through bcftools and mmvt: exit status, data and index must be the same bytes. It
+then re-indexes mmvt's file with `bcftools index` and `tabix -p vcf` and counts differences from
+the on-the-fly index apart (htslib's own: see docs/index.md), queries region lists through both
+indexes, and also runs `view -G` and `-s s0 -a`, `sort -W` on shuffled records, `concat -W` on the
+file split in three, `norm -W` with `-d` or `-m` (and again with `-i`/`-e`), `view -W` with
+`-i`/`-e` (a random expression), `norm -f`, `norm -m- -f` and `norm -f -e` on gen_vcf's data
+(GEN2), and swapped records (unsorted, or a sequence that comes back: BCF-85). One seed in two runs
+`concat -a -W` on three overlapping parts (BGZF VCF, or BCF one time in three) with a random `-d` or
+`-D`, a region list (`-r`) and `-G`, and `concat -G -W` on the three parts. With GEN3 each seed also
+writes a VCF whose records use names missing from its header (`gen_multi --undeclared`) through
+`view` (with `-v`, `-f`, `-m`, `-G`, `-s`, `-c`, `-i`) and `norm` (`-m-`, `-m+`, `-d exact`,
+`--old-rec-tag`, `-f -c w`, `-m- -e`) with `-W`, mmvt at `-j 1` and at `-j 3` with 4 KiB chunks: where
+bcftools writes the same data the index must be the same; where mmvt's BCF header has the lines
+htslib assumed, `index/csishift.py` checks the record blocks are the same and the CSI is bcftools'
+moved by the header's growth; where bcftools refuses (view to BCF, norm to VCF), mmvt's index must
+be what `bcftools index` makes of mmvt's file. BCF to a FIFO (4 KiB chunks; one seed in two has over 32
+of them, so the held header goes out before the input ends) must give the file's data and index, or
+the documented error for a name first used after the 32 chunks held back. It prints `N checks, M differ; K htslib re-index checks,
+L differ (by cause)` and the checks by command: a re-index difference is put down to
+BCF-08 (`-bcf08`: a `<DEL>` sized by SVLEN whose two ends, tabix's and htslib's, fall in different
+16 kb windows; `index/bcf08_edge.py` finds them) or to a CSI of a file whose contigs have no
+length (`-nolength`: tabix's CSI is then 8 levels deep, the one written with the file 6).
+
+2026-12-30, after main's names missing from the header and concat `-a`/`-d`/`-r`/`-G` were merged
+(LSF arrays 912710 and 912711; a release build of a6dba9e; bcftools 1.25 built with libdeflate
+1.27): seeds 1 to 900 at 3,000 records and 5001 to 5050 at 30,000, region lists of 6 queries,
+GEN2 and GEN3 set: **91,009 checks, 0 differ** (86,282 and 4,727). By command: `view` 13,298,
+`view -G` 476, `norm` 5,686, `sort` 934, `concat` 934, `concat -G` 228, `concat -a` 749 (112 of
+them with `-G`); names missing from the header 32,490 (`view` 18,240, `norm` 14,250, a third of
+each BCF), and 3,978 to a FIFO: 3,599 the file's data and index (1,442 of inputs over 32 chunks),
+379 the documented error for a name first used later. 23,812 htslib re-index checks, 104 differ,
+every one explained: 82 `-nolength`, 22 BCF-08 (13 `bcftools index`, 9 `tabix`). The generator
+keeps positions below 2^31 - 400,000 (mmvt refuses positions BCF can't hold); `norm -f` runs on
+gen_vcf without `--rich`, which writes data bcftools cannot read back (BCF-04).
+
+## bench/index.sh: the cost of --write-index
+
+```sh
+cargo build --release --bin mmvt --example bench_vcf
+dev/bench/index.sh GENOME.fa.gz WORKDIR 10000000 2   # in an 8-core job, BCFTOOLS set
+```
+
+`view` from BGZF VCF to `-O z` and `-O b`, without an index, with `-W` and (VCF) with
+`--write-index=tbi`, for bcftools and mmvt at `-j 1` and `-j 8`: medians of 3 runs, every output
+and index compared with bcftools'. 2026-12-30 (dev/bench/results/2026-12-30-index-bcftools1.25.tsv;
+all 20 outputs and indexes the same as bcftools'): on 10,014,197 records of 2 samples, `-Oz -j 8`
+takes 6.08 s without an index, 6.48 s with a CSI and 6.59 s with a tabix index (bcftools 26.14,
+26.67 and 26.97 s); `-Ob -j 8` 4.62 s and 4.96 s with a CSI (bcftools 22.21 and 22.53 s). On
+999,882 records of 100 samples, indexing changes `-j 8` by less than run-to-run noise (VCF 8.95,
+8.53 and 8.64 s; BCF 4.57 and 4.77 s). `-j 1` wall times vary by up to 40% between runs there.

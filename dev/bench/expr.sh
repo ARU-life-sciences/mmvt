@@ -11,6 +11,7 @@
 #   query -i 'GT="alt"' -f '%CHROM\t%POS[\t%SAMPLE]\n' (samples picked)
 #   query -f '%CHROM\t%POS\t%SUM(FMT/DP)\t%N_PASS(GT="het")\n'
 #   norm -m- -i 'TYPE="snp"'
+#   norm -f ref.fa -i 'TYPE="snp"'
 # through bcftools and mmvt -j 1 and -j 8, VCF to /dev/null. Before the
 # timed runs, each output once more through md5sum: mmvt's at -j 1 and
 # -j 8 must match bcftools'.
@@ -80,6 +81,7 @@ for s in 2 "$many_samples"; do
         one "$f" "$t, query -i" query -i 'GT="alt"' -f '%CHROM\t%POS[\t%SAMPLE]\n'
         one "$f" "$t, query functions" query -f '%CHROM\t%POS\t%SUM(FMT/DP)\t%N_PASS(GT="het")\n'
         one "$f" "$t, norm -m- -i" norm -m- -i 'TYPE="snp"'
+        one "$f" "$t, norm -f -i" norm -f ref.fa -i 'TYPE="snp"'
     done
 done
 echo "outputs (md5 of bcftools, mmvt -j 1, mmvt -j 8):"

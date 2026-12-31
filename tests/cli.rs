@@ -50,7 +50,7 @@ fn errors_exit_1_with_a_message() {
         (&["norm", "-f", "/nonexistent/ref.fa", "x.vcf"], "reference"),
         (&["norm", "-f", r.to_str().unwrap(), "/nonexistent/in.vcf"], "cannot open"),
         (&["norm", "-f", r.to_str().unwrap(), "-O", "u5", "x.vcf"], "compression level"),
-        (&["norm", "-f", r.to_str().unwrap(), "-c", "s", "x.vcf"], "-c s"),
+        (&["norm", "-f", r.to_str().unwrap(), "--right-align", "x.vcf"], "not supported"),
     ];
     for (args, says) in cases {
         let o = mmvt().args(args).output().unwrap();

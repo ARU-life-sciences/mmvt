@@ -1,5 +1,6 @@
-//! Robustness fuzzing of `norm -m`, `-d` and `--old-rec-tag`
-//! (`mmvt::normalise_ops`): VCF records and header lines corrupted (alleles,
+//! Robustness fuzzing of `norm -m`, `-d`, `-a`, `-c s`, `-N`, `-S lex`, `-t`
+//! and `--old-rec-tag` (`mmvt::normalise_ops`): VCF records and header lines
+//! corrupted (alleles,
 //! GT, Number=A/R/G values, field counts, types, POS, columns, bytes) and
 //! BCF records with corrupt bytes, run with random options at 1 or 2
 //! threads. Passing means no panic and no hang; errors are expected.
@@ -9,8 +10,9 @@
 //! target/fuzz/examples/fuzz_normops --seed 1 --iters 5000 [DIR ...]
 //! ```
 //!
-//! Each DIR holds in.vcf and ref.fa (and in.bcf, used if there); the
-//! default is tests/data/normops and tests/data/normops-gen7. Each
+//! Each DIR holds in.vcf (or in.vcf.gz) and ref.fa (and in.bcf, used if
+//! there); the default is tests/data/normops, tests/data/normops-gen7 and
+//! tests/data/atomize. Each
 //! iteration is deterministic given the seed: a panic prints its location,
 //! seed and iteration, and keeps the input as fuzz-norm-SEED-ITER.{vcf,bcf}
 //! with the options (KEEP=DIR puts them there). An iteration taking over
@@ -212,6 +214,18 @@ fn random_ops(r: &mut Rng) -> NormOps {
         no_update_an: r.chance(0.2),
         // a tag the header has as other than a String is an error at once
         old_rec_tag: r.chance(0.3).then(|| if r.chance(0.05) { "DP" } else { "OR" }.to_string()),
+        atomize: r.chance(0.5),
+        atom_overlaps_missing: r.chance(0.3),
+        fix_ref: r.chance(0.3),
+        realign_below: r.chance(0.15).then(|| r.below(6) as u32),
+        sort_lex: r.chance(0.2),
+        regions: None,
+        targets: r.chance(0.1).then(|| {
+            let t = format!("{}chr1:{}-{}", if r.chance(0.3) { "^" } else { "" }, 1 + r.below(100), 50 + r.below(2000));
+            let mut t = mmvt::view::Targets::parse(&t).expect("targets");
+            t.overlap = *r.pick(&[mmvt::view::Overlap::Pos, mmvt::view::Overlap::Record, mmvt::view::Overlap::Variant]);
+            t
+        }),
     }
 }
 
@@ -243,12 +257,13 @@ fn main() {
     }
     if dirs.is_empty() {
         let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-        dirs = vec![d.join("normops"), d.join("normops-gen7")];
+        dirs = vec![d.join("normops"), d.join("normops-gen7"), d.join("atomize")];
     }
     let inputs: Vec<Input> = dirs
         .iter()
         .map(|d| {
-            let text = String::from_utf8(decompress(&d.join("in.vcf"))).expect("UTF-8 VCF");
+            let vcf = if d.join("in.vcf").exists() { d.join("in.vcf") } else { d.join("in.vcf.gz") };
+            let text = String::from_utf8(decompress(&vcf)).expect("UTF-8 VCF");
             let head = text.lines().filter(|l| l.starts_with('#')).map(str::to_string).collect();
             let body = text.lines().filter(|l| !l.starts_with('#')).map(str::to_string).collect();
             let bcf = d.join("in.bcf").exists().then(|| decompress(&d.join("in.bcf")));
@@ -304,6 +319,7 @@ fn main() {
             CheckRef::Exit,
             CheckRef::Lenient { warn: true, exclude: false },
             CheckRef::Lenient { warn: false, exclude: true },
+            CheckRef::Lenient { warn: false, exclude: false },
         ]);
         let reference = r.chance(0.6).then(|| inp.reference.clone());
         let opts = NormOpts {

@@ -226,13 +226,12 @@ fn list_samples() {
 #[test]
 fn refusals_exit_1_with_a_message() {
     let [vcf, _] = fixture("q", "refusals_exit_1_with_a_message");
-    let cases: [(&[&str], &str); 7] = [
+    let cases: [(&[&str], &str); 6] = [
         (&["-f", "%POS %XX\\n"], "INFO/XX is not defined"),
         (&["-f", "%POS %AD\\n"], "square brackets"),
         (&["-f", "%POS[ %YY]\\n"], "FORMAT/YY"),
         (&["-f", "%POS[ %GT"], "]"),
         (&["-f", "%POS[ %SAMPLE]\\n", "-s", "s1,x"], "--force-samples"),
-        (&["-f", "[%TBCSQ]\\n"], "not supported"),
         (&["-i", "perl:x.pl", "-f", "%POS\\n"], "not supported"),
     ];
     for (args, says) in cases {

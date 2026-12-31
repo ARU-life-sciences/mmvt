@@ -125,6 +125,10 @@ pub struct Regions {
     /// a line of an indexed regions file htslib cannot read stops the
     /// query there: after this many sequences, with this message
     fail: Option<(usize, String)>,
+    /// how much of a VCF line htslib parses (its `max_unpack`: 1 the
+    /// fixed columns, 2 FILTER, 4 INFO, 8 FORMAT; 0 all), which decides
+    /// whether INFO/END and FORMAT/LEN count in the record's length
+    unpack: u8,
 }
 
 impl Regions {
@@ -216,8 +220,8 @@ impl Regions {
     pub fn from_file(path: impl AsRef<Path>) -> Result<Regions> {
         let path = path.as_ref();
         let what = path.display();
-        let (mut src, _) =
-            mmft::io::input::open(path, 1).with_context(|| format!("could not open the regions file {what}"))?;
+        let (mut src, _) = mmft::io::input::open(path, 1)
+            .map_err(|e| crate::text::open_error(e, path, format!("could not open the regions file {what}")))?;
         let mut data = Vec::new();
         src.read_to_end(&mut data).with_context(|| format!("could not read the regions file {what}"))?;
         if let Some(ix) = Index::find(path, true)
@@ -346,6 +350,19 @@ impl Regions {
     /// Whether there are no regions.
     pub fn is_empty(&self) -> bool {
         self.seqs.is_empty()
+    }
+
+    /// How much of a VCF line htslib parses before the record is tested
+    /// (its `max_unpack`: 1 the fixed columns, 2 FILTER, 4 INFO, 8 FORMAT,
+    /// 0 all): `bcftools query` reads only what its format prints, so a
+    /// record's INFO/END or FORMAT/LEN may not count in its length.
+    pub(crate) fn set_unpack(&mut self, unpack: u8) {
+        self.unpack = unpack;
+    }
+
+    /// The sequences read, in order (one step of the synced reader each).
+    pub(crate) fn step_names(&self) -> Vec<Vec<u8>> {
+        self.steps().into_iter().filter(|p| p.fail.is_none()).map(|p| p.name).collect()
     }
 
     /// htslib's `_regions_add`: 1-based inclusive in, (-1, -1) the whole
@@ -939,6 +956,22 @@ impl IndexedFile {
         &self.warnings
     }
 
+    /// The header as a dictionary.
+    pub(crate) fn bcf_header(&self) -> &BcfHeader {
+        &self.hdr
+    }
+
+    /// The sequences the synced reader reads when no regions are given:
+    /// the index's (`tbx_seqnames`) for VCF, the header's contigs for BCF
+    /// (`bcf_hdr_seqnames`), in their order.
+    pub(crate) fn seq_names(&self) -> Vec<Vec<u8>> {
+        if self.is_bcf {
+            (0..self.hdr.n_contigs()).filter_map(|i| self.hdr.contig_name(i).map(<[u8]>::to_vec)).collect()
+        } else {
+            self.index.names().map(<[Vec<u8>]>::to_vec).unwrap_or_default()
+        }
+    }
+
     /// The records in `regions`, decompressed on `threads` threads, in
     /// chunks of about `chunk` bytes.
     pub(crate) fn stream(&self, regions: &Regions, threads: usize, chunk: usize) -> Result<Stream> {
@@ -988,6 +1021,8 @@ impl IndexedFile {
             filter: Filter {
                 plan,
                 overlap: regions.overlap,
+                unpack: regions.unpack,
+                hdr0: None,
                 hdr: self.hdr.clone(),
                 index: Arc::clone(&self.index),
                 kind,
@@ -1206,6 +1241,10 @@ enum Kind {
 struct Filter {
     plan: Arc<Vec<Plan>>,
     overlap: Overlap,
+    /// htslib's `max_unpack` for VCF lines ([`Regions::set_unpack`])
+    unpack: u8,
+    /// the header without samples, for lines read without FORMAT
+    hdr0: Option<BcfHeader>,
     hdr: BcfHeader,
     index: Arc<Index>,
     kind: Kind,
@@ -1370,30 +1409,12 @@ impl Filter {
         })
     }
 
-    /// htslib's record length for a VCF line (`get_rlen` on the record
-    /// `vcf_parse` makes): the line encoded as BCF against the header.
+    /// htslib's record length for a VCF line, as far as it parses it
+    /// ([`vcf_line_rlen`]).
     fn vcf_rlen(&mut self, body: &[u8], pos: i64, ref_len: i64) -> i64 {
         let Kind::Vcf(enc) = &mut self.kind else { unreachable!() };
-        self.scratch.clear();
-        if enc.encode(&self.hdr, body, &mut self.scratch).is_err() || self.scratch.len() < 32 {
-            // mmvt's reader refuses the line later
-            return ref_len;
-        }
-        let s = &self.scratch;
-        let l_shared = u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
-        if 8 + l_shared > s.len() || l_shared < 24 {
-            return ref_len;
-        }
-        crate::bcf::get_rlen(
-            &self.hdr,
-            pos,
-            u16::from_le_bytes([s[26], s[27]]) as usize,
-            u16::from_le_bytes([s[24], s[25]]) as usize,
-            (u32::from_le_bytes([s[28], s[29], s[30], s[31]]) & 0xff_ffff) as usize,
-            s[31] as usize,
-            &s[32..8 + l_shared],
-            &s[8 + l_shared..],
-        )
+        let mut w = RlenWork { enc, hdr0: &mut self.hdr0, scratch: &mut self.scratch };
+        vcf_line_rlen(&mut w, &self.hdr, self.unpack, body, pos, ref_len)
     }
 
     fn feed_bcf(&mut self, p: &Plan, tid: usize, data: &[u8], last: bool) -> Result<()> {
@@ -1484,14 +1505,91 @@ impl Filter {
     }
 }
 
+/// A VCF header with no samples (its #CHROM line cut to eight columns).
+pub(crate) fn sites_header(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for l in text.split_inclusive(|&c| c == b'\n') {
+        if l.starts_with(b"#CHROM") {
+            out.extend_from_slice(b"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+        } else {
+            out.extend_from_slice(l);
+        }
+    }
+    out
+}
+
 /// How many bytes two alleles share at the start, compared as C strings.
 fn common_prefix(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).take_while(|(x, y)| **x != 0 && x == y).count()
 }
 
+/// The buffers [`vcf_line_rlen`] works in: an encoder, the header without
+/// samples (made on first use) and a record buffer.
+pub(crate) struct RlenWork<'a> {
+    pub enc: &'a mut Encoder,
+    pub hdr0: &'a mut Option<BcfHeader>,
+    pub scratch: &'a mut Vec<u8>,
+}
+
+/// htslib's record length for a VCF line (`get_rlen` on the record
+/// `vcf_parse` makes): the line encoded as BCF against `hdr`. As far as
+/// htslib parses it (`unpack`, its `max_unpack`; 0 is all): without
+/// FORMAT (so FORMAT/LEN) below 8, without INFO (so INFO/END and SVLEN)
+/// below 4. A line mmvt can't encode gives `ref_len` (its reader refuses
+/// it later).
+pub(crate) fn vcf_line_rlen(w: &mut RlenWork<'_>, hdr: &BcfHeader, unpack: u8, body: &[u8], pos: i64, ref_len: i64) -> i64 {
+    w.scratch.clear();
+    let full = unpack == 0 || unpack >= 8;
+    let info = unpack == 0 || unpack >= 4;
+    let ok = if full {
+        w.enc.encode(hdr, body, w.scratch).is_ok()
+    } else {
+        if w.hdr0.is_none() {
+            let Ok(h) = BcfHeader::parse(&sites_header(&hdr.to_text(false))) else { return ref_len };
+            *w.hdr0 = Some(h);
+        }
+        let hdr0 = w.hdr0.as_ref().expect("just made");
+        // CHROM to ALT, then no QUAL or FILTER (they don't count), and
+        // INFO only if htslib reads it
+        let mut line = Vec::with_capacity(body.len());
+        let mut cols = body.split(|&c| c == b'\t');
+        for k in 0..5 {
+            let Some(c) = cols.next() else { return ref_len };
+            if k > 0 {
+                line.push(b'\t');
+            }
+            line.extend_from_slice(c);
+        }
+        line.extend_from_slice(b"\t.\t.\t");
+        match (info, cols.nth(2)) {
+            (true, Some(c)) => line.extend_from_slice(c),
+            _ => line.push(b'.'),
+        }
+        w.enc.encode(hdr0, &line, w.scratch).is_ok()
+    };
+    if !ok || w.scratch.len() < 32 {
+        return ref_len;
+    }
+    let s = &w.scratch;
+    let l_shared = u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
+    if 8 + l_shared > s.len() || l_shared < 24 {
+        return ref_len;
+    }
+    crate::bcf::get_rlen(
+        hdr,
+        pos,
+        u16::from_le_bytes([s[26], s[27]]) as usize,
+        if info { u16::from_le_bytes([s[24], s[25]]) as usize } else { 0 },
+        (u32::from_le_bytes([s[28], s[29], s[30], s[31]]) & 0xff_ffff) as usize,
+        if full { s[31] as usize } else { 0 },
+        &s[32..8 + l_shared],
+        &s[8 + l_shared..],
+    )
+}
+
 /// A POS of plain digits (no leading zero, fewer than 19), as both tabix
 /// and htslib read it.
-fn plain_decimal(s: &[u8]) -> Option<i64> {
+pub(crate) fn plain_decimal(s: &[u8]) -> Option<i64> {
     if s.is_empty() || s.len() > 18 || (s[0] == b'0' && s.len() > 1) || !s.iter().all(u8::is_ascii_digit) {
         return None;
     }
@@ -1500,7 +1598,7 @@ fn plain_decimal(s: &[u8]) -> Option<i64> {
 
 /// htslib's POS (0-based) for one that is not plain digits: leading
 /// zeros are fine, anything else it refuses.
-fn vcf_pos(s: &[u8]) -> Option<i64> {
+pub(crate) fn vcf_pos(s: &[u8]) -> Option<i64> {
     let s = s.strip_prefix(b"+").unwrap_or(s);
     if s.is_empty() || !s.iter().all(u8::is_ascii_digit) {
         return None;

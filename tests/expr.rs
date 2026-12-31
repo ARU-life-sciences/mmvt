@@ -1,7 +1,7 @@
 //! Filter expressions (`-i`/`-e`; src/expr, docs/expressions.md) in
 //! `mmvt view`, `query` and `norm`, against bcftools 1.25: every expected
 //! output below is bcftools 1.25's on the fixture (checked 2026-12-30),
-//! and the bcftools bugs BCF-50 to BCF-56 (notes/bcftools_repros.md),
+//! and the bcftools bugs BCF-50 to BCF-59 (notes/bcftools_repros.md),
 //! copied or not as docs/divergences.md says.
 #![cfg(feature = "cli")]
 
@@ -325,6 +325,165 @@ chr1\t200\trs2\tC\tG\t5\tq10\tDP=8;AF=0.2\tGT:DP:AD\t0/1:3:0,2\t./.:.:.,.\t0/0:2
 {rest}"
         )
     );
+}
+
+/// A reference and records for norm's other operations, filtered as
+/// bcftools filters them: a record that fails is not set from the
+/// reference, realigned, split, decomposed or joined, but is still sorted
+/// into the buffer (and written at once by `-m +`, before the records held
+/// to join).
+const NORM_REF: &str = ">chr1\nACGTTTTTGCAGCAGCATTACGGATCCAAGTGTGTGTGACCATG\n";
+const NORM_FIX: &str = "##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description=\"All filters passed\">
+##contig=<ID=chr1,length=44>
+##INFO=<ID=DP,Number=1,Type=Integer,Description=\"Depth\">
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB
+chr1\t4\t.\tTTTTT\tTTTT\t30\tPASS\tDP=5\tGT\t0/1\t0/0
+chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t18\t.\tTTA\tGTC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t30\t.\tGTGTGT\tGTGT,GTGTGTGT\t50\tPASS\tDP=2\tGT\t1/2\t0/1
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+chr1\t38\t.\tC\tG\t9\tPASS\tDP=6\tGT\t0/1\t0/0
+";
+
+#[test]
+fn norm_filters_in_bcftools_order_with_its_other_operations() {
+    let r = write("expr_norm_ops.fa", NORM_REF);
+    let f = write("expr_norm_ops.vcf", NORM_FIX);
+    let rs = r.to_str().unwrap();
+    // each expected output is bcftools 1.25's, and its "skipped" count
+    let cases: [(&[&str], &str, u32); 5] = [
+        (
+            &["-f", rs, "-a", "-e", "QUAL<20"],
+            "chr1\t3\t.\tGT\tG\t30\tPASS\tDP=5\tGT\t0/1\t0/0
+chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t18\t.\tT\tG\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t20\t.\tA\tC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t29\t.\tA\tAGT,*\t50\tPASS\tDP=2\tGT\t2/1\t0/2
+chr1\t29\t.\tAGT\tA,*\t50\tPASS\tDP=2\tGT\t1/2\t0/1
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+chr1\t38\t.\tC\tG\t9\tPASS\tDP=6\tGT\t0/1\t0/0
+",
+            4,
+        ),
+        (
+            &["-m+any", "-e", "DP=9"],
+            "chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t4\t.\tTTTTT\tTTTT\t30\tPASS\tDP=5\tGT\t0/1\t0/0
+chr1\t18\t.\tTTA\tGTC,CTA\t40\tPASS\tDP=3\tGT\t2/1\t1/1
+chr1\t30\t.\tGTGTGT\tGTGT,GTGTGTGT,TTGTGT\t50\tPASS\tDP=2\tGT\t1/2\t3/1
+chr1\t38\t.\tC\tG\t9\tPASS\tDP=6\tGT\t0/1\t0/0
+",
+            1,
+        ),
+        (
+            &["-f", rs, "-S", "lex", "-m-", "-i", "QUAL>20"],
+            "chr1\t3\t.\tGT\tG\t30\tPASS\tDP=5\tGT\t0/1\t0/0
+chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t18\t.\tTTA\tGTC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t29\t.\tA\tAGT\t50\tPASS\tDP=2\tGT\t0/1\t0/0
+chr1\t29\t.\tAGT\tA\t50\tPASS\tDP=2\tGT\t1/0\t0/1
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+chr1\t38\t.\tC\tG\t9\tPASS\tDP=6\tGT\t0/1\t0/0
+",
+            4,
+        ),
+        (
+            // -c s and the REF check only on records that pass
+            &["-f", rs, "-c", "ws", "-N3", "-i", "DP>4"],
+            "chr1\t4\t.\tTTTTT\tTTTT\t30\tPASS\tDP=5\tGT\t0/1\t0/0
+chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t18\t.\tTTA\tGTC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t30\t.\tGTGTGT\tGTGT,GTGTGTGT\t50\tPASS\tDP=2\tGT\t1/2\t0/1
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+chr1\t38\t.\tG\tC\t9\tPASS\tDP=6\tGT\t1/0\t1/1
+",
+            3,
+        ),
+        (
+            // targets first: only the records in them are tested
+            &["-f", rs, "-t", "chr1:5-30", "-m-", "-i", "QUAL>20"],
+            "chr1\t10\t.\tCAGCAG\tCAGCAGCAG\t10\tPASS\tDP=9\tGT\t1/1\t0/1
+chr1\t18\t.\tTTA\tGTC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t29\t.\tAGT\tA\t50\tPASS\tDP=2\tGT\t1/0\t0/1
+chr1\t29\t.\tA\tAGT\t50\tPASS\tDP=2\tGT\t0/1\t0/0
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+",
+            3,
+        ),
+    ];
+    let head = "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\n";
+    for (args, want, skipped) in cases {
+        for j in ["1", "3"] {
+            let o = mmvt().args(["norm", "--no-provenance", "-j", j, "--chunk-bytes", "100"]).args(args).arg(&f).output().unwrap();
+            assert!(o.status.success(), "{args:?}: {}", text(&o.stderr));
+            assert_eq!(body(&o.stdout), format!("{head}{want}"), "{args:?} -j {j}");
+            let e = text(&o.stderr);
+            assert!(e.contains(&format!("{skipped} left as they are by -i/-e")), "{args:?}: {e}");
+        }
+    }
+}
+
+/// BCF-59: bcftools 1.25 compiles norm's -i/-e after adding the
+/// --old-rec-tag line to the header but before it syncs the header (only
+/// -a syncs it first), and crashes when the expression names that tag;
+/// mmvt reads the tag as a String, as bcftools does when -a is given or
+/// the input declares it.
+#[test]
+fn bcf_59_old_rec_tag_named_in_the_filter() {
+    let r = write("bcf59.fa", NORM_REF);
+    let f = write("bcf59.vcf", &NORM_FIX.replace("\tDP=6\t", "\tDP=6;OR=x\t"));
+    let o = mmvt()
+        .args(["norm", "--no-provenance", "-f", r.to_str().unwrap(), "--old-rec-tag", "OR", "-e", "OR=\"x\""])
+        .arg(&f)
+        .output()
+        .unwrap();
+    // bcftools 1.25's, with INFO/OR declared in the input (it crashes without)
+    let want = "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB
+chr1\t3\t.\tGT\tG\t30\tPASS\tDP=5;OR=chr1|4|TTTTT|TTTT\tGT\t0/1\t0/0
+chr1\t8\t.\tT\tTGCA\t10\tPASS\tDP=9;OR=chr1|10|CAGCAG|CAGCAGCAG\tGT\t1/1\t0/1
+chr1\t18\t.\tTTA\tGTC\t40\tPASS\tDP=3\tGT\t0/1\t1/1
+chr1\t18\t.\tT\tC\t5\tPASS\tDP=7\tGT\t0/1\t0/0
+chr1\t29\t.\tAGT\tA,AGTGT\t50\tPASS\tDP=2;OR=chr1|30|GTGTGT|GTGT,GTGTGTGT\tGT\t1/2\t0/1
+chr1\t30\t.\tG\tT\t8\tPASS\t.\tGT\t0/0\t0/1
+chr1\t38\t.\tC\tG\t9\tPASS\tDP=6;OR=x\tGT\t0/1\t0/0
+";
+    // (the record at 38 fails, so its REF, unlike the reference's, is not checked)
+    assert_eq!(body(&ok(&o).into_bytes()), want);
+}
+
+#[test]
+fn query_filters_on_several_files_regions_and_targets() {
+    let f = write("expr_multi.vcf", FIX);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let a = dir.join("expr_multi_a.vcf.gz");
+    let b = dir.join("expr_multi_b.bcf");
+    for (out, ty, more) in [(&a, "-Oz", &[][..]), (&b, "-Ob", &["-e", "POS=200"][..])] {
+        let o = mmvt().args(["view", "--quiet", "--no-provenance", ty, "-W", "-o"]).arg(out).args(more).arg(&f).output().unwrap();
+        assert!(o.status.success(), "{}", text(&o.stderr));
+    }
+    let list = write("expr_multi_list.txt", &format!("{}\n{}\n", a.display(), b.display()));
+    let (a, b, list) = (a.to_str().unwrap(), b.to_str().unwrap(), list.to_str().unwrap());
+    // bcftools 1.25's outputs
+    let cases: [(&[&str], &str); 5] = [
+        (&["-i", "GT=\"het\"", "-f", "%CHROM:%POS[ %SAMPLE]\n", a, b], "chr1:100 A\nchr1:200 A C\nchr1:300 A\nchr2:50 B\nchr2:80 B\n"),
+        (&["-r", "chr1:150-400,chr2", "-e", "QUAL<10", "-f", "%CHROM:%POS %QUAL\n", b, a], "chr1:300 .\nchr2:50 99\nchr2:80 20\n"),
+        (&["-t", "chr1", "-i", "FMT/DP>9", "-f", "%POS[ %SAMPLE=%DP]\n", a], "100 A=10 B=12\n200 C=20\n300 A=15 B=30\n"),
+        (&["-v", list, "-e", "INFO/DP>10", "-f", "%CHROM:%POS\n"], "chr1:200\nchr1:300\nchr2:50\nchr2:80\nchr1:300\nchr2:50\nchr2:80\n"),
+        (&["-v", list, "-i", "N_PASS(GT=\"alt\")>1", "-f", "%POS %N_PASS(GT=\"het\")\n", b], "100 1\n200 2\n50 1\n100 1\n50 1\n"),
+    ];
+    for (args, want) in cases {
+        for j in ["1", "3"] {
+            let o = mmvt().args(["query", "--quiet", "-j", j]).args(args).output().unwrap();
+            assert_eq!(ok(&o), want, "{args:?} -j {j}");
+        }
+    }
 }
 
 #[test]

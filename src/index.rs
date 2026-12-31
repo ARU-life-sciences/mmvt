@@ -1,5 +1,6 @@
-//! Reading tabix (`.tbi`) and CSI (`.csi`) indexes, and the chunks of a
-//! BGZF file htslib 1.25 reads for a region.
+//! Tabix (`.tbi`) and CSI (`.csi`) indexes: reading them, and the chunks of
+//! a BGZF file htslib 1.25 reads for a region; and building them while a
+//! file is written ([`IndexBuilder`], as `bcftools --write-index`).
 //!
 //! A `.tbi` (from `tabix -p vcf` or `bcftools index --tbi`) or a `.csi`
 //! made for VCF text (`bcftools index`, `tabix -C`) names its sequences;
@@ -8,7 +9,15 @@
 //! htslib's `hts_itr_query`: the virtual-offset ranges that hold every
 //! record overlapping a region (and others, which the reader passes over).
 //!
-//! Writing indexes is mmbt's job (`mmbt index`), or tabix's.
+//! [`crate::Writer`] and the `mmvt` commands write an index next to their
+//! BGZF output when asked ([`crate::WriterOpts::write_index`]);
+//! [`IndexBuilder`] is the piece without the writer, for other writers.
+
+pub mod build;
+pub(crate) mod otf;
+mod khash;
+
+pub use build::{IndexBuilder, IndexFormat, PushError};
 
 use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
@@ -112,7 +121,8 @@ impl Index {
 
     /// Reads the index at `path` (BGZF, as htslib writes it, or plain).
     pub fn load(path: &Path) -> Result<Index> {
-        let (mut src, _) = mmft::io::input::open(path, 1).with_context(|| format!("cannot open the index {}", path.display()))?;
+        let (mut src, _) = mmft::io::input::open(path, 1)
+            .map_err(|e| crate::text::open_error(e, path, format!("cannot open the index {}", path.display())))?;
         let mut b = Vec::new();
         src.read_to_end(&mut b).with_context(|| format!("cannot read the index {}", path.display()))?;
         Index::parse(&b).with_context(|| format!("bad index {}", path.display()))

@@ -177,6 +177,19 @@ pub struct Stats {
     pub joined: u64,
     /// records dropped as duplicates (`-d`; "dup_removed")
     pub dup_removed: u64,
+    /// records whose REF was checked against the reference by `-c s`
+    /// (bcftools' "REF/ALT total")
+    pub ref_checked: u64,
+    /// records whose REF `-c s` swapped with an ALT ("modified")
+    pub ref_swapped: u64,
+    /// records whose REF (or ALTs) `-c s` set from the reference ("added")
+    pub ref_set: u64,
+    /// records that had ALTs equal to REF dropped by `-c s`
+    pub dup_fixed: u64,
+    /// records decomposed by `-a` (all with two or more alleles of A, C, G,
+    /// T and N), and the records made from them
+    pub atomized: u64,
+    pub atoms: u64,
     /// records `-i`/`-e` left as they are (bcftools' "skipped")
     pub filtered: u64,
 }
@@ -196,6 +209,12 @@ impl std::ops::AddAssign for Stats {
         self.split += o.split;
         self.joined += o.joined;
         self.dup_removed += o.dup_removed;
+        self.ref_checked += o.ref_checked;
+        self.ref_swapped += o.ref_swapped;
+        self.ref_set += o.ref_set;
+        self.dup_fixed += o.dup_fixed;
+        self.atomized += o.atomized;
+        self.atoms += o.atoms;
         self.filtered += o.filtered;
     }
 }
@@ -232,6 +251,11 @@ pub struct Normaliser {
     /// whether ALTs are checked for letters other than ACGTN (bcftools
     /// skips that for records a split made)
     pub(crate) check_alt: bool,
+    /// `-c s`: an ALT equal to REF is not an error or a warning; the caller
+    /// drops it (`fix_dup_alt`) when [`Normaliser::dup_found`] says so
+    pub(crate) fix_dup: bool,
+    /// the last line had an ALT equal to REF and `fix_dup` is set
+    pub(crate) dup_found: bool,
 }
 
 /// How many warnings of each run are kept in [`Normaliser::warnings`].
@@ -259,6 +283,8 @@ impl Normaliser {
             rlen_hint: None,
             realigned: false,
             check_alt: true,
+            fix_dup: false,
+            dup_found: false,
         })
     }
 
@@ -267,6 +293,7 @@ impl Normaliser {
     pub fn fork(&self) -> Result<Normaliser> {
         let mut n = Normaliser::new(Arc::clone(&self.idx), self.facts, self.check)?;
         n.case = self.case;
+        n.fix_dup = self.fix_dup;
         Ok(n)
     }
 
@@ -281,6 +308,23 @@ impl Normaliser {
         &self.idx
     }
 
+    /// The `len` reference bases from `pos0` (0-based) on `chrom`, as
+    /// bcftools' `fix_ref` fetches them: an error unless all are there.
+    pub(crate) fn fetch_exact(&mut self, chrom: &[u8], pos0: i64, len: usize, out: &mut Vec<u8>) -> Result<()> {
+        let ei = self.entry(chrom)?;
+        let e = &self.idx.fai.entries[ei];
+        faidx(&mut self.fetch, e, pos0, pos0 + len as i64 - 1, out)?;
+        if out.len() != len {
+            bail!(
+                "unable to fetch {len} bp from the reference sequence at {}:{} (got {})",
+                String::from_utf8_lossy(chrom),
+                pos0 + 1,
+                out.len()
+            );
+        }
+        Ok(())
+    }
+
     fn entry(&mut self, chrom: &[u8]) -> Result<usize> {
         if self.last_entry != usize::MAX && chrom == self.last_chrom.as_slice() {
             return Ok(self.last_entry);
@@ -292,18 +336,6 @@ impl Normaliser {
         self.last_chrom.extend_from_slice(chrom);
         self.last_entry = i;
         Ok(i)
-    }
-
-    /// A line `-i`/`-e` leaves as it is: counted, and its 0-based POS
-    /// returned; nothing about it is checked (as bcftools checks nothing).
-    pub fn pass_over(&mut self, line: &[u8]) -> Result<i64> {
-        let c = Cols::split(line)?;
-        self.stats.total += 1;
-        self.stats.filtered += 1;
-        let pos1 = parse_i64(c.pos).ok_or_else(|| {
-            anyhow!("{}: POS '{}' is not a number", String::from_utf8_lossy(c.chrom), String::from_utf8_lossy(c.pos))
-        })?;
-        Ok(pos1 - 1)
     }
 
     /// Normalises one data line (without its newline). If it changed, the
@@ -326,6 +358,7 @@ impl Normaliser {
 
     fn line_inner(&mut self, line: &[u8], out: &mut Vec<u8>) -> Result<Step> {
         self.realigned = false;
+        self.dup_found = false;
         let c = Cols::split(line)?;
         self.stats.total += 1;
         let pos1 = parse_i64(c.pos).ok_or_else(|| {
@@ -558,6 +591,10 @@ impl Normaliser {
             al.clear();
             al.extend_from_slice(a);
             if i > 0 && self.als[i].len() == self.als[0].len() && self.als[i].eq_ignore_ascii_case(&self.als[0]) {
+                if self.fix_dup {
+                    self.dup_found = true;
+                    return Ok(unchanged);
+                }
                 self.stats.dup_allele += 1;
                 return match self.check {
                     CheckRef::Exit => Err(anyhow!("an ALT allele is the same as REF; give -c w to warn and keep such records")),
@@ -786,7 +823,7 @@ const fn iupac2first(c: u8) -> u8 {
 /// bcftools' `replace_iupac_codes` (1.24 and 1.25): ambiguity codes become
 /// their first base (R is read as A); other bytes are kept. (bcftools 1.20
 /// made every byte but ACGTN an N.)
-fn replace_iupac(s: &mut [u8]) {
+pub(crate) fn replace_iupac(s: &mut [u8]) {
     for c in s {
         let f = iupac2first(*c);
         if f != 0 {
@@ -802,7 +839,7 @@ fn has_non_acgtn(s: &[u8]) -> bool {
 
 /// bcftools 1.25's `is_sequence_allele`: not symbolic, `.`, `*` or a
 /// breakend.
-fn is_sequence_allele(a: &[u8]) -> bool {
+pub(crate) fn is_sequence_allele(a: &[u8]) -> bool {
     !a.is_empty()
         && a[0] != b'<'
         && !((a[0] == b'.' || a[0] == b'*') && a.len() == 1)
@@ -934,6 +971,14 @@ fn svlen_on_ref(a: &[u8]) -> bool {
 /// htslib's `get_rlen` (1.24 and 1.25): how much of the reference the record covers,
 /// from REF, INFO/END, INFO/SVLEN (for `<DEL>`-like alleles) and FORMAT/LEN
 /// (for gVCF `<*>` alleles), whichever reaches furthest.
+/// A VCF line's length on the reference as htslib works it out when it
+/// reads the line, with the header's facts.
+pub(crate) fn line_rlen(facts: &Facts, line: &[u8]) -> Result<i64> {
+    let c = Cols::split(line)?;
+    let pos0 = parse_i64(c.pos).map(|p| p - 1).unwrap_or(0);
+    Ok(record_len(facts, &c, pos0))
+}
+
 fn record_len(f: &Facts, c: &Cols, pos0: i64) -> i64 {
     let len_ref = c.refa.len() as i64;
     let alts: Vec<&[u8]> = if c.alt == b"." { Vec::new() } else { c.alt.split(|&b| b == b',').collect() };

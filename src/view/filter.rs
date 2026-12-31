@@ -242,25 +242,26 @@ pub(crate) struct Plan {
     pub targets: Option<Targets>,
     /// `-i`/`-e`: the expression, and whether it excludes
     pub filter: Option<(crate::expr::Filter, bool)>,
-    // dictionary numbers
-    ac_id: Option<i32>,
-    an_id: Option<i32>,
-    /// GT by name (bcf_calc_ac's lookup)
-    gt_any: Option<i32>,
-    /// GT defined as FORMAT (bcf_get_fmt's lookup)
-    gt_fmt: Option<i32>,
     /// whether anything past the allele, ID and type checks is needed
     deep: bool,
 }
 
+/// Dictionary numbers htslib looks up by name for each record, in the
+/// header the records are read with ([`Plan::hdr`] plus the lines htslib
+/// assumes for names it lacks, which can define GT, AC or AN part way).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Ids {
+    ac: Option<i32>,
+    an: Option<i32>,
+    /// GT by name (bcf_calc_ac's lookup)
+    gt_any: Option<i32>,
+    /// GT defined as FORMAT (bcf_get_fmt's lookup)
+    gt_fmt: Option<i32>,
+}
+
 impl Plan {
-    /// Fills in the dictionary numbers; call once the headers are final.
+    /// Works out what the settings need; call once the headers are final.
     pub fn finish(&mut self) {
-        let h = &self.hdr;
-        self.ac_id = h.tag_id(b"AC").map(|x| x as i32);
-        self.an_id = h.tag_id(b"AN").map(|x| x as i32);
-        self.gt_any = h.tag_id(b"GT").map(|x| x as i32);
-        self.gt_fmt = h.tag_id(b"GT").filter(|&g| h.format(g).is_some()).map(|x| x as i32);
         self.deep = self.calc_ac
             || !self.imap.is_empty()
             || self.sites_only
@@ -268,6 +269,23 @@ impl Plan {
             || self.phased.is_some()
             || self.trim_alts
             || self.trim_unseen > 0;
+    }
+
+    /// The numbers [`Plan::keep`] needs, in `h` (the header records are
+    /// read with).
+    pub fn ids(&self, h: &BcfHeader) -> Ids {
+        Ids {
+            ac: h.tag_id(b"AC").map(|x| x as i32),
+            an: h.tag_id(b"AN").map(|x| x as i32),
+            gt_any: h.tag_id(b"GT").map(|x| x as i32),
+            gt_fmt: h.tag_id(b"GT").filter(|&g| h.format(g).is_some()).map(|x| x as i32),
+        }
+    }
+
+    /// Whether records are subset or stripped of their samples (`-s`, `-S`,
+    /// `-G`), which bcftools writes with a header of their own.
+    pub fn subsets(&self) -> bool {
+        self.sub.is_some() || self.null.is_some()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -298,10 +316,6 @@ impl Plan {
             trim_unseen: 0,
             filter_ids: None,
             targets: None,
-            ac_id: None,
-            an_id: None,
-            gt_any: None,
-            gt_fmt: None,
             deep: false,
             filter: None,
         }
@@ -315,12 +329,14 @@ impl Plan {
     /// The header the sample-reading steps after subsetting use: htslib
     /// passes the input header to some of them, which reads past the
     /// samples kept (docs/divergences.md); mmvt passes the subset one.
-    fn cur_hdr(&self) -> &BcfHeader {
-        self.sub.as_ref().unwrap_or(&self.hdr)
+    /// `h` is the header records are read with.
+    fn cur_hdr<'h>(&'h self, h: &'h BcfHeader) -> &'h BcfHeader {
+        self.sub.as_ref().unwrap_or(h)
     }
 
-    /// The synced reader's checks: `-f` and the targets.
-    fn reader_keeps(&self, rec: &BcfRecord) -> bool {
+    /// The synced reader's checks: `-f` and the targets (`h`: the header
+    /// records are read with).
+    pub fn reader_keeps(&self, h: &BcfHeader, rec: &BcfRecord) -> bool {
         if let Some(ids) = &self.filter_ids {
             let f = rec.filters();
             if f.is_empty() {
@@ -335,17 +351,18 @@ impl Plan {
             }
         }
         if let Some(t) = &self.targets
-            && !t.keeps(rec, &self.hdr)
+            && !t.keeps(rec, h)
         {
             return false;
         }
         true
     }
 
-    /// Whether to write `rec` (in [`Plan::hdr`]'s numbering), and how:
-    /// as it is, or as edited in `s.er`.
-    pub fn keep(&self, rec: &BcfRecord, s: &mut Scratch) -> Result<Kept> {
-        if !self.reader_keeps(rec) {
+    /// Whether to write `rec` (read with header `h`, [`Plan::hdr`] plus
+    /// the lines htslib assumes, whose numbers are `ids`), and how: as it
+    /// is, or as edited in `s.er`.
+    pub fn keep(&self, h: &BcfHeader, ids: &Ids, rec: &BcfRecord, s: &mut Scratch) -> Result<Kept> {
+        if !self.reader_keeps(h, rec) {
             return Ok(Kept::Drop);
         }
         let n_allele = rec.n_allele() as i32;
@@ -381,7 +398,7 @@ impl Plan {
         }
         if let Some((f, exclude)) = &self.filter {
             let st = s.flt.get_or_insert_with(|| f.state());
-            let pass = f.test(rec, &self.hdr, st)?;
+            let pass = f.test(rec, h, st)?;
             s.warnings.extend(st.take_warnings());
             if pass == *exclude {
                 return Ok(Kept::Drop);
@@ -391,17 +408,17 @@ impl Plan {
             return Ok(Kept::Same);
         }
         s.er.load(rec);
-        if self.deep_keep(s)? { Ok(Kept::Edited) } else { Ok(Kept::Drop) }
+        if self.deep_keep(h, ids, s)? { Ok(Kept::Edited) } else { Ok(Kept::Drop) }
     }
 
-    fn deep_keep(&self, s: &mut Scratch) -> Result<bool> {
+    fn deep_keep(&self, h: &BcfHeader, ids: &Ids, s: &mut Scratch) -> Result<bool> {
         let er = &mut s.er;
         let na = er.n_allele();
         s.ac.clear();
         s.ac.resize(na.max(1), 0);
         let (mut an, mut non_ref_ac) = (0i32, 0i32);
         if self.calc_ac {
-            self.calc_ac_info_gt(er, &mut s.ac, &mut s.warnings)?;
+            self.calc_ac_info_gt(h, ids, er, &mut s.ac, &mut s.warnings)?;
             for &x in &s.ac[1..na.max(1)] {
                 non_ref_ac = non_ref_ac.wrapping_add(x);
             }
@@ -412,13 +429,13 @@ impl Plan {
         let mut update_ac = self.calc_ac;
         if !self.imap.is_empty() {
             er.subset(&self.imap);
-            if self.calc_ac && self.gt_fmt.and_then(|g| er.fmt_index(g)).is_none() {
+            if self.calc_ac && ids.gt_fmt.and_then(|g| er.fmt_index(g)).is_none() {
                 update_ac = false;
             }
             if update_ac {
                 s.ac_sub.clear();
                 s.ac_sub.resize(na.max(1), 0);
-                self.count_gt(er, &mut s.ac_sub)?;
+                self.count_gt(h, er, &mut s.ac_sub)?;
                 an = 0;
                 let mut non_ref_sub = 0i32;
                 for i in 0..na {
@@ -438,7 +455,7 @@ impl Plan {
             }
         }
         if let Some(sel) = self.genotype
-            && let Some(i) = self.gt_fmt.and_then(|g| er.fmt_index(g))
+            && let Some(i) = ids.gt_fmt.and_then(|g| er.fmt_index(g))
         {
             let e = er.fmt[i];
             let d = er.fmt_bytes(&e);
@@ -560,12 +577,11 @@ impl Plan {
             _ => {}
         }
         if update_ac && self.update_info {
-            er.update_info_int(&self.hdr, b"AC", &s.ac[1..na.max(1)])?;
-            er.update_info_int(&self.hdr, b"AN", &[an])?;
+            er.update_info_int(h, b"AC", &s.ac[1..na.max(1)])?;
+            er.update_info_int(h, b"AN", &[an])?;
         }
         if self.trim_alts {
-            let h = self.cur_hdr();
-            self.trim_alleles(er, h)?;
+            self.trim_alleles(er, self.cur_hdr(h))?;
         }
         if self.trim_unseen > 0
             && (er.n_allele() > 2 || self.trim_unseen > 1)
@@ -575,11 +591,10 @@ impl Plan {
             rm[i] = true;
             // bcftools passes the input header here, which fails after a
             // subset (BCF-11, docs/view.md); this is the header in use
-            let h = self.cur_hdr();
-            er.remove_alleles(h, &rm)?;
+            er.remove_alleles(self.cur_hdr(h), &rm)?;
         }
         if let Some(p) = self.phased {
-            let all = self.all_phased(er)?;
+            let all = self.all_phased(ids, er)?;
             match p {
                 Keep::Only if !all => return Ok(false),
                 Keep::Exclude if all => return Ok(false),
@@ -594,9 +609,9 @@ impl Plan {
 
     /// `bcf_calc_ac(hdr, line, ac, BCF_UN_INFO|BCF_UN_FMT)`: from INFO/AC
     /// and AN when both are there, else from GT.
-    fn calc_ac_info_gt(&self, er: &EditRec, ac: &mut [i32], warnings: &mut Vec<String>) -> Result<()> {
+    fn calc_ac_info_gt(&self, h: &BcfHeader, ids: &Ids, er: &EditRec, ac: &mut [i32], warnings: &mut Vec<String>) -> Result<()> {
         let na = er.n_allele();
-        if let (Some(an_id), Some(ac_id)) = (self.an_id, self.ac_id) {
+        if let (Some(an_id), Some(ac_id)) = (ids.an, ids.ac) {
             let mut an: i32 = -1;
             let mut acf = None;
             for e in er.info.iter().filter(|e| e.live) {
@@ -614,7 +629,7 @@ impl Plan {
                         warnings.push(format!(
                             "Incorrect number of AC fields at {}:{}. (This message is printed only once.)",
                             String::from_utf8_lossy(
-                                usize::try_from(er.rid).ok().and_then(|r| self.hdr.contig_name(r)).unwrap_or(b"?")
+                                usize::try_from(er.rid).ok().and_then(|r| h.contig_name(r)).unwrap_or(b"?")
                             ),
                             er.pos + 1
                         ));
@@ -622,7 +637,7 @@ impl Plan {
                     return Ok(());
                 }
                 if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
-                    bail!("unexpected type {} of INFO/AC at {}", e.ty, self.at(er));
+                    bail!("unexpected type {} of INFO/AC at {}", e.ty, self.at(h, er));
                 }
                 let d = er.info_bytes(&e);
                 let mut nac = 0i32;
@@ -632,27 +647,27 @@ impl Plan {
                     nac = nac.wrapping_add(v);
                 }
                 if an < nac {
-                    bail!("incorrect AN/AC counts at {}", self.at(er));
+                    bail!("incorrect AN/AC counts at {}", self.at(h, er));
                 }
                 ac[0] = an.wrapping_sub(nac);
                 return Ok(());
             }
         }
-        let Some(gt) = self.gt_any else { return Ok(()) };
-        self.count_gt_key(er, gt, ac)
+        let Some(gt) = ids.gt_any else { return Ok(()) };
+        self.count_gt_key(h, er, gt, ac)
     }
 
     /// `bcf_calc_ac(.., BCF_UN_FMT)`: allele counts from GT.
-    fn count_gt(&self, er: &EditRec, ac: &mut [i32]) -> Result<()> {
-        let Some(gt) = self.cur_hdr().tag_id(b"GT") else { return Ok(()) };
-        self.count_gt_key(er, gt as i32, ac)
+    fn count_gt(&self, h: &BcfHeader, er: &EditRec, ac: &mut [i32]) -> Result<()> {
+        let Some(gt) = self.cur_hdr(h).tag_id(b"GT") else { return Ok(()) };
+        self.count_gt_key(h, er, gt as i32, ac)
     }
 
-    fn count_gt_key(&self, er: &EditRec, gt: i32, ac: &mut [i32]) -> Result<()> {
+    fn count_gt_key(&self, h: &BcfHeader, er: &EditRec, gt: i32, ac: &mut [i32]) -> Result<()> {
         let Some(i) = er.fmt_index(gt) else { return Ok(()) };
         let e = er.fmt[i];
         if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
-            bail!("unexpected type {} of FORMAT/GT at {}", e.ty, self.at(er));
+            bail!("unexpected type {} of FORMAT/GT at {}", e.ty, self.at(h, er));
         }
         let d = er.fmt_bytes(&e);
         let end = int_end(e.ty);
@@ -667,7 +682,7 @@ impl Plan {
                     continue;
                 }
                 if (v as u32 >> 1) as usize > na {
-                    bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(er));
+                    bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(h, er));
                 }
                 ac[((v >> 1) - 1) as usize] += 1;
             }
@@ -681,7 +696,7 @@ impl Plan {
         let Some(i) = er.fmt_index(gt as i32) else { return Ok(()) };
         let e = er.fmt[i];
         if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
-            bail!("unexpected GT type {} at {}", e.ty, self.at(er));
+            bail!("unexpected GT type {} at {}", e.ty, self.at(h, er));
         }
         let na = er.n_allele();
         let mut ac = vec![0u32; na];
@@ -700,7 +715,7 @@ impl Plan {
                     let al = (v >> 1) - 1;
                     // htslib also indexes below 0 here (undefined): an error
                     if al < 0 || al as usize >= na {
-                        bail!("allele index is out of bounds at {}; could not trim alleles", self.at(er));
+                        bail!("allele index is out of bounds at {}; could not trim alleles", self.at(h, er));
                     }
                     ac[al as usize] += 1;
                 }
@@ -708,14 +723,14 @@ impl Plan {
         }
         let rm: Vec<bool> = (0..na).map(|i| i > 0 && ac[i] == 0).collect();
         if rm.iter().any(|&x| x) {
-            er.remove_alleles(h, &rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(er))))?;
+            er.remove_alleles(h, &rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(h, er))))?;
         }
         Ok(())
     }
 
     /// vcfview's `bcf_all_phased`.
-    fn all_phased(&self, er: &EditRec) -> Result<bool> {
-        let Some(i) = self.gt_fmt.and_then(|g| er.fmt_index(g)) else { return Ok(true) };
+    fn all_phased(&self, ids: &Ids, er: &EditRec) -> Result<bool> {
+        let Some(i) = ids.gt_fmt.and_then(|g| er.fmt_index(g)) else { return Ok(true) };
         let e = er.fmt[i];
         if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
             bail!("unexpected type {} of FORMAT/GT", e.ty);
@@ -748,8 +763,8 @@ impl Plan {
         Ok(true)
     }
 
-    fn at(&self, er: &EditRec) -> String {
-        let chrom = usize::try_from(er.rid).ok().and_then(|r| self.hdr.contig_name(r)).unwrap_or(b"?");
+    fn at(&self, h: &BcfHeader, er: &EditRec) -> String {
+        let chrom = usize::try_from(er.rid).ok().and_then(|r| h.contig_name(r)).unwrap_or(b"?");
         format!("{}:{}", String::from_utf8_lossy(chrom), er.pos + 1)
     }
 }

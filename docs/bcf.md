@@ -27,7 +27,7 @@ decompression. `mmvt view` converts between VCF and BCF as `bcftools view --no-v
   can be turned into what bcftools would write, and it is the test hook for the encoder and
   formatter (`dev/golden/bcf.sh`). Its subsetting and filtering options are in docs/view.md.
 - `mmvt norm` adds its `##mm=` provenance line to a BCF header too (`--no-provenance` to leave it
-  out). Index BCF with `bcftools index` (`.csi`); mmbt will index BCF later.
+  out). `-W` writes the BCF's CSI index as bcftools does (docs/index.md).
 
 ## The library
 
@@ -104,14 +104,17 @@ gives for the VCF `bcftools view` writes from the BCF (docs/reader.md, "Reading 
   it fails; `bcftools norm -O b` writes BCF that can't be read back (BCF-03); `bcftools norm` to VCF
   fails at the first record that needs the line. mmvt reads such records as htslib does and warns,
   naming each line once with the record that first needed it:
-  - **BCF output gets the lines**, after the input's own and before mmvt's `##mm=` line, so
-    bcftools reads it back. It is the BCF `bcftools view -O u` and `norm -O u` write from the VCF
-    with those lines added (`dev/golden/undeclared.sh`). There is no first pass over the input: a
+  - **BCF output gets the lines the records written use**, after the input's own and before mmvt's
+    `##mm=` line, so bcftools reads it back. From plain `view` and `norm -f` it is the BCF
+    `bcftools view -O u` and `norm -O u` write from the VCF with those lines added
+    (`dev/golden/undeclared.sh`); every command and option is in docs/undeclared.md (a line no
+    record written uses is left out). There is no first pass over the input: a
     BCF file (`-o x.bcf`) has its header written again at the end when lines were added (the file
     is copied once, and only then). BCF to stdout holds the first 32 chunks of input (32 MiB) back;
     a name first used after them is an error that says to write to a file or add the line.
   - **VCF output** keeps the input's header, as bcftools does: `view` writes what `bcftools view`
-    writes, and `norm` copies the header and normalises every record where bcftools fails.
+    writes, with every option, and `norm` copies the header and writes every record where bcftools
+    fails.
   - The library's `Writer` still refuses a name its `Header` lacks (it builds the header itself).
     `bcf::LiveHeader` is the piece that adds the lines, for callers that encode VCF text.
 - **INFO/END whose value doesn't change.** When norm changes a record and its END keeps its value,

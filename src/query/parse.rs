@@ -25,6 +25,7 @@ pub(crate) enum Kind {
     Line,
     ChromPosId,
     Rsx,
+    Vkx,
     /// one INFO tag (`defined`: as INFO in the header)
     Info { defined: bool },
     /// the whole INFO column (`%INFO`)
@@ -49,6 +50,9 @@ pub(crate) enum Kind {
     /// an expression function, `%SUM(FMT/DP)`... (the key is the text up
     /// to the first `)`)
     Expr,
+    /// `%TBCSQ` in `[...]`: the INFO/BCSQ consequences FORMAT/BCSQ's bits
+    /// pick (`defined`: FORMAT/BCSQ in the header)
+    Tbcsq { defined: bool },
     /// text between tags (None: the end of a `[...]` block)
     Sep(Option<Vec<u8>>),
 }
@@ -159,12 +163,10 @@ impl Parser<'_> {
                     b"ALT" => Kind::Alt,
                     b"_CHROM_POS_ID" => Kind::ChromPosId,
                     b"RSX" => Kind::Rsx,
+                    b"VKX" => Kind::Vkx,
                     _ if self.is_info(key) => Kind::Info { defined: true },
                     _ => Kind::Format { defined: false },
                 };
-            }
-            if key == b"VKX" && matches!(kind, Kind::Format { defined: false }) {
-                return usize::MAX;
             }
         }
         if let Kind::Info { .. } = kind {
@@ -224,7 +226,22 @@ impl Parser<'_> {
                 b"IUPACGT" => {
                     self.push(Kind::IupacGt { defined: true }, b"GT", true);
                 }
-                b"TBCSQ" => bail!(unsupported(b"TBCSQ")),
+                b"TBCSQ" => {
+                    let defined = self.is_format(b"BCSQ");
+                    let i = self.push(Kind::Tbcsq { defined }, b"BCSQ", true);
+                    // `{N}` haplotype N+1 (so `{0}` the first, as 1); `{*}`
+                    // both together, as 0; neither, both apart (-1)
+                    let mut sub = subscript(f, &mut q);
+                    if sub == -1 {
+                        if f[q..].starts_with(b"{*}") {
+                            sub = 0;
+                            q += 3;
+                        }
+                    } else {
+                        sub = sub.wrapping_add(1);
+                    }
+                    self.toks[i].subscript = sub;
+                }
                 b"INFO" => {
                     if at(q) != b'/' {
                         if self.is_info(name) {
@@ -265,9 +282,6 @@ impl Parser<'_> {
                 b"N_PASS" => bail!("N_PASS() must be placed outside the square brackets"),
                 _ => {
                     let i = self.push(Kind::Format { defined: false }, name, true);
-                    if i == usize::MAX {
-                        bail!(unsupported(b"VKX"));
-                    }
                     self.toks[i].subscript = subscript(f, &mut q);
                 }
             }
@@ -306,7 +320,9 @@ impl Parser<'_> {
             b"RSX" => {
                 self.push(Kind::Rsx, name, false);
             }
-            b"VKX" => bail!(unsupported(b"VKX")),
+            b"VKX" => {
+                self.push(Kind::Vkx, name, false);
+            }
             b"PBINOM" => bail!("PBINOM() is supported only with FORMAT tags, inside [ ] (as in bcftools)"),
             b"INFO" => {
                 if at(q) == b'/' {
@@ -392,12 +408,6 @@ impl Parser<'_> {
     }
 }
 
-fn unsupported(what: &[u8]) -> String {
-    let w = String::from_utf8_lossy(what);
-    let name = w.split(['(', '{']).next().unwrap_or(&w);
-    format!("%{name} is not supported by mmvt query (bcftools query has it; see docs/query.md)")
-}
-
 /// Reads a format string into tokens, as `convert_init` does; with
 /// `auto_newline` a newline is added at the end unless the format has one
 /// (bcftools' default; `-N` turns it off).
@@ -463,7 +473,7 @@ mod tests {
         assert_eq!(kinds("%XX"), [(Info { defined: false }, false, -1)]);
         assert_eq!(kinds(r"\%\[\\\q\t"), [(sep("%[\\q\t"), false, -1)]);
         assert_eq!(kinds("x]%ALT{4294967295}"), [(sep("x"), false, -1), (Sep(None), false, -1), (Alt, false, -1)]);
-        for bad in ["%%", "%", "[%SAMPLE", "[%INFO]", "[%/XX]", "%INFO/", "[%TBCSQ]"] {
+        for bad in ["%%", "%", "[%SAMPLE", "[%INFO]", "[%/XX]", "%INFO/"] {
             assert!(parse(bad.as_bytes(), &hdr(), true).is_err(), "{bad}");
         }
     }

@@ -150,6 +150,27 @@ fn at(s: &[u8], i: usize) -> u8 {
     if i < s.len() { s[i] } else { 0 }
 }
 
+/// Whether htslib 1.25's `vcf_parse` fails on a NUL byte in the FORMAT
+/// column or the sample columns of `line` (a VCF data line, of a header
+/// with `nsamples` samples), as it does for a line [`Encoder::encode`]
+/// refuses (`vcf_parse_format_max3`: "Unexpected character found in
+/// FORMAT fields"): one in FORMAT, unless FORMAT reads as `.` up to it, or
+/// in the first `nsamples` sample columns of a FORMAT other than `.`.
+/// Lines copied without being encoded (`norm` from VCF to VCF) are checked
+/// with this.
+pub(crate) fn nul_in_samples(line: &[u8], nsamples: usize) -> bool {
+    if nsamples == 0 || memchr::memchr(0, line).is_none() {
+        return false;
+    }
+    let mut cols = line.split(|&b| b == b'\t').skip(8);
+    let Some(fmt) = cols.next() else { return false };
+    match memchr::memchr(0, fmt) {
+        Some(i) => fmt[..i] != *b".",
+        None if fmt == b"." => false,
+        None => cols.take(nsamples).any(|c| memchr::memchr(0, c).is_some()),
+    }
+}
+
 impl Encoder {
     pub fn new() -> Encoder {
         Encoder::default()
@@ -342,6 +363,13 @@ impl Encoder {
             Some(i) => (&rest[..i], &rest[i + 1..]),
             None => bail!("a FORMAT column with no sample columns"),
         };
+        if let Some(i) = memchr::memchr(0, fmt) {
+            // htslib reads FORMAT as a C string, up to the NUL
+            if fmt[..i] == *b"." {
+                return Ok((nsamples, 0));
+            }
+            bail!("a NUL in the FORMAT column");
+        }
         if fmt == b"." {
             return Ok((nsamples, 0));
         }

@@ -118,6 +118,10 @@ bcftools plugins.
   and `query`'s `%N_PASS()` and functions with `-i`/`-e` (BCF-58). mmvt counts each record's and,
   in those cases, warns that bcftools may differ. Counts read from INFO/AC and AN, and `AF` read
   from an INFO/AF tag, are not affected.
+- **`norm --old-rec-tag X` with an expression naming X** crashes bcftools 1.25 unless `-a` is
+  given (BCF-59): the header it compiles the expression against is not synced after the tag's
+  line is added. mmvt reads X as that line's String tag, as bcftools does with `-a`; a record
+  read from the input has X only if the input had it.
 - **`ID!~"x"`** is not negated in bcftools 1.25 and selects what `ID~"x"` selects (BCF-50). mmvt
   copies this to stay byte-identical. It also copies the 1.25 regression of bcftools issue #2623: an
   allele subscript on `AC` or `AF` counted from the genotypes (`AC[1]`) is ignored, and the
@@ -130,7 +134,8 @@ The bugs are written up in `notes/bcftools_repros.md`, each with a test named af
 
 - `tests/expr.rs`: 95 expressions on a fixture of every kind of record and value, through `query
   -i` (records) and `query -e` (samples), the functions, `-F`, `-H`, `-s`, `view` with `-s` and
-  `-G`, and `norm -m-`, each against bcftools 1.25's output; and BCF-50 to BCF-58.
+  `-G`, and `norm -m-`, each against bcftools 1.25's output; norm's filter with `-a`, `-m+`, `-S
+  lex`, `-c s`, `-N` and `-t`; query's on two files, with `-r`, `-t` and `-v`; and BCF-50 to BCF-59.
 - `dev/expr/bcftools_suite.py`: the 153 filter and function cases of bcftools' own `test/test.pl`
   (`test_vcf_query` and `test_vcf_view` cases with `-i`, `-e` or a function), on each case's VCF
   and BCF: 306 runs, 300 the same, 6 failing in both, none different.

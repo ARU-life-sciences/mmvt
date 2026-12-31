@@ -1,0 +1,35 @@
+# mmvt view --write-index against bcftools 1.25 view --write-index (dev/bench/index.sh): BGZF VCF in, -Oz/-Ob out, no index, CSI (-W) and tabix (--write-index=tbi); 3 runs each, medians; wall and CPU seconds, peak anonymous memory
+# mmvt: release build of dc21d4b (view's code is the same at the commit this file comes with); bcftools 1.25 built with libdeflate 1.27, so every mmvt output and index was compared byte for byte with bcftools' and all 20 were the same
+# c2: 10,014,197 records of 2 samples (243,418,436 bytes BGZF VCF), job 908451 on node-13-26 (8 cores), files in /dev/shm; c100: 999,882 records of 100 samples (345,056,625 bytes), job 906899 on node-13-07 (8 cores), files in node-local /tmp
+# inputs: examples/bench_vcf on ilAbrGrou1.hap1.1 (GCA_976010855.1, Abraxas grossulariata); job 906899's c2 runs had I/O stalls (up to 268 s wall), so c2 is job 908451's
+input	run	wall_s_median	cpu_s_median	peak_anon_mb_median
+c2	bcftools -Oz no index: BGZF VCF	26.14	26.01	1
+c2	mmvt -j 1 -Oz no index: BGZF VCF	20.86	39.54	25
+c2	mmvt -j 8 -Oz no index: BGZF VCF	6.08	44.20	178
+c2	bcftools -Oz CSI: BGZF VCF	26.67	26.59	4
+c2	mmvt -j 1 -Oz CSI: BGZF VCF	22.69	39.20	32
+c2	mmvt -j 8 -Oz CSI: BGZF VCF	6.48	45.18	232
+c2	bcftools -Oz tabix: BGZF VCF	26.97	26.79	4
+c2	mmvt -j 1 -Oz tabix: BGZF VCF	19.88	37.13	32
+c2	mmvt -j 8 -Oz tabix: BGZF VCF	6.59	46.17	236
+c2	bcftools -Ob no index: BCF	22.21	22.08	1
+c2	mmvt -j 1 -Ob no index: BCF	16.81	26.52	24
+c2	mmvt -j 8 -Ob no index: BCF	4.62	32.50	220
+c2	bcftools -Ob CSI: BCF	22.53	22.02	5
+c2	mmvt -j 1 -Ob CSI: BCF	15.03	27.86	38
+c2	mmvt -j 8 -Ob CSI: BCF	4.96	33.97	265
+c100	bcftools -Oz no index: BGZF VCF	53.37	49.95	1
+c100	mmvt -j 1 -Oz no index: BGZF VCF	32.77	56.58	25
+c100	mmvt -j 8 -Oz no index: BGZF VCF	8.95	60.52	210
+c100	bcftools -Oz CSI: BGZF VCF	49.24	48.82	5
+c100	mmvt -j 1 -Oz CSI: BGZF VCF	30.94	56.96	28
+c100	mmvt -j 8 -Oz CSI: BGZF VCF	8.53	60.94	213
+c100	bcftools -Oz tabix: BGZF VCF	53.48	53.39	5
+c100	mmvt -j 1 -Oz tabix: BGZF VCF	31.10	55.89	28
+c100	mmvt -j 8 -Oz tabix: BGZF VCF	8.64	60.77	216
+c100	bcftools -Ob no index: BCF	25.52	25.21	1
+c100	mmvt -j 1 -Ob no index: BCF	14.53	29.95	24
+c100	mmvt -j 8 -Ob no index: BCF	4.57	31.73	169
+c100	bcftools -Ob CSI: BCF	27.19	27.11	5
+c100	mmvt -j 1 -Ob CSI: BCF	14.64	30.00	25
+c100	mmvt -j 8 -Ob CSI: BCF	4.77	31.64	172

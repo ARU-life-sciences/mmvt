@@ -18,20 +18,30 @@ bcftools 1.25 behaviour that mmvt copies on purpose.
   (`give -c w ...`). The exit status on an error is 1, not 255.
 - **Warnings.** mmvt counts what bcftools passes over in silence: records moved further than `-w`
   (written out of order), and the unsized `<DEL>` records below.
-- **Not supported.** `-c s`, `-a` (`--atom-overlaps`), and the other bcftools norm options not in
-  `mmvt norm -h`. `-m`, `-d`, `-D` and `--old-rec-tag` are supported (docs/norm_ops.md), and so are
-  `-i` and `-e` (docs/expressions.md).
+- **Not supported.** `-g` (`--gff-annot`) and `--right-align` stop mmvt with an error. `-m`,
+  `-d`, `-D`, `--old-rec-tag`, `-a`, `-c s`, `-N`, `-S`, regions and targets, `-W` (docs/index.md)
+  and `-i`/`-e` (docs/expressions.md) are supported (docs/norm_ops.md).
 - **Joining records (`-m +`) where bcftools 1.25 corrupts its memory.** A record without FORMAT/GT
   among 1 to 3 samples stops mmvt with an error (BCF-12); a haploid sample's Number=G field of one
   value is joined as missing where bcftools reads past it (BCF-13); `-m + -f --old-rec-tag` joins
   the records where bcftools crashes (BCF-14). docs/norm_ops.md and notes/bcftools_repros.md have
   the details; `tests/normops.rs` tests each.
+- **Atomizing (`-a`) where bcftools 1.25 corrupts its memory.** A Number=A or R String FORMAT value
+  that needs more bytes than htslib gave it: bcftools cuts it short in the first sample, and in
+  later samples by one byte (mmvt copies both), and aborts ("realloc(): invalid pointer") where it
+  needs more in a later sample, where mmvt stops with an error naming the record and sample
+  (BCF-65). A biallelic record whose samples are all haploid, with a Number=G FORMAT field, given
+  `*`: bcftools writes past its buffer and usually aborts; mmvt writes the values bcftools writes
+  when it survives (BCF-67). AD and QS sums with missing values are copied (BCF-66).
 - **BCF.** BCF input and output (`-O b`, `-O u`, `.bcf`) match bcftools after decompression; the
   compressed bytes match too except in about 1 in 1,000 outputs, where the libdeflate versions
   differ. A contig, FILTER, INFO or FORMAT name missing from a VCF's header gets, in BCF output,
-  the line htslib assumes for it, where `bcftools norm -O b` writes BCF that can't be read
-  (BCF-03) and `bcftools view -O b` fails; to VCF, `mmvt norm` normalises every record where
-  `bcftools norm` fails at the first one that needs such a line. A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
+  the line htslib assumes for it once a record written uses it, where `bcftools norm -O b` writes
+  BCF that can't be read (BCF-03) and `bcftools view -O b` fails; to VCF, `mmvt norm` (every
+  option) writes every record where `bcftools norm` fails at the first one written that uses such
+  a name (docs/undeclared.md). With `-r`/`-R` and `--regions-overlap pos` or `variant`, a name
+  first used by a record the index finds but the overlap rule leaves out gets its BCF number later
+  than in bcftools, which reads that record (docs/norm_ops.md). A BCF record keeps INFO/END's bytes when norm leaves its value alone, where
   htslib re-encodes it (the same bytes for BCF from htslib). docs/bcf.md has the details, and the
   htslib bugs that reach BCF and VCF written from BCF.
 
@@ -64,6 +74,11 @@ These changed between bcftools 1.20 and 1.25, or are easy to miss.
   empty `-c` or any other letter is an error.
 - **The sort window.** A record that moves left is put back in order if it moves less than `-w`
   bases (default 1000) past the records before it. One that moves further is written where it is.
+- **Split and joined records (`-m`) lose INFO and FORMAT fields whose names are missing from the
+  header** (BCF-60): bcftools builds them through the header it made before reading. mmvt warns
+  with the number of fields left out (docs/undeclared.md).
+- **A NUL byte in the FORMAT column or a sample column** stops norm at that record, as htslib
+  stops, also VCF to VCF where mmvt otherwise copies the line.
 
 ## A bcftools 1.25 bug mmvt reproduces
 
@@ -113,9 +128,10 @@ record length, so `-r` at its last base finds it in BCF but not in the same data
 - **`-v`, `-q`** are `--types` and `--min-af`; logging is `--verbose` and `--quiet`. No `-V` for
   the version.
 - **A targets file with an index beside it** is refused (bcftools reads it through the index).
-- **A contig, FILTER, INFO or FORMAT name missing from the header** is an error with these
-  options; bcftools reads it with a dummy header line, as plain `mmvt view` and `view -r` do.
-- **Not supported:** `-h`, `-H`, `--with-header`, `-l`, `--write-index`. `-r`/`-R`
+- **A contig, FILTER, INFO or FORMAT name missing from the header** is read as htslib reads it,
+  with the same output as bcftools (docs/undeclared.md). To BCF, where bcftools refuses to write a
+  record that uses one, mmvt writes it with the header line htslib assumed.
+- **Not supported:** `-h`, `-H`, `--with-header`, `-l`. `-r`/`-R`
   (docs/regions.md) combine with these options: the regions pick the records, then the options run.
   `-i` and `-e` differ only as the next section says.
 
@@ -136,7 +152,8 @@ every `-m` (docs/sort.md). It differs in:
 ## mmvt concat and bcftools concat
 
 `mmvt concat --no-provenance` writes what `bcftools concat` 1.25 writes for files joined in order
-(docs/concat.md), with two bcftools bugs not copied and one copied:
+and for overlapping files with `-a` (docs/concat.md), with two bcftools bugs not copied and two
+copied:
 
 - **BCF-40, not copied.** VCF files written to a `.bcf` name without `-O b` or `-O u` give BCF;
   bcftools writes VCF lines after a BCF header (exit 0), which nothing can read. Test:
@@ -147,9 +164,43 @@ every `-m` (docs/sort.md). It differs in:
 - **BCF-42, copied.** bcftools never refuses records out of order within a contig (its check
   compares with the contig's start, -1). mmvt writes them too, so that the output matches, and
   warns with their number. Test: `bcf_42_records_out_of_order_pass_as_in_bcftools`.
-- **Messages** differ, and errors exit 1 (bcftools 255). `-n` output matches after decompression;
-  the blocks it compresses again can differ in their compressed bytes, as the libdeflate versions
-  differ. Options beyond `-f`, `-n`, `--naive-force`, `-o` and `-O` are not supported.
+- **BCF-71, copied.** `-a -r/-R` without `--regions-overlap` takes records by POS (0), though
+  bcftools' usage gives 1 (record) as the default. Test (tests/synced.rs):
+  `bcf_71_concat_regions_overlap_defaults_to_pos`.
+- **Messages** differ, and errors exit 1 (bcftools 255); a bad `-d` mode, or `-d`, `-D`, `-r`, `-R`
+  without `-a`, is a command-line error (exit 2) before anything is written, where bcftools
+  writes the header first for a bad `-d`. `-n` output matches after decompression; the blocks it
+  compresses again can differ in their compressed bytes, as the libdeflate versions differ.
+  `--ligate` and its options are not supported.
+
+## --write-index
+
+`-W`/`--write-index` on `view`, `norm`, `sort` and `concat` writes the index bcftools 1.25 writes,
+byte for byte (docs/index.md), but:
+
+- **Refused before anything is written:** standard output, output that would not be BGZF, and
+  `concat --naive`, with exit status 2. bcftools finds out after creating the output file (for
+  `sort`, after sorting) and exits 255.
+- **Unsorted records** stop mmvt with htslib's message ("Unsorted positions on sequence #1: 300
+  followed by 200") and exit status 1, 255 in bcftools; neither writes the index.
+- **BCF-85, copied.** In BGZF VCF, a sequence that comes back after others is listed twice in the
+  index, as bcftools lists it, and a region query finds only its first block; mmvt warns. For BCF
+  both refuse it. Test: `bcf_85_a_contig_that_comes_back_is_indexed_twice_with_a_warning`.
+- **`mmvt norm` takes the span of a record it changes from the text it writes,** where bcftools
+  takes the `rlen` in memory, which htslib works out again from the changed record. They agree on
+  every case the harness makes (dev/index/fuzz_diff.sh: `norm -d`, `-m-`, `-m+`, `-m-any`, and
+  `-f` and `-m- -f` on gen_vcf's realigned SVs). They could differ for a record realigned with an
+  INFO/END the header does not declare as one Integer, whose `rlen` bcftools takes at the old POS.
+  A BCF record that norm leaves alone, or a part of one it splits, is indexed by its own `rlen`,
+  as in bcftools; so are the records of `view`, `sort` and `concat`.
+- **Names missing from the header.** Where mmvt's output differs from bcftools' (BCF whose header
+  has the lines htslib assumed; `norm` to VCF, where bcftools stops), the index is that of mmvt's
+  file: for BCF, bcftools' with every offset moved by the header's growth (docs/index.md).
+- **Indexing the finished file** with `bcftools index` or `tabix -p vcf` gives another index than
+  the one written with it in two cases, both htslib's (docs/index.md): BCF-08, and a CSI for VCF
+  whose `##contig` lines have no length (8 levels against 6).
+- **Compressed bytes** are bcftools' when bcftools is built with libdeflate 1.27 (mmvt's); with
+  another libdeflate the blocks compress to other bytes and the index's offsets follow them.
 
 ## Filter expressions (`-i`, `-e`, query's functions)
 
@@ -168,6 +219,10 @@ reproduction in `notes/bcftools_repros.md` and a test of its name in `tests/expr
 - **AC, AN, AF, MAC and MAF counted on the fly are each record's own.** bcftools can give a filter
   that doesn't see every record (`view -v snps -i 'MAF>0.05'`, query's `%N_PASS()` and functions
   with `-i`/`-e`) an earlier record's counts (BCF-58). mmvt warns in those cases.
+- **`norm --old-rec-tag X -i/-e` naming X works.** bcftools 1.25 compiles the expression before it
+  syncs the header that the tag's line was added to, and crashes unless `-a` is given (BCF-59;
+  fixed on bcftools' develop branch). mmvt reads X as the String tag that line declares, as
+  bcftools does with `-a`.
 - **mmvt stops with an error where bcftools crashes, aborts or reads memory it has not set:**
   `%N_PASS` of an expression without FORMAT fields (BCF-53), `AC`/`AN`/`AF`/`MAC`/`MAF` with neither
   INFO/AC and AN nor samples (BCF-54), two FORMAT strings compared (BCF-55), negative indexes
@@ -200,6 +255,19 @@ in these cases, each with a test in `tests/query.rs` and a reproduction in
   record with an undefined tag.
 - **`%_GT_TO_PROB3`, `%_PL_TO_PROB3`, `%_GP_TO_PROB3` from VCF (BCF-22)** print as from BCF;
   bcftools fails unless the format has another FORMAT field.
+- **A NUL byte in the FORMAT column** (`GT\0`) passes; bcftools stops there when the format reads
+  the samples (docs/undeclared.md). A NUL in a GT that the format prints stops both.
+- **`--disable-automatic-newline` (BCF-72)** takes no value, as `-N`; bcftools' long option
+  takes one (and so swallows the next option). Test (tests/synced.rs):
+  `bcf_72_disable_automatic_newline_takes_no_value`.
+- **`%TBCSQ` past the INFO/BCSQ list (BCF-74)** prints an empty consequence; bcftools reads past
+  its array (undefined behaviour). The in-range part of BCF-74, missing values read as bits, is
+  copied. Test: `bcf_74_tbcsq_counts_a_missing_value_as_bits`.
+- **Several files with targets dropping one record of a pair (BCF-75)**: mmvt stops with an
+  error; bcftools fails an assertion (abort). Test: `bcf_75_a_paired_record_dropped_by_targets_is_an_error`.
+
+Copied: `-v` ignoring `--regions-overlap` and `--targets-overlap` (BCF-70) and a record at POS 0
+being in every target on its sequence (BCF-73, `view -t` too), with tests in tests/synced.rs.
 
 bcftools' undefined behaviour (`%_GT_TO_HAP2` at a haploid site with GT last in FORMAT, `%RSX` of
 a one-character ID, `%_GT_TO_HAP` with no sample at the start of a line), BCF records mmvt reads
