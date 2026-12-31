@@ -42,6 +42,11 @@ pub struct NormOpts {
     /// write a CSI or tabix index of the BGZF output as it is written
     /// (`--write-index`, [`crate::WriterOpts::write_index`])
     pub write_index: Option<crate::index::IndexFormat>,
+    /// `-i`: normalise only the records for which the expression is true
+    /// ([`crate::expr`]); the others are written as they are
+    pub include: Option<String>,
+    /// `-e`: normalise only the records for which it is false
+    pub exclude: Option<String>,
 }
 
 impl Default for NormOpts {
@@ -57,6 +62,8 @@ impl Default for NormOpts {
             provenance: None,
             chunk: 1 << 20,
             write_index: None,
+            include: None,
+            exclude: None,
         }
     }
 }
@@ -111,9 +118,46 @@ pub(crate) fn bcf_facts(h: &BcfHeader) -> Facts {
     Facts { end_int: int(b"END", true), svlen_int: int(b"SVLEN", true), len_fmt_int: int(b"LEN", false) }
 }
 
+/// `-i`/`-e` of `opts` compiled against `hdr` (the input's header), and
+/// whether it is `-e`.
+pub(crate) fn norm_filter(hdr: &BcfHeader, opts: &NormOpts) -> Result<Option<(crate::expr::Filter, bool)>> {
+    let (e, exclude) = match (&opts.include, &opts.exclude) {
+        (Some(_), Some(_)) => bail!("only one -i or -e expression can be given, and they cannot be combined"),
+        (Some(e), None) => (e, false),
+        (None, Some(e)) => (e, true),
+        (None, None) => return Ok(None),
+    };
+    Ok(Some((crate::expr::Filter::new(hdr, e)?, exclude)))
+}
+
+/// Whether `-i`/`-e` lets bcftools norm change `rec`.
+pub(crate) fn filter_keeps(
+    f: &(crate::expr::Filter, bool),
+    rec: &BcfRecord,
+    hdr: &BcfHeader,
+    st: &mut Option<crate::expr::FilterState>,
+    warnings: &mut Vec<String>,
+) -> Result<bool> {
+    let st = st.get_or_insert_with(|| f.0.state());
+    let pass = f.0.test(rec, hdr, st)?;
+    warnings.extend(st.take_warnings());
+    Ok(pass != f.1)
+}
+
+/// The warnings of all workers, with those bcftools prints once kept once.
+pub(crate) fn once_each(warnings: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    warnings.into_iter().filter(|w| crate::expr::once_kind(w).is_none_or(|k| seen.insert(k))).collect()
+}
+
 /// Normalises `input` (`-` for stdin; VCF or BCF, sniffed) against
-/// `reference` into `output` (`-` for stdout).
+/// `reference` into `output` (`-` for stdout). With `-i`/`-e`
+/// ([`NormOpts::include`]) it runs as [`crate::normalise_ops`] with no
+/// other operation, which keeps bcftools' order of filtering and reading.
 pub fn normalise_file(input: &Path, reference: Arc<Indexed>, output: &Path, opts: &NormOpts) -> Result<Summary> {
+    if opts.include.is_some() || opts.exclude.is_some() {
+        return crate::normalise_ops(input, Some(reference), output, opts, &crate::NormOps::default());
+    }
     run(input, Some(reference), output, opts)
 }
 
@@ -184,6 +228,8 @@ fn run_on(
         }
         Input::Vcf(_) => None,
     };
+    // -i/-e go through normalise_ops (normalise_file)
+    debug_assert!(view || (opts.include.is_none() && opts.exclude.is_none()));
     let with_prov = |h: &BcfHeader| -> Result<BcfHeader> {
         let mut h = h.clone();
         if let Some(p) = &prov {
@@ -246,7 +292,12 @@ fn run_on(
     let bcf_hdr: Option<&BcfHeader> = if is_bcf { in_hdr.as_ref() } else { None };
 
     let mut workers = Vec::with_capacity(threads);
-    let new_worker = |norm| Worker { norm, scratch: Vec::new(), text: Vec::new(), enc: enc_hdr.map(|_| Encoder::new()) };
+    let new_worker = |norm| Worker {
+        norm,
+        scratch: Vec::new(),
+        text: Vec::new(),
+        enc: enc_hdr.map(|_| Encoder::new()),
+    };
     match reference {
         Some(reference) => {
             let facts = match (&inp, bcf_hdr) {

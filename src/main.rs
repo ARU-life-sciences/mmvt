@@ -96,8 +96,9 @@ once per sample: %SAMPLE, FORMAT tags (%AD{1}), %GT %TGT %IUPACGT %TBCSQ %PBINOM
 %_PL_TO_PROB3, %_GP_TO_PROB3, %_GT_TO_HAP, %_GT_TO_HAP2. \\n and \\t are newline and tab. Output
 is what bcftools 1.25 prints, byte for byte, but for the cases docs/query.md lists (a GT keeps
 VCFv4.4's leading phase, an empty FORMAT string prints `.`). With several files (each indexed),
-or -v, the records come from htslib's synced reader, as in bcftools. Not supported: -i/-e and
-the expression functions (%SUM(...), N_PASS(...), ...).";
+or -v, the records come from htslib's synced reader, as in bcftools. -i/-e take bcftools'
+filter expressions; %N_PASS(EXPR) and the functions (%SUM(TAG), %sMAX(FMT/AD), ...) print their
+values (docs/expressions.md).";
 
 #[derive(clap::Args)]
 struct QueryArgs {
@@ -127,6 +128,18 @@ struct QueryArgs {
     /// Print `.` for a tag the header does not define instead of failing
     #[arg(short = 'u', long = "allow-undef-tags")]
     allow_undef_tags: bool,
+    /// Only records for which the expression is true, and with FORMAT
+    /// fields only the samples for which it is, e.g. 'FMT/DP>10' (bcftools'
+    /// filter expressions: docs/expressions.md)
+    #[arg(short = 'i', long = "include", value_name = "EXPR", allow_hyphen_values = true, conflicts_with = "exclude")]
+    include: Option<String>,
+    /// Only records (and samples) for which the expression is false
+    #[arg(short = 'e', long = "exclude", value_name = "EXPR", allow_hyphen_values = true)]
+    exclude: Option<String>,
+    /// Print STR for each field of a sample -i/-e leaves out, instead of
+    /// leaving the sample out
+    #[arg(short = 'F', long = "print-filtered", value_name = "STR", allow_hyphen_values = true)]
+    print_filtered: Option<String>,
     /// Add no newline to a format that has none
     #[arg(short = 'N', long = "disable-automatic-newline")]
     no_newline: bool,
@@ -185,6 +198,9 @@ fn query(a: &QueryArgs) -> Result<()> {
         auto_newline: !a.no_newline,
         threads: a.threads(),
         chunk: a.chunk_bytes.unwrap_or(mmvt::QueryOpts::default().chunk),
+        include: a.include.clone(),
+        exclude: a.exclude.clone(),
+        print_filtered: a.print_filtered.clone(),
         regions: a.sel.regions()?,
         targets: a.sel.targets()?,
     };
@@ -366,6 +382,14 @@ struct NormArgs {
     /// INFO tag (CHROM|POS|REF|ALT, with |N for the Nth ALT of a split)
     #[arg(long = "old-rec-tag", value_name = "TAG")]
     old_rec_tag: Option<String>,
+    /// Normalise only the records for which the expression is true (the
+    /// others are written as they are), e.g. 'TYPE="indel"'
+    /// (docs/expressions.md)
+    #[arg(short = 'i', long = "include", value_name = "EXPR", allow_hyphen_values = true, conflicts_with = "exclude")]
+    include: Option<String>,
+    /// Normalise only the records for which the expression is false
+    #[arg(short = 'e', long = "exclude", value_name = "EXPR", allow_hyphen_values = true)]
+    exclude: Option<String>,
     /// How far (bp) a record may move left and still be put back in order
     #[arg(short = 'w', long = "site-win", value_name = "INT", default_value_t = 1000)]
     site_win: i64,
@@ -437,12 +461,8 @@ struct NormArgs {
     /// Accepted for bcftools command lines: mmvt shows its own progress
     #[arg(long = "progress", hide = true, value_name = "INT", num_args = 0..=1, require_equals = true, default_missing_value = "0")]
     progress: Option<String>,
-    /// bcftools' -i/--include, -e/--exclude, -g/--gff-annot and
-    /// --right-align, refused with a clear error
-    #[arg(short = 'i', long = "include", hide = true, value_name = "EXPR")]
-    include: Option<String>,
-    #[arg(short = 'e', long = "exclude", hide = true, value_name = "EXPR")]
-    exclude: Option<String>,
+    /// bcftools' -g/--gff-annot and --right-align, refused with a clear
+    /// error
     #[arg(short = 'g', long = "gff-annot", hide = true, value_name = "FILE")]
     gff_annot: Option<String>,
     #[arg(long = "right-align", hide = true)]
@@ -772,9 +792,6 @@ impl NormArgs {
     /// bcftools norm options mmvt does not have.
     fn refuse_unsupported(&self) -> Result<()> {
         let no = |what: &str, why: &str| bail!("{what} is not supported by mmvt norm{why}");
-        if self.include.is_some() || self.exclude.is_some() {
-            return no("-i/-e (filter expressions)", "; filter with mmvt view or bcftools first");
-        }
         if self.gff_annot.is_some() {
             return no("-g/--gff-annot (right-aligning indels in transcripts on the - strand)", "");
         }
@@ -920,6 +937,8 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
         bcf,
         provenance: prov.wanted(a.output.as_deref()).then(|| prov.vcf_line()),
         chunk: a.chunk_bytes.unwrap_or(NormOpts::default().chunk),
+        include: a.include.clone(),
+        exclude: a.exclude.clone(),
         write_index: a.write_index,
     };
     let s = match reference {
@@ -930,9 +949,10 @@ fn norm(a: &NormArgs, prov: &mmio::Provenance) -> Result<()> {
     let n = &s.norm;
     let some = |n: u64, what: &str| if n > 0 { format!(", {} {what}", fmt::count(n)) } else { String::new() };
     step!(
-        "{} records, {} realigned{}{}{}{}{}{}{}{}{}",
+        "{} records, {} realigned{}{}{}{}{}{}{}{}{}{}",
         fmt::count(n.total),
         fmt::count(n.changed),
+        some(n.filtered, "left as they are by -i/-e"),
         some(n.split, "split"),
         if n.atomized > 0 {
             format!(", {} decomposed into {}", fmt::count(n.atomized), fmt::count(n.atoms))
@@ -1211,7 +1231,7 @@ mod tests {
         let Cmd::Norm(a) = Cli::try_parse_from(["mmvt", "norm", "-N", "10"]).unwrap().cmd else { unreachable!() };
         assert_eq!(a.file.as_deref(), Some(Path::new("10")));
         // options bcftools has and mmvt does not are refused
-        for args in [&["-i", "QUAL>1"][..], &["-e", "QUAL>1"], &["-g", "a.gff"], &["--right-align"]] {
+        for args in [&["-g", "a.gff"][..], &["--right-align"]] {
             let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
             v.extend_from_slice(args);
             v.push("in.vcf");
@@ -1225,6 +1245,14 @@ mod tests {
             v.push("in.vcf");
             let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
             assert!(a.refuse_unsupported().is_ok() && a.write_index.is_some(), "{args:?}");
+        }
+        // and so are -i and -e (docs/expressions.md)
+        for args in [&["-i", "QUAL>1"][..], &["-e", "QUAL>1"]] {
+            let mut v = vec!["mmvt", "norm", "-f", "r.fa"];
+            v.extend_from_slice(args);
+            v.push("in.vcf");
+            let Cmd::Norm(a) = Cli::try_parse_from(v).unwrap().cmd else { unreachable!() };
+            assert!(a.refuse_unsupported().is_ok() && (a.include.is_some() || a.exclude.is_some()), "{args:?}");
         }
     }
 

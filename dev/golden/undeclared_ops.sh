@@ -5,7 +5,8 @@
 # contig missing from the header, each first used part way through the
 # file; multiallelic records and groups at one position to split, join and
 # drop) and runs norm (-m, -d, --old-rec-tag, -f with -c w, wx and s, -a,
-# -t), view with its filtering and subsetting options, query, sort and
+# -t, -i/-e), view with its filtering and subsetting options (-i/-e too),
+# query (with -i/-e), sort and
 # concat on it. ATOM=1 makes the sets with --atom as well (more MNPs and
 # complex alleles, ALTs equal to REF, REF bases unlike the reference, AD and
 # QS), for norm -a and -c s.
@@ -93,6 +94,10 @@ for seed in $(seq "$first" "$last"); do
         "norm -a" "norm -a -m-" "norm -a --atom-overlaps ." "norm -a -m+" "norm -a -d exact"
         "norm -a --old-rec-tag OR" "norm -f ref.fa -c s" "norm -f ref.fa -c ws -a" "norm -f ref.fa -c s -m-"
         "norm -f ref.fa -a -m- --old-rec-tag OR" "norm -a -t chr1,chrU" "norm -f ref.fa -c w -m+ -t ^chr2"
+        "norm -m- -i QUAL>20" "norm -m+ -e CHROM=\"chrU\"" "norm -f ref.fa -c w -i QUAL>20" "norm -a -e TYPE=\"snp\""
+        "norm -f ref.fa -c s -i FILTER=\"PASS\"" "norm -d exact -e QUAL<10" "norm -m- -i FILTER~\"uf1\""
+        "view -i QUAL>20" "view -e CHROM=\"chrU\"" "view -v snps -e TYPE=\"indel\"" "view -i FILTER=\"uf0\""
+        "view -i INFO/UI0>0"
         "view" "view -v snps" "view -V indels" "view -m3" "view -M2" "view -f PASS" "view -f q10,."
         "view -k" "view -n"
         "sort" "concat"
@@ -101,6 +106,8 @@ for seed in $(seq "$first" "$last"); do
         cases+=(
             "view -c 1" "view -C 2:nref" "view -q 0.3" "view -a" "view -u" "view -U" "view -g het"
             "view -p" "view -x" "view -G" "view -s s0" "view -s ^s0" "view -s s0 -I" "view -s s0 -a"
+            "view -i GT=\"het\"" "view -i AC>1" "norm -m+ -i GT=\"alt\"" "view -s s0 -e GT=\"ref\""
+            "view -i FMT/UG0=\"x\""
         )
     fi
     for c in "${cases[@]}"; do
@@ -160,13 +167,22 @@ for seed in $(seq "$first" "$last"); do
     # query: names missing from the header in FILTER, INFO and FORMAT
     q='%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO'
     [ "$nsamples" -gt 0 ] && q="$q[\t%GT]"
+    # and with -i/-e (on names the header has, and on one it lacks: both refuse)
+    qf=(-i 'QUAL>20' -e 'CHROM="chrU"' -i 'FILTER="uf1"')
+    [ "$nsamples" -gt 0 ] && qf+=(-i 'GT="het"' -e 'N_PASS(GT="alt")>1')
     for f in "$q\n" '%LINE'; do
-        command "$BCFTOOLS" query -f "$f" raw.vcf >bq.txt 2>/dev/null
-        bqs=$?
-        command "$MMVT" query --quiet -f "$f" raw.vcf >mq.txt 2>/dev/null
-        mqs=$?
-        check "query -f '$f' exit status ($bqs, $mqs)" [ $((bqs == 0)) -eq $((mqs == 0)) ]
-        [ $bqs -eq 0 ] && [ $mqs -eq 0 ] && check "query -f '$f'" same bq.txt mq.txt
+        for ((k = -2; k < ${#qf[@]}; k += 2)); do
+            fa=()
+            [ $k -ge 0 ] && fa=("${qf[$k]}" "${qf[$((k + 1))]}")
+            command "$BCFTOOLS" query "${fa[@]}" -f "$f" raw.vcf >bq.txt 2>/dev/null
+            bqs=$?
+            command "$MMVT" query --quiet "${fa[@]}" -f "$f" raw.vcf >mq.txt 2>/dev/null
+            mqs=$?
+            check "query ${fa[*]} -f '$f' exit status ($bqs, $mqs)" [ $((bqs == 0)) -eq $((mqs == 0)) ]
+            [ $bqs -eq 0 ] && [ $mqs -eq 0 ] && check "query ${fa[*]} -f '$f'" same bq.txt mq.txt
+            command "$MMVT" query --quiet -j 3 --chunk-bytes 4096 "${fa[@]}" -f "$f" raw.vcf >mq3.txt 2>/dev/null
+            [ $mqs -eq 0 ] && check "query ${fa[*]} -f '$f' -j 3" same mq.txt mq3.txt
+        done
     done
     cd "$base" || exit 2
     if [ $keep = 1 ] && [ "${KEEP:-0}" = 1 ]; then

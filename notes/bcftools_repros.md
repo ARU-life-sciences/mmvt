@@ -9,8 +9,9 @@ into a comment on https://github.com/samtools/bcftools/issues/2216. BCF-03 to BC
 BCF-11 while porting `bcftools view`'s subsetting and filtering (docs/view.md), BCF-12 to BCF-14
 while porting `norm -m +` (joining records; docs/norm_ops.md), BCF-20 to BCF-23 while porting
 `bcftools query` and fuzzing it against bcftools 1.25 (docs/query.md), BCF-40 to BCF-42 on 2026-12-29
-and 2026-12-30, while porting `bcftools concat` (docs/concat.md), BCF-60 on 2026-12-30, while making
-every mmvt command read names missing from the header (docs/undeclared.md), BCF-65 to BCF-67 on
+and 2026-12-30, while porting `bcftools concat` (docs/concat.md), BCF-50 to BCF-59 on 2026-12-30,
+while porting bcftools' filter expressions (`-i`/`-e`; docs/expressions.md) and fuzzing them
+against bcftools 1.25, BCF-60 on 2026-12-30, while making every mmvt command read names missing from the header (docs/undeclared.md), BCF-65 to BCF-67 on
 2026-12-30, while porting `norm -a` (atomizing; docs/norm_ops.md), BCF-70 to BCF-75 on
 2026-12-30, while porting `query -r/-R/-t/-T`, `query` on several files and `-v`, and `concat
 -a` (docs/query.md, docs/concat.md), and BCF-85 on 2026-12-30, while porting `--write-index`
@@ -96,6 +97,39 @@ parse\"", "concat exit status 0 error"). None of the three is reported. On devel
 `prev_pos`), and BCF-41 is fixed: both read loops are now followed by `if ( ret < -1 )
 error("Failed to read ...")`.
 
+**Upstream check, BCF-50 to BCF-56** (issues of samtools/bcftools, open and closed, searched
+2026-12-30 with `gh search issues` for "ID regex filter", "ID !~", "filter ID not match",
+"TOK_NLIKE", "regex ID", "N_PASS", "N_PASS segmentation fault", "N_PASS crash", "floating point
+exception", "Floating point exception filter", "SIGFPE", "AF filter sites-only", "sites-only AF",
+"MAF no samples", "filter @file segmentation fault", "list.txt segfault", "string file lookup
+missing", "filter file strings", "cmp_vector_strings assertion", "per-sample strings compare",
+"filter assertion", "SMPL_MAX", "SMPL_MAX missing", "COUNT FMT", "COUNT FORMAT missing tag",
+"filter previous record value", "negative index", "last element index", "AF[-1]", "index -1
+filter"). None of the seven is reported. Related: #2314 (closed: another
+complaint from `cmp_vector_strings()`, about `nvalues!=str_value.l` without FORMAT/GT), #1410
+(closed: `N_PASS` and `F_PASS` printing -1). The code behind all seven is unchanged on develop
+(`filter.c` at 2018f666, 2026-12-17, and `convert.c` at a3db9ba2, 2026-11-13; read, not run):
+`filters_cmp_id()` still tests `TOK_NE` twice, `filters_set_format_int()` still returns without
+touching `nval1`, `filters_set_info()` and `filters_cmp_string_hash()` are as in 1.25,
+`process_npass()` still reads `smpl[i]` unchecked, `filters_cache_AC_stats()` still divides by
+`line->n_sample`, the assertion is still there, and `parse_idxs()` still writes `(*idxs)[num]` for
+a negative `num`.
+
+**Upstream check, BCF-57 and BCF-58** (searched 2026-12-30 with `gh search issues` for
+"F_MISSING", "N_MISSING", "MAF", "maf filter", "MAC filter", "MAF filter wrong", "MAF -v snps",
+"filter MAF incorrect", "AF on the fly", "cached AC", "filter previous record AC",
+"tok_init_samples", "per-sample arithmetic filter first record"). Neither is reported. Possibly
+related to BCF-58: #2542 (closed: `view -i 'MAF > 0.01'` kept records with a lower MAF; the cause
+was not found in the thread) and #762 (closed, 2018: `query -e 'MAF[0]<0.05'` selected different
+records with different formats). Not a bug of these but found on the way, and copied: #2623
+(closed: in 1.25 an allele subscript on `AC`/`AF` counted from the genotypes is ignored).
+
+**Upstream check, BCF-59** (searched 2026-12-30 with `gh search issues` for "old-rec-tag", "norm
+old-rec-tag segfault", "norm segfault filter include tag", "bcf_hdr_printf sync filter_init", "norm
+-i crash"): not reported, but fixed on develop by bcftools b4a756d1 (2026-11-20, "Fix header
+synchronization after dictionary updates"), which syncs the header right after the
+`--old-rec-tag` line, with htslib PR #2146 (merged 2026-11-19); not in a release. Read, not run.
+
 **Upstream check, BCF-60** (issues of samtools/bcftools, open and closed, searched 2026-12-30 with
 `gh search issues` for "norm split tag not defined in header", "norm -m dropped INFO", "norm split
 missing header INFO lost", "norm out_hdr", "norm join INFO not defined header", "split multiallelic
@@ -166,6 +200,16 @@ indexes go wrong). Whether develop still has it was not checked.
 | BCF-40 | `concat` of VCF to a `.bcf` name without `-O b` writes VCF lines in a BCF file, exit 0 | yes | yes | none |
 | BCF-41 | `concat` drops the rest of a file at a record it can't read, exit 0 (1.25) | yes | no (fixed on develop) | none |
 | BCF-42 | `concat` never refuses records out of order within a contig | yes | yes (low) | none |
+| BCF-50 | `-i 'ID!~"x"'` selects the IDs that match, as `ID~"x"` does | yes | yes | none |
+| BCF-51 | functions of a FORMAT field the record lacks (`SMPL_MAX`, `COUNT`, ...) use the last record's values | yes | yes | none |
+| BCF-52 | `STR=@file` uses the last record's string when the INFO tag is absent, and crashes if none had it | yes | yes | none |
+| BCF-53 | `query` `%N_PASS(expr)` crashes (segfault) when the expression reads no FORMAT field | yes | yes | related: #1410 |
+| BCF-54 | `AC`, `AN`, `AF`, `MAC`, `MAF` crash (SIGFPE) on a file without samples or INFO/AC, AN | yes | yes | none |
+| BCF-55 | comparing two per-sample strings (`FMT/A=FMT/B`) fails an assertion | yes | yes (low) | related: #2314 |
+| BCF-56 | a negative index (`AF[-1]`, `FMT/AD[0:-1]`) crashes (segfault) | yes | yes | none |
+| BCF-57 | a value computed from FORMAT fields (and N_MISSING) is per-sample or not depending on earlier records | yes | yes (low) | none |
+| BCF-58 | AC, AN, AF, MAC and MAF counted on the fly are an earlier record's when the filter skips records (`view -v snps -i 'MAF>0.1'`) | yes | yes | related: #2542, #762 |
+| BCF-59 | `norm --old-rec-tag X -i/-e` naming X crashes (segfault) unless `-a` is given | yes | yes (low) | fixed on develop (b4a756d1) |
 | BCF-60 | `norm -m -`/`-m +` drops INFO and FORMAT fields (GT too) missing from the header from the records it splits or joins | yes | yes | related: #2639 |
 | BCF-65 | `norm -a` writes a Number=A/R String FORMAT value past its bytes: cut short, or "realloc(): invalid pointer" | yes | yes | related: #1503 |
 | BCF-66 | `norm -a` adds missing values (and vector ends) into AD and QS sums, and wraps | yes | no (fixed on develop, but for the overflow) | fixed by 9184c42c (develop) |
@@ -1242,6 +1286,482 @@ Expected: "The chromosome block chr1 is not sorted, consider running with -a." f
 
 Reproduced: **yes** (1.25). Upstream: none. mmvt copies this to stay byte-identical, and warns
 (`docs/divergences.md`).
+
+---
+
+## BCF-50: `ID!~"x"` selects the IDs that match, as `ID~"x"` does
+
+**Suggested title:** filter: ID!~"regex" is not negated and selects the same records as ID~"regex"
+
+`filters_cmp_id()` negates the result for `!=` with `if ( rtok->tok_type==TOK_NE ||
+rtok->tok_type==TOK_NE) pass = pass ? 0 : 1;` (`filter.c:771` at 1.25), which names `TOK_NE`
+twice where the second should be `TOK_NLIKE`. So `ID!~"rs1"` matches exactly the records
+`ID~"rs1"` matches, in every command that takes `-i`/`-e` (`view`, `query`, `filter`, `norm`...),
+and `-e 'ID!~"..."'` removes the records it should keep. Other columns are negated (`REF!~"A"`
+below). Suggested fix: test `TOK_NLIKE` in the second half of the condition.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t10\trs1\tA\tG\t.\tPASS\t.\n'
+printf 'chr1\t20\trs2\tC\tT\t.\tPASS\t.\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -i 'ID~"rs1"' -f '%ID\n' in.vcf
+bcftools query -i 'ID!~"rs1"' -f '%ID\n' in.vcf
+bcftools query -i 'REF!~"A"' -f '%ID\n' in.vcf
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+rs1
+rs1
+rs2
+```
+
+Expected: `rs2` for `ID!~"rs1"`, as for `REF!~"A"`.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt copies this to stay byte-identical
+(`docs/divergences.md`).
+
+---
+
+## BCF-51: functions of a FORMAT field the record lacks use the last record's values
+
+**Suggested title:** filter: SMPL_MAX, COUNT etc. of a FORMAT tag absent from a record use the previous record's values
+
+When a record has no such FORMAT field, `filters_set_format_int()` (and the float and string
+setters) set `tok->nvalues = 0` and return (`filter.c:979-983` at 1.25), leaving `tok->nval1` and
+`tok->values` as the last record that had the field left them. The per-sample functions read
+`nval1` values per sample without looking at `nvalues`: `func_smpl_max()` (`filter.c:1656`, and
+the other `SMPL_*`/`s*` functions), `func_count()` for `COUNT(FMT/TAG)` (`filter.c:2088-2094`), and
+the binom and fisher tests. So a record without AD gets the previous record's AD maxima and
+counts: `-i 'SMPL_MAX(FMT/AD)>6'` selects it, and `query` prints the old numbers. A FORMAT field
+present in some records only is common in merged files. Suggested fix: set `tok->nval1 = 0` (or
+check `nvalues`) when the field is absent.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\t.\tGT:AD\t0/1:5,7\t0/0:9,0\n'
+printf 'chr1\t20\t.\tC\tT\t.\tPASS\t.\tGT\t0/1\t1/1\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '%POS [%AD ] %COUNT(FMT/AD) [ %SMPL_MAX(FMT/AD)]\n' in.vcf
+bcftools query -i 'SMPL_MAX(FMT/AD)>6' -f '%POS\n' in.vcf
+```
+
+Observed (bcftools 1.25):
+
+```
+bcftools 1.25
+10 5,7 9,0  4  7 9
+20 . .  4  7 9
+10
+20
+```
+
+Expected: at 20, a count of 0 and no maxima, and only 10 selected.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt does not copy this: an absent field has no
+values (`docs/divergences.md`), as its threads could not know the last record's values anyway.
+
+---
+
+## BCF-52: `STR=@file` uses the last record's string when the INFO tag is absent
+
+**Suggested title:** filter: TAG=@file.txt uses the previous record's value when TAG is absent, and segfaults if no record had it
+
+For an INFO tag absent from the record, `filters_set_info()` sets `tok->nvalues =
+tok->str_value.l = 0` (`filter.c:504-505` at 1.25) but leaves the string in `str_value.s`.
+`filters_cmp_string_hash()`, which compares strings with the names in a file, then reads
+`str_value.s` without looking at its length: as one string for a Number=1 tag (`filter.c:648`),
+and comma by comma, `while ( *ptr )`, otherwise (`filter.c:656-657`). So a record without the tag
+is tested with the last record's value, and before any record had the tag `str_value.s` is NULL
+and the second form crashes. Suggested fix: test `str_value.l` before the lookups, as the other
+string comparisons do.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##INFO=<ID=S,Number=1,Type=String,Description="One string">\n'
+printf '##INFO=<ID=L,Number=.,Type=String,Description="A list">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\tS=x\n'
+printf 'chr1\t20\t.\tC\tT\t.\tPASS\t.\n'
+printf 'chr1\t30\t.\tG\tA\t.\tPASS\tL=x,y\n'
+} > in.vcf
+printf 'x\n' > list.txt
+bcftools --version | head -1
+bcftools query -i 'S=@list.txt' -f '%POS %S\n' in.vcf
+bcftools query -i 'L=@list.txt' -f '%POS %L\n' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+10 x
+20 .
+30 .
+repro.sh: line 14: PID Segmentation fault bcftools query -i 'L=@list.txt' -f '%POS %L\n' in.vcf
+exit 139
+```
+
+Expected: `10 x` for the first, and `30 x,y` for the second.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt does not copy this: an absent tag has no
+values, so it prints `10 x` and `30 x,y` (`docs/divergences.md`).
+
+---
+
+## BCF-53: `%N_PASS(expr)` crashes when the expression reads no FORMAT field
+
+**Suggested title:** query: %N_PASS(expr) segfaults when expr does not use FORMAT fields
+
+`process_npass()` counts the samples that pass with `filter_test(flt,line,&smpl); for (...) if (
+smpl[i] ) nsmpl++;` (`convert.c:1185-1187` at 1.25), but `filter_test()` sets `smpl` to NULL
+when the expression reads no FORMAT field (`filter.c:4479`). So `%N_PASS(INFO/DP>3)`, or any
+expression on INFO or the fixed columns only, dereferences NULL at the first record. Suggested fix:
+refuse such an expression when the format is parsed ("N_PASS needs an expression on FORMAT
+fields"), or count all samples or none from the site's result.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\tDP=5\tGT\t0/1\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '%POS %N_PASS(GT="het")\n' in.vcf; echo "exit $?"
+bcftools query -f '%POS %N_PASS(INFO/DP>3)\n' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+10 1
+exit 0
+repro.sh: line 11: PID Segmentation fault bcftools query -f '%POS %N_PASS(INFO/DP>3)\n' in.vcf
+exit 139
+```
+
+Expected: an error naming the problem, or a count.
+
+Reproduced: **yes** (1.25). Upstream: none (related: #1410, closed, `N_PASS` printing -1). mmvt
+stops with an error instead (`docs/divergences.md`).
+
+---
+
+## BCF-54: `AC`, `AN`, `AF`, `MAC` and `MAF` crash on a file without samples or INFO/AC, AN
+
+**Suggested title:** filter: AF, MAC, MAF, AC or AN in -i/-e crash with SIGFPE on a sites-only VCF without INFO/AC and AN
+
+When the header lacks INFO/AC or INFO/AN, `filters_cache_AC_stats()` counts alleles from the
+genotypes, starting with `int ngt1 = ngt/line->n_sample;` (`filter.c:1488` at 1.25). In a file
+with no samples `n_sample` is 0, and the integer division kills bcftools with SIGFPE. So `-i
+'AF>0.1'` on a sites-only VCF without AC and AN crashes instead of finding no values (or saying
+why). `query` gets there on a file with samples too: vcfquery.c sets the reader's `max_unpack` to
+what the format and the expression read (`vcfquery.c:104-110`), and htslib leaves `n_sample` at 0
+for a VCF line it reads without FORMAT, so `bcftools query -i 'MAF>0.1' -f '%POS\n'` on a VCF
+with genotypes, whose header has INFO/AC and AN, crashes at the first record without them (a
+format with a FORMAT field, such as `%POS [%GT]`, reads the genotypes). Suggested fix: return -1
+(no values) when `line->n_sample` is 0.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\t.\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view -H -i 'AF>0.1' in.vcf; echo "exit $?"
+bcftools view -H -i 'AC>0' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+repro.sh: line 8: PID Floating point exception bcftools view -H -i 'AF>0.1' in.vcf
+exit 136
+repro.sh: line 9: PID Floating point exception bcftools view -H -i 'AC>0' in.vcf
+exit 136
+```
+
+Expected: no records and exit 0, or an error that names the missing AC/AN.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt stops with an error that says so instead
+(`docs/divergences.md`).
+
+---
+
+## BCF-55: comparing two per-sample strings fails an assertion
+
+**Suggested title:** filter: comparing two FORMAT string fields (FMT/A=FMT/B) aborts on an assertion
+
+`cmp_vector_strings()` handles a per-sample string against a site-wide one, but for two
+per-sample strings it has only `assert( !atok->nsamples || !btok->nsamples );`
+(`filter.c:2979` at 1.25). So `-i 'FMT/A=FMT/B'` aborts at the first record, with a message about
+source code rather than the expression (and in a build with `-DNDEBUG` it would go on with the
+wrong operands). Suggested fix: an `error()` saying that comparing two FORMAT strings is not
+supported, when the expression is compiled.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##FORMAT=<ID=A,Number=1,Type=String,Description="a">\n'
+printf '##FORMAT=<ID=B,Number=1,Type=String,Description="b">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n'
+printf 'chr1\t10\t.\tA\tG\t.\tPASS\t.\tA:B\tx:x\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools view -H -i 'FMT/A=FMT/B' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+bcftools: filter.c:2979: cmp_vector_strings: Assertion `!atok->nsamples || !btok->nsamples' failed.
+repro.sh: line 10: PID Aborted bcftools view -H -i 'FMT/A=FMT/B' in.vcf
+exit 134
+```
+
+Expected: an error message about the expression, or the comparison sample by sample.
+
+Reproduced: **yes** (1.25). Upstream: none (related: #2314, closed). mmvt stops with an error
+that names the comparison (`docs/divergences.md`).
+
+---
+
+## BCF-56: a negative index crashes
+
+**Suggested title:** filter: a negative index such as AF[-1] or FMT/AD[0:-1] segfaults
+
+`parse_idxs()` reads `TAG[-1]` with `strtol`, finds `-1`, which is not a single index `>= 0`, and
+goes on to the list form, where `num = -1` is not `>= *nidxs`, so nothing is allocated, and then
+writes `(*idxs)[num] = 1` (`filter.c:3101` at 1.25) through a NULL pointer. So `-i 'AF[-1]>0.15'`,
+which a user might write for "the last value", crashes while the expression is compiled, for any
+tag and in INFO and FORMAT subscripts. Suggested fix: return -1 ("Could not parse the index")
+for a negative number, or give `-1` the meaning of the last value.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n'
+printf '##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequency">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf 'chr1\t10\t.\tA\tG,T\t.\tPASS\tAF=0.1,0.2\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -i 'AF[1]>0.15' -f '%POS\n' in.vcf; echo "exit $?"
+bcftools query -i 'AF[-1]>0.15' -f '%POS\n' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`; the process ids written PID):
+
+```
+bcftools 1.25
+10
+exit 0
+repro.sh: line 10: PID Segmentation fault bcftools query -i 'AF[-1]>0.15' -f '%POS\n' in.vcf
+exit 139
+```
+
+Expected: an error saying the index can't be read, or `10`.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt stops with "negative indexes are not supported"
+(`docs/divergences.md`).
+
+---
+
+## BCF-57: whether a computed value is per-sample depends on the records before
+
+**Suggested title:** filter: per-sample results depend on earlier records (N_MISSING, arithmetic on FORMAT values)
+
+filter.c decides at run time, not when it compiles the expression, whether a value is
+per-sample, and keeps the decision. `N_MISSING` and `F_MISSING` start per-sample, and
+`filters_set_nmissing()` makes them site values (`tok->nsamples = 0`, `filter.c:1427` at 1.25)
+only after it has read a record with FORMAT/GT: at a record without GT it returns early
+(`filter.c:1399-1403`). The result of arithmetic gets its samples from `tok_init_samples()`
+(`filter.c:2515`), which `VECTOR_ARITHMETICS` calls only when both operands have values
+(`filter.c:2533-2536`), and which sets them only once (`!rtok->nsamples`); `CMP_VECTORS` also
+drops samples from its result for good (`filter.c:2820`). So until a record where the operands
+have values (for ever, for a value that never has any, such as `INFO/DP[1]*FMT/DP` with a
+Number=1 INFO/DP), a value computed from FORMAT fields is compared as a site value, and afterwards
+as per-sample, which gives other answers (`!=` against a vector with a missing value, for example),
+and a comparison made per-sample once stays per-sample, with no sample passing, after
+`N_MISSING` turned into a site value. The same record is selected, or printed with its samples,
+or not, depending on the records before it: in the first block, record 20 is printed without
+its samples when the file starts with a record without GT; in the second, record 10 passes
+because INFO/DP has not yet been seen. Records without GT (or with an INFO tag absent at the
+start) are not rare in merged files. Suggested fix: set `nsamples` and `usmpl` of each token when
+the expression is compiled, as their operands' are known then.
+
+```bash
+d=$(mktemp -d); cd "$d"
+h='##fileformat=VCFv4.2\n##contig=<ID=1>\n##INFO=<ID=DP,Number=1,Type=Integer,Description="d">\n##INFO=<ID=AF,Number=A,Type=Float,Description="f">\n##FORMAT=<ID=GT,Number=1,Type=String,Description="g">\n##FORMAT=<ID=DP,Number=1,Type=Integer,Description="d">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\n'
+# N_MISSING: the first record has no GT
+printf "$h" > a.vcf
+printf '1\t10\t.\tA\tC\t.\t.\t.\tDP\t3\t4\n' >> a.vcf
+printf '1\t20\t.\tA\tC\t.\t.\t.\tGT:DP\t0/1:3\t0/0:4\n' >> a.vcf
+grep -v '^1.10.' a.vcf > b.vcf
+bcftools --version | head -1
+bcftools query -i 'N_MISSING=0' -f '%POS [%SAMPLE ]\n' a.vcf; echo "exit $?"
+bcftools query -i 'N_MISSING=0' -f '%POS [%SAMPLE ]\n' b.vcf; echo "exit $?"
+# arithmetic: INFO/DP is absent at the first record
+printf "$h" > c.vcf
+printf '1\t10\t.\tA\tC,G\t.\t.\tAF=.,0.5\tDP\t3\t4\n' >> c.vcf
+printf '1\t20\t.\tA\tC,G\t.\t.\tDP=2;AF=.,0.5\tDP\t3\t4\n' >> c.vcf
+printf '1\t30\t.\tA\tC,G\t.\t.\tAF=.,0.5\tDP\t3\t4\n' >> c.vcf
+bcftools query -i 'INFO/DP*FMT/DP!=AF' -f '%POS [%SAMPLE ]\n' c.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`):
+
+```
+bcftools 1.25
+20 
+exit 0
+20 A B 
+exit 0
+10 A B 
+20 A B 
+exit 0
+```
+
+Expected: `20 A B` both times; and 20 alone from c.vcf, as for record 30, which has the same values
+as record 10 and is not printed.
+
+Reproduced: **yes** (1.25). Upstream: none. mmvt's `query` copies the arithmetic case: it reads
+records through one filter state in order until each value has the samples it keeps, then on all
+threads. `view` and `norm` set them when they compile the expression, as bcftools has them once
+the value has had values (`docs/divergences.md`). For `N_MISSING` and `F_MISSING` at a record
+without FORMAT/GT mmvt stops with an error, since bcftools' answer depends on the records before.
+
+---
+
+## BCF-58: AC, AN, AF, MAC and MAF are an earlier record's when the filter skips records
+
+**Suggested title:** filter: AC/AF/MAF counted from genotypes are reused from an earlier record when records are skipped (view -v snps -i 'MAF>0.1')
+
+`filters_cache_AC_stats()` keeps the counts of the last record it counted and reuses them when
+called again for the same record, which it recognises by its address: `if ( CACHED.line==line )`
+(`filter.c:1460` at 1.25). The synced reader hands out records from a small set of `bcf1_t`
+buffers, so a later record often has the same address. When the filter sees every record, two
+consecutive records never share one; but `bcftools view` tests the filter only after `-m`, `-M`,
+`-k`, `-n`, `-v` and `-V` have kept the record (`vcfview.c:317-322`), and `query` tests the
+expressions of `%N_PASS()` and of the functions only on the records it prints
+(`convert.c:1185`, `1204`, `1224`). A record tested after some were skipped can then get the AC,
+AN, AF, MAC or MAF of the last record tested. Below, `-v snps` skips the two indels, and the
+filter passes record 40 (MAF 0) with the counts of record 10; `query` prints record 40's
+`%N_PASS(AC>0)` as 2. `bcftools view -v snps -i 'MAF>0.05'` is a common way to filter, and on a
+random file of 200 records with three samples, `-v snps -i 'MAF>0.1'` got 2 of the 103 SNPs wrong. Suggested fix:
+reset `flt->cached_site.line` at the start of `filter_test()`, or key the cache by a counter of
+tested records.
+
+```bash
+d=$(mktemp -d); cd "$d"
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1>\n'
+printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\n'
+printf '1\t10\t.\tA\tC\t.\t.\t.\tGT\t1/1\t0/1\n'
+printf '1\t20\t.\tA\tCT\t.\t.\t.\tGT\t0/0\t0/0\n'
+printf '1\t30\t.\tA\tCT\t.\t.\t.\tGT\t0/0\t0/0\n'
+printf '1\t40\t.\tA\tC\t.\t.\t.\tGT\t0/0\t0/0\n'
+printf '1\t50\t.\tA\tC\t.\t.\t.\tGT\t0/0\t0/0\n'
+} > in.vcf
+bcftools --version | head -1
+bcftools query -f '%POS %ALT [%GT ]\n' -i 'MAF>0.1' in.vcf; echo "exit $?"
+bcftools view -H -v snps -i 'MAF>0.1' in.vcf | cut -f 1-5,10-; echo "exit $?"
+bcftools query -i 'POS=10 || POS=40' -f '%POS %N_PASS(AC>0)\n' in.vcf; echo "exit $?"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`):
+
+```
+bcftools 1.25
+10 C 1/1 0/1 
+exit 0
+1	10	.	A	C	1/1	0/1
+1	40	.	A	C	0/0	0/0
+exit 0
+10 2
+40 2
+exit 0
+```
+
+Expected: record 10 alone from `view`, as from the first `query`; and `40 0`.
+
+Reproduced: **yes** (1.25). Upstream: none (related: #2542, #762). mmvt counts each record's own
+and warns, when a filter that counts alleles does not see every record, that bcftools may differ
+(`docs/divergences.md`).
+
+---
+
+## BCF-59: `norm -i/-e` naming the `--old-rec-tag` tag crashes
+
+**Suggested title:** norm: -i/-e expression naming the --old-rec-tag tag segfaults (header not synced before filter_init)
+
+`init_data()` adds the `--old-rec-tag` line to the header with `bcf_hdr_printf()`
+(`vcfnorm.c:2444` at 1.25) and compiles the filter with `filter_init(args->hdr, ...)` further on
+(`vcfnorm.c:2488`). Adding the line can rehash the header's dictionary, and the header is synced
+(`bcf_hdr_sync()`) in between only when `-a` is given (`vcfnorm.c:2475`, in the atomize set-up). An
+expression that names the tag then makes `filter_init()` read through a stale pointer: bcftools
+segfaults before it reads a record. Below, the first command crashes; the same command on the
+input with the tag declared works, and leaves the record that has `OLD=x` as it is. With `-a` it
+works too.
+
+```bash
+d=$(mktemp -d); cd "$d"
+printf '>1\nACGTTTTACGTACGTACGTA\n' > ref.fa
+{
+printf '##fileformat=VCFv4.2\n##contig=<ID=1>\n'
+printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
+printf '1\t5\t.\tTT\tT\t.\t.\t.\n'
+printf '1\t9\t.\tC\tG\t.\t.\tOLD=x\n'
+} > in.vcf
+sed '2a ##INFO=<ID=OLD,Number=1,Type=String,Description="Old">' in.vcf > declared.vcf
+bcftools --version | head -1
+bcftools norm -f ref.fa --old-rec-tag OLD -e 'OLD="x"' in.vcf 2>&1 | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+bcftools norm -f ref.fa --old-rec-tag OLD -e 'OLD="x"' declared.vcf 2>&1 | grep -v '^##'; echo "exit ${PIPESTATUS[0]}"
+```
+
+Observed (bcftools 1.25, run as `bash repro.sh`):
+
+```
+bcftools 1.25
+exit 139
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	3	.	GT	G	.	.	OLD=1|5|TT|T
+1	9	.	C	G	.	.	OLD=x
+Lines   total/split/joined/realigned/mismatch_removed/dup_removed/skipped:	2/0/0/1/0/0/1
+Records with case changed:	0
+exit 0
+```
+
+Expected: the first command gives what the second gives.
+
+Reproduced: **yes** (1.25). Upstream: fixed on develop by b4a756d1 (2026-11-20; with htslib
+#2146), not yet released. mmvt compiles the filter against the header with the tag's line, as
+bcftools does with `-a` or with the fix, and so gives the expected output (`docs/divergences.md`).
 
 ---
 

@@ -232,7 +232,7 @@ fn refusals_exit_1_with_a_message() {
         (&["-f", "%POS[ %YY]\\n"], "FORMAT/YY"),
         (&["-f", "%POS[ %GT"], "]"),
         (&["-f", "%POS[ %SAMPLE]\\n", "-s", "s1,x"], "--force-samples"),
-        (&["-f", "%SUM(DP)\\n"], "not supported"),
+        (&["-i", "perl:x.pl", "-f", "%POS\\n"], "not supported"),
     ];
     for (args, says) in cases {
         let o = query(&vcf, args);

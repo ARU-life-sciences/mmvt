@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Differential test of `mmvt norm -a` (atomize), `-c s` (REF from the
-# reference), `-N`, `-S lex`, and -r/-R/-t/-T in norm, against bcftools
-# 1.25 on seeded random data. For each seed, two sets:
+# reference), `-N`, `-S lex`, and -r/-R/-t/-T in norm, each also with -i/-e
+# (expressions without spaces, as the sets are split at spaces), against
+# bcftools 1.25 on seeded random data. For each seed, two sets:
 #   - atom: examples/gen_multi --atom (MNPs, complex alleles, ALTs that
 #     share or overlap changes, '*', symbolic alleles, N, ALTs equal to
 #     REF, REF bases that differ from the reference; INFO and FORMAT fields
@@ -59,12 +60,18 @@ OPTS='-a|-a --atom-overlaps .|-a --old-rec-tag OR|-a --atom-overlaps . --old-rec
 |-a -f ref.fa -c s|-a -f ref.fa -c ws --old-rec-tag OR|-a -f ref.fa -c xs -m-|-a -f ref.fa -c sC -m-any
 |-f ref.fa -c s|-f ref.fa -c s --old-rec-tag OR|-f ref.fa -c ws -m-any|-f ref.fa -c xs -m+|-f ref.fa -c sc
 |-f ref.fa -c s -d exact|-f ref.fa -c es|-f ref.fa -c ws -m-any --old-rec-tag OR -w 3
-|-a -f ref.fa -c w -N|-f ref.fa -c w -N3|-a -f ref.fa -c s -N|-f ref.fa -c s -N2 --old-rec-tag OR'
+|-a -f ref.fa -c w -N|-f ref.fa -c w -N3|-a -f ref.fa -c s -N|-f ref.fa -c s -N2 --old-rec-tag OR
+|-a -e TYPE="snp"|-a -m-any -i N_ALT>1|-a -m+ -e QUAL>30|-a -d exact -i POS>500|-a -S lex -m-any -e N_ALT=1
+|-m+ -S lex -i QUAL>10|-f ref.fa -c s -i TYPE="snp"|-f ref.fa -c ws -m-any -e N_ALT>2 --old-rec-tag OR
+|-a -f ref.fa -c w -N -i ALT~"T"|-f ref.fa -c w -N3 -e TYPE="indel"|-a -f ref.fa -c s -m+any -i GT="het"
+|-a --old-rec-tag OR -e OR="x"|-a -f ref.fa -c w -i AC>2|-f ref.fa -c x -e QUAL>20'
 # with regions (through the index) or targets (streamed)
 REGIONS='-a -r chr1:200-2000|-a -r chr1:200-2000,chr2 --regions-overlap pos|-a -R regions.txt --regions-overlap variant
 |-a -t chr1:200-2000|-a -t ^chr1:200-2000 --targets-overlap variant|-a -T targets.txt --targets-overlap record
 |-f ref.fa -c w -r chr2:100-3000 --regions-overlap variant|-m+ -t chr1:300-3000 --targets-overlap record
-|-f ref.fa -c s -m- -R regions.txt -T ^targets.txt|-m-any -d exact -r chr2'
+|-f ref.fa -c s -m- -R regions.txt -T ^targets.txt|-m-any -d exact -r chr2
+|-a -r chr1:200-2000 -i TYPE="snp"|-a -t chr1:200-2000 -e N_ALT>1|-m+ -t chr1:300-3000 --targets-overlap record -i QUAL>20
+|-f ref.fa -c s -m- -R regions.txt -T ^targets.txt -e TYPE="indel"'
 
 n=0
 bad=0
@@ -82,21 +89,22 @@ check() { # NAME COMMAND...: the check passes when COMMAND succeeds
 }
 same() { cmp -s "$1" "$2"; }
 both() { [ $(($1 == 0)) -eq $(($2 == 0)) ]; }
-# counts: records realigned split joined dup_removed [ref total swapped set]
+# counts: records realigned split joined dup_removed skipped (by -i/-e) [ref total swapped set]
 bcounts() {
-    sed -n 's/^Lines .*:\t\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/[0-9]*\/\([0-9]*\)\/.*/\1 \4 \2 \3 \5/p' "$1" | tr '\n' ' '
+    sed -n 's/^Lines .*:\t\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)\/[0-9]*\/\([0-9]*\)\/\([0-9]*\)$/\1 \4 \2 \3 \5 \6/p' "$1" | tr '\n' ' '
     sed -n 's/^REF\/ALT total\/modified\/added: *\t\([0-9]*\)\/\([0-9]*\)\/\([0-9]*\)/\1 \2 \3/p' "$1"
 }
 mcounts() {
     local l
     l=$(grep ' records, ' "$1" | tr -d ,)
-    local t r s j d c w e
+    local t r s j d c w e k
     t=$(sed -n 's/.* \([0-9]*\) records .*/\1/p' <<<"$l")
     r=$(sed -n 's/.* \([0-9]*\) realigned.*/\1/p' <<<"$l")
     s=$(sed -n 's/.* \([0-9]*\) split.*/\1/p' <<<"$l")
     j=$(sed -n 's/.* \([0-9]*\) joined.*/\1/p' <<<"$l")
     d=$(sed -n 's/.* \([0-9]*\) duplicates removed.*/\1/p' <<<"$l")
-    printf '%s ' "$t" "${r:-0}" "${s:-0}" "${j:-0}" "${d:-0}"
+    k=$(sed -n 's/.* \([0-9]*\) left as they are by -i.*/\1/p' <<<"$l")
+    printf '%s ' "$t" "${r:-0}" "${s:-0}" "${j:-0}" "${d:-0}" "${k:-0}"
     c=$(sed -n 's/.* \([0-9]*\) REF checked (\([0-9]*\) swapped with an ALT \([0-9]*\) set from the reference).*/\1 \2 \3/p' <<<"$l")
     echo "$c"
 }

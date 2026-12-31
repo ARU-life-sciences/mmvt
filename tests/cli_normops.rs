@@ -147,8 +147,8 @@ fn bcftools_options_mmvt_lacks_or_reads_otherwise_are_errors() {
         (&["-m-", "-S", "alpha"], "--sort alpha"),
         (&["-f", s(&r), "-N-1"], "--no-realign -1"),
         (&["-a", "-c", "s"], "need the reference"),
-        (&["-a", "-i", "QUAL>10"], "not supported"),
-        (&["-a", "-e", "QUAL>10"], "not supported"),
+        (&["-a", "-i", "XX>10"], "the tag \"XX\" is not defined"),
+        (&["-a", "-i", "QUAL>"], "Error occurred while processing the filter"),
         (&["-a", "-g", "a.gff"], "not supported"),
         (&["-a", "--right-align"], "not supported"),
         (&["-a", "-r", "chr1", "-"], "index"),
@@ -164,6 +164,9 @@ fn bcftools_options_mmvt_lacks_or_reads_otherwise_are_errors() {
         let e = text(&o.stderr);
         assert!(e.contains("mmvt: error:") && e.contains(says), "{args:?}: {e}");
     }
+    // -i with -e is a wrong command line (bcftools: "only one -i or -e expression can be given")
+    let o = mmvt().args(["norm", "-a", "-i", "QUAL>10", "-e", "QUAL>20"]).arg(s(&input)).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
     // -a alone needs no reference; -N then a word takes the word as the file
     let o = mmvt().args(["norm", "-a", "-N", "-o", "/dev/null"]).arg(s(&input)).output().unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
