@@ -574,13 +574,26 @@ fn tag_list(s: &[u8]) -> Vec<&[u8]> {
     v
 }
 
+/// Bytes as an OS string: as they are on Unix; elsewhere (Windows) read as
+/// UTF-8, an invalid sequence replaced.
+fn os_string(b: &[u8]) -> std::ffi::OsString {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::OsStr::from_bytes(b).to_os_string()
+    }
+    #[cfg(not(unix))]
+    {
+        String::from_utf8_lossy(b).into_owned().into()
+    }
+}
+
 /// `expand_path`: `~`, `~/x`, `~user/x` and `$VAR`.
 pub(crate) fn expand_path(path: &[u8]) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
     if path.first() == Some(&b'~') {
         if path.len() == 1 || path[1] == b'/' {
             let mut s = match std::env::var_os("HOME") {
-                Some(h) => h.as_bytes().to_vec(),
+                Some(h) => h.as_encoded_bytes().to_vec(),
                 None => b".".to_vec(),
             };
             s.extend_from_slice(&path[1..]);
@@ -597,9 +610,9 @@ pub(crate) fn expand_path(path: &[u8]) -> Vec<u8> {
         return s;
     }
     if path.first() == Some(&b'$')
-        && let Some(v) = std::env::var_os(std::ffi::OsStr::from_bytes(&path[1..]))
+        && let Some(v) = std::env::var_os(os_string(&path[1..]))
     {
-        return v.as_bytes().to_vec();
+        return v.as_encoded_bytes().to_vec();
     }
     path.to_vec()
 }
@@ -621,9 +634,8 @@ fn home_of(user: &[u8]) -> Option<Vec<u8>> {
 /// compressed), empty ones left out; None if it cannot be read.
 fn read_lines(fname: &[u8]) -> Option<Vec<Vec<u8>>> {
     use std::io::Read;
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(fname));
-    let (mut src, _) = mmft::io::input::open(path, 1).ok()?;
+    let path = std::path::PathBuf::from(os_string(fname));
+    let (mut src, _) = mmft::io::input::open(&path, 1).ok()?;
     let mut text = Vec::new();
     src.read_to_end(&mut text).ok()?;
     let mut v = Vec::new();
