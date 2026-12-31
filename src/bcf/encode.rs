@@ -129,6 +129,14 @@ struct Fmt {
     /// strings, or 32-bit values (integers, GT, float bits)
     bytes: Vec<u8>,
     words: Vec<u32>,
+    /// [`fill_fast`]: 32-bit values per sample in `words` so far
+    stride: usize,
+    /// [`fill_fast`]: each sample's string (start, end) in the sample
+    /// columns; (0, 0) for a string the sample leaves out
+    spans: Vec<(u32, u32)>,
+    /// [`fill_fast`]: the key and the stride it ended with on the last
+    /// line it read, the stride to start from if the key is the same
+    last: (i32, usize),
 }
 
 /// Encodes VCF lines as BCF records against a header. Reuse one per
@@ -142,6 +150,20 @@ pub struct Encoder {
     fmts: Vec<Fmt>,
     /// where each sample's column is in the line
     seen: Vec<(usize, usize)>,
+    /// the FILTER, INFO and FORMAT numbers the last line had at each place
+    /// (guesses, see [`tag_id_at`])
+    flt_ids: Vec<u32>,
+    info_ids: Vec<u32>,
+    fmt_ids: Vec<u32>,
+    /// whether this line's INFO has END or SVLEN (else [`get_rlen`] need
+    /// not look there)
+    len_keys: bool,
+    /// tests: every line through the exact path, none through [`fill_fast`]
+    #[cfg(test)]
+    exact: bool,
+    /// tests: lines read by [`fill_fast`]
+    #[cfg(test)]
+    fast_lines: usize,
 }
 
 /// The byte at `i`, or 0 past the end (C strings end in NUL).
@@ -182,11 +204,12 @@ impl Encoder {
     pub fn encode(&mut self, hdr: &BcfHeader, line: &[u8], out: &mut Vec<u8>) -> Result<()> {
         self.shared.clear();
         self.indiv.clear();
+        self.len_keys = false;
         let mut cols = [(0usize, 0usize); 8];
         let mut start = 0;
         for (k, c) in cols.iter_mut().enumerate() {
-            let end = match memchr::memchr(b'\t', &line[start..]) {
-                Some(i) => start + i,
+            let end = match find(line, start, b'\t') {
+                Some(i) => i,
                 None if k == 7 => line.len(),
                 None => bail!("a VCF line needs 8 columns, this has {}", k + 1),
             };
@@ -218,6 +241,7 @@ impl Encoder {
         enc_vchar(&mut self.shared, col(3));
         let mut n_allele = 1usize;
         let alt = col(4);
+        let symbolic = alt != b"." && memchr::memchr(b'<', alt).is_some();
         if alt != b"." {
             for a in alt.split(|&c| c == b',') {
                 if n_allele == u16::MAX as usize {
@@ -235,10 +259,10 @@ impl Encoder {
         } else {
             let flt = flt.strip_suffix(b";").unwrap_or(flt);
             self.ints.clear();
-            for t in flt.split(|&c| c == b';') {
-                match hdr.tag_id(t).filter(|&i| hdr.is_filter(i)) {
+            for (k, t) in flt.split(|&c| c == b';').enumerate() {
+                // any name the header has, a FILTER or not, is written
+                match tag_id_at(hdr, &mut self.flt_ids, k, t) {
                     Some(i) => self.ints.push(i as i32),
-                    None if hdr.tag_id(t).is_some() => self.ints.push(hdr.tag_id(t).expect("just seen") as i32),
                     None => return Err(Undeclared::new(Missing::Filter, t).into()),
                 }
             }
@@ -256,7 +280,17 @@ impl Encoder {
         if n_sample != hdr.samples().len() {
             bail!("the line has {n_sample} samples, the header {}", hdr.samples().len());
         }
-        let rlen = get_rlen(hdr, pos, n_allele, n_info, n_sample, n_fmt, &self.shared, &self.indiv);
+        let rlen = if !self.len_keys && !symbolic {
+            // what get_rlen gives with no INFO/END or SVLEN and no symbolic
+            // allele (so no FORMAT/LEN either): REF's length, at least 1
+            let r = (col(3).len() as i64).max(1);
+            debug_assert_eq!(r, get_rlen(hdr, pos, n_allele, n_info, n_sample, n_fmt, &self.shared, &self.indiv));
+            r
+        } else {
+            // without END and SVLEN, get_rlen's walk of the INFO finds nothing
+            let info_rlen = if self.len_keys { n_info } else { 0 };
+            get_rlen(hdr, pos, n_allele, info_rlen, n_sample, n_fmt, &self.shared, &self.indiv)
+        };
         put_fixed(out, &self.shared, &self.indiv, rid as i32, pos, rlen, qual_bits, n_info, n_allele, n_sample, n_fmt);
         out.extend_from_slice(&self.shared);
         out.extend_from_slice(&self.indiv);
@@ -280,7 +314,7 @@ impl Encoder {
             let c = at(s, r);
             let (val, end, c) = if c == b'=' {
                 let v = r + 1;
-                let e = v + memchr::memchr(b';', &s[v..]).unwrap_or(s.len() - v);
+                let e = find(s, v, b';').unwrap_or(s.len());
                 (Some(&s[v..e]), e, at(s, e))
             } else {
                 (None, r, c)
@@ -293,16 +327,19 @@ impl Encoder {
                 key = end + 1;
                 continue;
             }
-            let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
+            let Some((id, def)) = tag_id_at(hdr, &mut self.info_ids, n_info, k).and_then(|i| hdr.info(i).map(|d| (i, d))) else {
                 return Err(Undeclared::new(Missing::Info, k).into());
             };
             n_info += 1;
+            if Some(id) == hdr.end_id() || Some(id) == hdr.svlen_id() {
+                self.len_keys = true;
+            }
             enc_int1(&mut self.shared, id as i32);
             match val {
                 None => enc_size(&mut self.shared, 0, BT_NULL),
                 Some(v) if matches!(def.ty, TagType::Flag | TagType::String) => enc_vchar(&mut self.shared, v),
                 Some(v) => {
-                    let n_val = 1 + memchr::memchr_iter(b',', v).count();
+                    let n_val = 1 + if v.len() <= 16 { v.iter().filter(|&&c| c == b',').count() } else { memchr::memchr_iter(b',', v).count() };
                     let mut t = 0;
                     if def.ty == TagType::Integer {
                         self.ints.clear();
@@ -359,7 +396,7 @@ impl Encoder {
     /// the number of samples and of FORMAT fields.
     fn format(&mut self, hdr: &BcfHeader, rest: &[u8]) -> Result<(usize, usize)> {
         let nsamples = hdr.samples().len();
-        let (fmt, samples) = match memchr::memchr(b'\t', rest) {
+        let (fmt, samples) = match find(rest, 0, b'\t') {
             Some(i) => (&rest[..i], &rest[i + 1..]),
             None => bail!("a FORMAT column with no sample columns"),
         };
@@ -382,7 +419,7 @@ impl Encoder {
             if k == b"." {
                 bail!("a FORMAT field named '.'");
             }
-            let Some((id, def)) = hdr.tag_id(k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
+            let Some((id, def)) = tag_id_at(hdr, &mut self.fmt_ids, nf, k).and_then(|i| hdr.format(i).map(|d| (i, d))) else {
                 return Err(Undeclared::new(Missing::Format, k).into());
             };
             if self.fmts.len() <= nf {
@@ -403,6 +440,21 @@ impl Encoder {
             nf += 1;
         }
         let fmts = &mut self.fmts[..nf];
+        #[cfg(test)]
+        let fast = !self.exact;
+        #[cfg(not(test))]
+        let fast = true;
+        if fast && fill_fast(fmts, samples, nsamples) {
+            #[cfg(test)]
+            {
+                self.fast_lines += 1;
+            }
+            return self.gt6(nf, nsamples);
+        }
+        let ver = hdr.version();
+        for f in fmts.iter_mut() {
+            (f.max_m, f.max_l, f.max_g) = (0, 0, 0);
+        }
         // max3: the largest vector, string and ploidy of each field
         let mut n_sample = 0;
         let mut sit = samples.split(|&c| c == b'\t');
@@ -493,7 +545,6 @@ impl Encoder {
             }
         }
         // fill5
-        let ver = hdr.version();
         for (m, &(a, b)) in seen.iter().enumerate() {
             let smp = &samples[a..b];
             let mut t = 0usize;
@@ -610,7 +661,14 @@ impl Encoder {
                 }
             }
         }
-        // gt6
+        self.gt6(nf, n_sample)
+    }
+
+    /// `vcf_parse_format_gt6`: the first `nf` FORMAT fields, filled for
+    /// `n_sample` samples, into the sample section; the number of samples
+    /// and of FORMAT fields.
+    fn gt6(&mut self, nf: usize, n_sample: usize) -> Result<(usize, usize)> {
+        let fmts = &self.fmts[..nf];
         let mut n_fmt = 0;
         if n_sample > 0 {
             for z in fmts.iter() {
@@ -638,6 +696,325 @@ impl Encoder {
         }
         Ok((n_sample, n_fmt))
     }
+}
+
+/// `vcf_parse_format`'s max3, alloc4 and fill5 in one pass over `s`, the
+/// sample columns, for a line every value of which reads one way: no
+/// repeated or Flag FORMAT field, no empty value, GT alleles that are `.`
+/// or up to nine digits with no leading phase mark, integers of up to nine
+/// digits with an optional `-`, floats that start with a digit, `.`, `-`
+/// or `+`, no NUL in a string, no more fields in a sample than FORMAT
+/// lists, and at least `nsamples` sample columns. The fields come out as
+/// the exact path leaves them (sizes from the same maxima, the same values
+/// and padding). Returns false for any other line, which the exact path
+/// then reads from the start (its maxima need clearing first).
+fn fill_fast(fmts: &mut [Fmt], s: &[u8], nsamples: usize) -> bool {
+    let nf = fmts.len();
+    for i in 0..nf {
+        let f = &fmts[i];
+        if f.htype == 0 || (f.is_gt && f.htype != 3) || fmts[..i].iter().any(|g| g.key == f.key) {
+            return false;
+        }
+    }
+    for f in fmts.iter_mut() {
+        f.words.clear();
+        f.bytes.clear();
+        f.spans.clear();
+        if f.htype == 3 && !f.is_gt {
+            f.stride = 0;
+        } else {
+            // as long as the last line's, or one
+            f.stride = if f.last.0 == f.key { f.last.1.max(1) } else { 1 };
+            f.words.resize(nsamples * f.stride, 0);
+        }
+    }
+    let n = s.len();
+    let at = |p: usize| if p < n { s[p] } else { b'\t' };
+    let mut p = 0usize;
+    let gt_first = fmts[0].is_gt;
+    for m in 0..nsamples {
+        let mut j = 0usize;
+        // the commonest GTs of all, two alleles of one digit or `.` (`0|1`,
+        // `1/1`, `./.`), read at once into what the loop below makes of
+        // them: an allele's code (0 for `.`) shifted, both with the phase
+        // mark between them, max_g 2, max_l 3
+        if gt_first && fmts[0].stride >= 2 && p + 3 <= n {
+            let (a, c, b) = (GT_CODE[s[p] as usize], s[p + 1], GT_CODE[s[p + 2] as usize]);
+            let t = at(p + 3);
+            if a != u8::MAX
+                && b != u8::MAX
+                && matches!(c, b'|' | b'/')
+                && ((t == b'\t' && nf == 1) || (t == b':' && nf > 1))
+            {
+                let f = &mut fmts[0];
+                let ph = u32::from(c == b'|');
+                let w = &mut f.words[m * f.stride..(m + 1) * f.stride];
+                w[0] = u32::from(a) << 1 | ph;
+                w[1] = u32::from(b) << 1 | ph;
+                w[2..].fill(INT32_END as u32);
+                f.max_g = f.max_g.max(2);
+                f.max_l = f.max_l.max(3);
+                if t == b':' {
+                    // on to the second field
+                    p += 4;
+                    j = 1;
+                } else {
+                    if p + 3 >= n && m + 1 < nsamples {
+                        return false;
+                    }
+                    p += 4;
+                    continue;
+                }
+            }
+        }
+        loop {
+            let f = &mut fmts[j];
+            let start = p;
+            if f.htype == 3 && !f.is_gt {
+                while p < n && !matches!(s[p], b':' | b'\t' | 0) {
+                    p += 1;
+                }
+                if at(p) == 0 {
+                    return false;
+                }
+                f.spans.push((start as u32, p as u32));
+            } else {
+                let mut count = 0usize;
+                let put = |f: &mut Fmt, count: &mut usize, v: u32| {
+                    if *count == f.stride {
+                        grow(f, m, *count + 1);
+                    }
+                    f.words[m * f.stride + *count] = v;
+                    *count += 1;
+                };
+                if f.is_gt {
+                    let (mut phased, mut anyunphased, mut unknown1) = (0u32, false, false);
+                    loop {
+                        let c = at(p);
+                        let v = if c == b'.' {
+                            p += 1;
+                            unknown1 |= count == 0;
+                            phased
+                        } else if c.is_ascii_digit() {
+                            let (val, q) = digits(s, p);
+                            if q - p > 9 || val > (i32::MAX as u32 >> 1) - 1 {
+                                return false;
+                            }
+                            p = q;
+                            ((val + 1) << 1) | phased
+                        } else {
+                            return false;
+                        };
+                        anyunphased |= count > 0 && phased == 0;
+                        put(f, &mut count, v);
+                        let c = at(p);
+                        phased = u32::from(c == b'|');
+                        if c != b'|' && c != b'/' {
+                            break;
+                        }
+                        p += 1;
+                    }
+                    // htslib's phasing of the first allele (no leading mark)
+                    if (count == 1 && !unknown1) || (count > 1 && !anyunphased) {
+                        f.words[m * f.stride] |= 1;
+                    }
+                    f.max_g = f.max_g.max(count);
+                } else if f.htype == 1 {
+                    loop {
+                        let c = at(p);
+                        let v = if c == b'.' {
+                            p += 1;
+                            INT32_MISSING as u32
+                        } else {
+                            let neg = c == b'-';
+                            let (val, q) = digits(s, p + usize::from(neg));
+                            let nd = q - p - usize::from(neg);
+                            if nd == 0 || nd > 9 {
+                                return false;
+                            }
+                            p = q;
+                            if neg { (val as i32).wrapping_neg() as u32 } else { val }
+                        };
+                        put(f, &mut count, v);
+                        if at(p) != b',' {
+                            break;
+                        }
+                        p += 1;
+                    }
+                    f.max_m = f.max_m.max(count);
+                } else {
+                    loop {
+                        let c = at(p);
+                        let v = if c == b'.' && !at(p + 1).is_ascii_digit() {
+                            p += 1;
+                            FLOAT_MISSING
+                        } else if c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'+') {
+                            let (v, used) = strtod(&s[p..]);
+                            if used == 0 {
+                                return false;
+                            }
+                            p += used;
+                            to_f32(v).to_bits()
+                        } else {
+                            return false;
+                        };
+                        put(f, &mut count, v);
+                        if at(p) != b',' {
+                            break;
+                        }
+                        p += 1;
+                    }
+                    f.max_m = f.max_m.max(count);
+                }
+                let end = if f.htype == 2 { FLOAT_END } else { INT32_END as u32 };
+                let at_m = m * f.stride;
+                f.words[at_m + count..at_m + f.stride].fill(end);
+            }
+            let len = p - start;
+            if len == 0 {
+                return false;
+            }
+            f.max_l = f.max_l.max(len + usize::from(j > 0));
+            match at(p) {
+                b':' => {
+                    p += 1;
+                    j += 1;
+                    if j == nf {
+                        return false;
+                    }
+                }
+                b'\t' => break,
+                _ => return false,
+            }
+        }
+        // the fields the sample leaves out
+        for f in &mut fmts[j + 1..] {
+            if f.htype == 3 && !f.is_gt {
+                f.spans.push((0, 0));
+            } else {
+                let (missing, end) = if f.htype == 2 { (FLOAT_MISSING, FLOAT_END) } else { (INT32_MISSING as u32, INT32_END as u32) };
+                let x = &mut f.words[m * f.stride..(m + 1) * f.stride];
+                x[0] = missing;
+                x[1..].fill(end);
+            }
+        }
+        if p >= n && m + 1 < nsamples {
+            return false;
+        }
+        p += 1;
+    }
+    // alloc4, and the strings laid out
+    for f in fmts.iter_mut() {
+        let size = if f.htype == 3 && !f.is_gt {
+            f.max_l
+        } else if f.is_gt {
+            f.max_g * 4
+        } else {
+            f.max_m.max(1) * 4
+        };
+        if size == 0 || size as u64 * nsamples as u64 > i32::MAX as u64 {
+            return false;
+        }
+        f.size = Some(size);
+        if f.htype == 3 && !f.is_gt {
+            f.bytes.resize(size * nsamples, 0);
+            for (x, &(a, b)) in f.bytes.chunks_exact_mut(size).zip(&f.spans) {
+                if b == 0 {
+                    x[0] = b'.';
+                } else {
+                    x[..(b - a) as usize].copy_from_slice(&s[a as usize..b as usize]);
+                }
+            }
+        } else {
+            let k = size / 4;
+            if k > f.stride {
+                // not met: the stride grows to the longest vector
+                return false;
+            }
+            if k < f.stride {
+                // started from the last line's, longer than this line needs
+                for i in 1..nsamples {
+                    f.words.copy_within(i * f.stride..i * f.stride + k, i * k);
+                }
+                f.words.truncate(k * nsamples);
+                f.stride = k;
+            }
+            f.last = (f.key, k);
+        }
+    }
+    true
+}
+
+/// `hdr.tag_id(k)`, trying first the number `k`'s place `i` had on the
+/// last line (`ids[i]`), which holds if the header gives that number `k`'s
+/// name (names and numbers are one to one), and noting the number found.
+#[inline]
+fn tag_id_at(hdr: &BcfHeader, ids: &mut Vec<u32>, i: usize, k: &[u8]) -> Option<usize> {
+    if let Some(&g) = ids.get(i)
+        && hdr.tag_name(g as usize) == Some(k)
+    {
+        return Some(g as usize);
+    }
+    let id = hdr.tag_id(k)?;
+    if ids.len() <= i {
+        ids.resize(i + 1, u32::MAX);
+    }
+    ids[i] = id as u32;
+    Some(id)
+}
+
+/// A one-character GT allele's code before the phase bit: `.` 0, a digit
+/// its value plus one; `u8::MAX` for anything else.
+const GT_CODE: [u8; 256] = {
+    let mut t = [u8::MAX; 256];
+    t[b'.' as usize] = 0;
+    let mut d = 0;
+    while d < 10 {
+        t[(b'0' + d) as usize] = d + 1;
+        d += 1;
+    }
+    t
+};
+
+/// The value of the ASCII digits at `s[p..]`, and where they end (nine at
+/// most are summed; callers refuse more).
+#[inline]
+fn digits(s: &[u8], mut p: usize) -> (u32, usize) {
+    let mut v = 0u32;
+    let start = p;
+    while p < s.len() && s[p].is_ascii_digit() {
+        if p - start < 9 {
+            v = v * 10 + (s[p] - b'0') as u32;
+        }
+        p += 1;
+    }
+    (v, p)
+}
+
+/// Makes room in `f.words` for `stride` values per sample, samples
+/// `0..=m` moved to their new places and padded with vector ends.
+#[cold]
+fn grow(f: &mut Fmt, m: usize, stride: usize) {
+    let old = f.stride;
+    let nsamples = f.words.len() / old;
+    let end = if f.htype == 2 { FLOAT_END } else { INT32_END as u32 };
+    f.words.resize(nsamples * stride, end);
+    for i in (0..=m).rev() {
+        f.words.copy_within(i * old..(i + 1) * old, i * stride);
+        f.words[i * stride + old..(i + 1) * stride].fill(end);
+    }
+    f.stride = stride;
+}
+
+/// The first `c` in `s` at or after `i`: the first 16 bytes looked at one
+/// by one (VCF columns and values are mostly short), memchr past them.
+#[inline]
+fn find(s: &[u8], i: usize, c: u8) -> Option<usize> {
+    let near = (i + 16).min(s.len());
+    if let Some(k) = s.get(i..near).and_then(|w| w.iter().position(|&b| b == c)) {
+        return Some(i + k);
+    }
+    memchr::memchr(c, s.get(near..)?).map(|k| near + k)
 }
 
 /// The 32-bit words of a FORMAT buffer as signed integers.
@@ -768,7 +1145,7 @@ pub(crate) fn patch_record(rec: &BcfRecord, hdr: &BcfHeader, p: &Patch, out: &mu
     for a in p.alleles {
         enc_vchar(&mut shared, a);
     }
-    let endid = hdr.tag_id(b"END");
+    let endid = hdr.end_id();
     match p.end {
         // INFO and FILTER unpacked: an empty FILTER is written as htslib encodes one
         Some(_) if rec.filters().is_empty() => shared.push(0),
@@ -912,5 +1289,203 @@ mod tests {
             crate::bcf::format_record(&rec, &hdr, &mut text).unwrap();
             assert_eq!(String::from_utf8(text).unwrap(), vcf);
         }
+    }
+    /// The one-pass reading of the samples ([`fill_fast`]) gives what the
+    /// exact port of htslib's gives, or leaves the line to it: random lines
+    /// from awkward pieces (empty, signed, long, malformed values; missing,
+    /// extra and repeated fields; too few or many columns), before and from
+    /// VCF 4.4, through both.
+    #[test]
+    fn fast_sample_reading_matches_the_exact_path() {
+        let head = |v: &str| {
+            BcfHeader::parse(
+                format!(
+                    "##fileformat=VCFv{v}\n##contig=<ID=c1,length=100>\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">\n##FORMAT=<ID=I,Number=.,Type=Integer,Description=\"i\">\n\
+##FORMAT=<ID=F,Number=.,Type=Float,Description=\"f\">\n##FORMAT=<ID=S,Number=1,Type=String,Description=\"s\">\n\
+##FORMAT=<ID=J,Number=1,Type=Integer,Description=\"j\">\n##FORMAT=<ID=X,Number=0,Type=Flag,Description=\"x\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\tc\n"
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        let hdrs = [head("4.2"), head("4.4")];
+        let gt = [
+            "0", "1", "10", ".", "0|1", "0/1", "1|.", "./.", ".|.", "|0/1", "/1", "0||1", "0|", "x", "+1", "01",
+            "1073741822", "1073741823", "999999999", "1234567890", "0|1|2", "2/1|0", "", "0 ", "0,1",
+        ];
+        let int = [
+            "0", "-5", "12,3", ".", "1,.", "+3", "-", "1,,2", "123456789", "1234567890", "99999999999", ".5", "3x", "",
+            "2147483647", "-2147483640", "-2147483641", "-0", "007", ",", "1,2,3,4,5", ".,.", "5,",
+        ];
+        let flt = [
+            "0.5", ".", "1e3", "nan", "inf", "-0", ".5", "1,.", "+2", "x", "", "1.5e", " 1", "0x1p3", "-.5", "1,2,3",
+            "..", "3.4028236e38", "1e-50", ".e1", "5,",
+        ];
+        let st = ["abc", "", ".", "a,b", "a\0b", "x|y", "0/1", "a b", "\r"];
+        let keys = ["GT", "I", "F", "S", "J"];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let (mut fast, mut exact) = (Encoder::new(), Encoder::new());
+        exact.exact = true;
+        let (mut ok, mut failed) = (0, 0);
+        for _ in 0..60000 {
+            let hdr = &hdrs[rnd(2)];
+            let mut fmt: Vec<&str> = Vec::new();
+            for _ in 0..1 + rnd(4) {
+                fmt.push(if rnd(40) == 0 { "X" } else { keys[rnd(keys.len())] });
+            }
+            if rnd(3) > 0 {
+                fmt.dedup();
+            }
+            if rnd(2) == 0
+                && let Some(i) = fmt.iter().position(|&k| k == "GT")
+            {
+                fmt.swap(0, i);
+            }
+            let mut line = String::from("c1\t5\t.\tA\tC\t.\t.\t.\t");
+            line += &fmt.join(":");
+            let ncol = match rnd(20) {
+                0 => 2,
+                1 => 4,
+                _ => 3,
+            };
+            for _ in 0..ncol {
+                line.push('\t');
+                let nfield = match rnd(10) {
+                    0 => 1 + rnd(fmt.len() + 1),
+                    _ => fmt.len(),
+                };
+                let mut parts = Vec::new();
+                for (k, key) in fmt.iter().chain(["GT"].iter()).take(nfield).enumerate() {
+                    let _ = k;
+                    let pool: &[&str] = match *key {
+                        "GT" => &gt,
+                        "I" | "J" => &int,
+                        "F" => &flt,
+                        _ => &st,
+                    };
+                    // mostly ordinary values, sometimes awkward ones
+                    let v = if rnd(4) == 0 { pool[rnd(pool.len())] } else { pool[rnd(pool.len().min(5))] };
+                    parts.push(v);
+                }
+                line += &parts.join(":");
+                if rnd(30) == 0 {
+                    line.push(':');
+                }
+            }
+            if rnd(30) == 0 {
+                line.push('\t');
+            }
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            let ra = fast.encode(hdr, line.as_bytes(), &mut a);
+            let rb = exact.encode(hdr, line.as_bytes(), &mut b);
+            match (ra, rb) {
+                (Ok(()), Ok(())) => {
+                    assert_eq!(a, b, "{line:?}");
+                    ok += 1;
+                }
+                (Err(x), Err(y)) => {
+                    assert_eq!(x.to_string(), y.to_string(), "{line:?}");
+                    failed += 1;
+                }
+                (x, y) => panic!("{line:?}: fast {x:?}, exact {y:?}"),
+            }
+        }
+        // both kinds of line were met
+        assert!(ok > 20000 && failed > 2000, "{ok} encoded, {failed} refused");
+        assert!(fast.fast_lines > 8000, "{} lines read the fast way", fast.fast_lines);
+        assert_eq!(exact.fast_lines, 0);
+    }
+
+    #[test]
+    fn diploid_genotypes_read_at_once_match_the_exact_path() {
+        // GT alone or first, mostly two one-digit alleles (read at once by
+        // fill_fast), among GTs it reads allele by allele or refuses
+        let head = |v: &str| {
+            BcfHeader::parse(
+                format!(
+                    "##fileformat=VCFv{v}\n##contig=<ID=c1,length=100>\n\
+##FORMAT=<ID=GT,Number=1,Type=String,Description=\"g\">\n##FORMAT=<ID=I,Number=.,Type=Integer,Description=\"i\">\n\
+##FORMAT=<ID=S,Number=1,Type=String,Description=\"s\">\n\
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\tc\n"
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        let hdrs = [head("4.2"), head("4.4")];
+        let odd = ["0", "./.", ".|.", "0|.", ".|1", "10|1", "1|10", "0|1|2", "1/2/3", "|0|1", "0||1", "0|", "x|1", "", "0 |1"];
+        let fmts = ["GT", "GT:I", "GT:S", "GT:I:S", "I:GT"];
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let (mut fast, mut exact) = (Encoder::new(), Encoder::new());
+        exact.exact = true;
+        let (mut ok, mut failed) = (0, 0);
+        for _ in 0..30000 {
+            let hdr = &hdrs[rnd(8) / 7];
+            let fmt = fmts[rnd(fmts.len())];
+            let nf = fmt.split(':').count();
+            let mut line = format!("c1\t5\t.\tA\tC,G\t.\t.\t.\t{fmt}");
+            let ncol = match rnd(25) {
+                0 => 2,
+                1 => 4,
+                _ => 3,
+            };
+            for _ in 0..ncol {
+                line.push('\t');
+                let mut parts: Vec<String> = Vec::new();
+                for key in fmt.split(':') {
+                    parts.push(match key {
+                        "GT" if rnd(6) > 0 => {
+                            let sep = if rnd(3) == 0 { '/' } else { '|' };
+                            format!("{}{sep}{}", rnd(10), rnd(10))
+                        }
+                        "GT" => odd[rnd(odd.len())].to_string(),
+                        "I" => ["3", "1,2", ".", "-7"][rnd(4)].to_string(),
+                        _ => ["ab", ".", "x,y"][rnd(3)].to_string(),
+                    });
+                }
+                // now and then a sample with fewer fields, or a stray colon
+                match rnd(20) {
+                    0 if nf > 1 => {
+                        parts.truncate(1 + rnd(nf - 1));
+                    }
+                    1 => parts.push(String::new()),
+                    _ => {}
+                }
+                line += &parts.join(":");
+            }
+            if rnd(40) == 0 {
+                line.push('\t');
+            }
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            let ra = fast.encode(hdr, line.as_bytes(), &mut a);
+            let rb = exact.encode(hdr, line.as_bytes(), &mut b);
+            match (ra, rb) {
+                (Ok(()), Ok(())) => {
+                    assert_eq!(a, b, "{line:?}");
+                    ok += 1;
+                }
+                (Err(x), Err(y)) => {
+                    assert_eq!(x.to_string(), y.to_string(), "{line:?}");
+                    failed += 1;
+                }
+                (x, y) => panic!("{line:?}: fast {x:?}, exact {y:?}"),
+            }
+        }
+        assert!(ok > 20000 && failed > 1000, "{ok} encoded, {failed} refused");
+        assert!(fast.fast_lines > 10000, "{} lines read the fast way", fast.fast_lines);
     }
 }

@@ -176,9 +176,16 @@ The three BCF runs shared one node, which made the gnomAD BCF times about twice 
 earlier job on its own node (count 3.19 s, every field 12.37 s at aa2088a). `mmvt norm -f` against
 `bcftools norm -f` on 2 threads took 18.8 s against 172.9 s (phased VCF), 3.7 against 36.6
 (gnomAD VCF) and 12.8 against 102.4 (raw VCF). mmvt norm copies the records it does not move. On
-BCF the times were 91.3 against 123.8, 13.3 against 52.5 and 40.4 against 51.8. `mmvt view` ranged
-from 38% faster than `bcftools view` (phased VCF to VCF, 147.9 s against 238.6 s) to 28% slower
-(phased BCF to BCF, 15.7 s against 12.3 s; `dev/bench/results/2026-12-29-real-bench.tsv`).
+BCF the times were 91.3 against 123.8, 13.3 against 52.5 and 40.4 against 51.8. `mmvt view` 0.2.0
+ranged from 38% faster than `bcftools view` (phased VCF to VCF, 147.9 s against 238.6 s) to 28%
+slower (phased BCF to BCF, 15.7 s against 12.3 s; `dev/bench/results/2026-12-29-real-bench.tsv`).
+After the work on `view`'s speed (5852d3b), phased BCF to `-O u` took 6.14 s at one thread against
+10.61 s for bcftools and 15.53 s for 0.2.0, and 4.94 s at two threads against 12.59 and 7.88 s
+(medians of 3, alternating, job 910616). Over every input, output and `-s`/`-G` on the three files
+(56 combinations, one run each, at 9b0f275 for the VCF inputs with samples), `mmvt view` took 0.29
+to 1.22 times bcftools' time at one thread (median 0.56), and the two runs above 1 were faster
+than bcftools when repeated (`dev/bench/results/2026-12-30-view-speed-real.tsv` and
+`2026-12-30-view-speed-real-reruns.tsv`; docs/view.md has the details).
 
 ## How strictly it reads
 

@@ -341,16 +341,48 @@ impl<'a> BcfRecord<'a> {
         BcfRecord::parse_with(raw, hdr, |_| {}, |_| {})
     }
 
-    /// [`BcfRecord::parse`], handing each INFO field to `on_info` and each
-    /// FORMAT field to `on_fmt` as the check walks past it (on an error,
-    /// some may have been handed on already).
+    /// [`BcfRecord::parse`] for a record mmvt has just made itself (the
+    /// VCF encoder's, or view's edits), which passes the checks: only the
+    /// layout is read, not every INFO and FORMAT field. Anything odd goes
+    /// through `parse` (and debug builds check the two agree).
     #[inline]
-    fn parse_with(
-        raw: &'a [u8],
-        hdr: &BcfHeader,
-        on_info: impl FnMut(RawField),
-        on_fmt: impl FnMut(RawField),
-    ) -> Result<BcfRecord<'a>> {
+    pub(crate) fn parse_made(raw: &'a [u8], hdr: &BcfHeader) -> Result<BcfRecord<'a>> {
+        let Some(r) = BcfRecord::layout(raw, hdr) else { return BcfRecord::parse(raw, hdr) };
+        debug_assert!(
+            BcfRecord::parse(raw, hdr).is_ok_and(|c| (c.alleles, c.filter, c.info, c.rlen, c.n_fmt)
+                == (r.alleles, r.filter, r.info, r.rlen, r.n_fmt)),
+            "a record mmvt made fails the checks or reads differently"
+        );
+        Ok(r)
+    }
+
+    /// The fixed fields and where the alleles, FILTER and INFO start,
+    /// without the checks; None where something does not fit.
+    #[inline]
+    fn layout(raw: &'a [u8], hdr: &BcfHeader) -> Option<BcfRecord<'a>> {
+        let mut r = BcfRecord::fixed(raw).ok()?;
+        let b = &raw[..r.indiv];
+        let (n, t, mut p) = dec_size(b, r.shared)?;
+        p += n << shift(t);
+        r.alleles = p;
+        for _ in 0..r.n_allele {
+            let (n, t, q) = dec_size(b, p)?;
+            p = q + (n << shift(t));
+        }
+        r.filter = p;
+        let (n, t, q) = dec_size(b, p)?;
+        p = q + (n << shift(t));
+        if p > b.len() || r.n_allele < 1 {
+            return None;
+        }
+        r.info = p;
+        r.fix_rlen(hdr);
+        Some(r)
+    }
+
+    /// The fixed fields, the lengths checked.
+    #[inline]
+    fn fixed(raw: &'a [u8]) -> Result<BcfRecord<'a>> {
         if raw.len() < FIXED {
             bail!("a BCF record is shorter than its 32 fixed bytes");
         }
@@ -385,20 +417,41 @@ impl<'a> BcfRecord<'a> {
         if (l_indiv == 0 || r.n_sample == 0) && r.n_fmt > 0 {
             r.n_fmt = 0;
         }
-        r.check(hdr, on_info, on_fmt)?;
-        if r.rlen < 0 {
-            r.rlen = get_rlen(
+        Ok(r)
+    }
+
+    /// A negative length worked out again, as htslib does.
+    #[inline]
+    fn fix_rlen(&mut self, hdr: &BcfHeader) {
+        if self.rlen < 0 {
+            let raw = self.raw;
+            self.rlen = get_rlen(
                 hdr,
-                r.pos,
-                r.n_allele as usize,
-                r.n_info as usize,
-                r.n_sample as usize,
-                r.n_fmt as usize,
-                &raw[r.shared..r.indiv],
-                &raw[r.indiv..],
+                self.pos,
+                self.n_allele as usize,
+                self.n_info as usize,
+                self.n_sample as usize,
+                self.n_fmt as usize,
+                &raw[self.shared..self.indiv],
+                &raw[self.indiv..],
             )
             .max(0);
         }
+    }
+
+    /// [`BcfRecord::parse`], handing each INFO field to `on_info` and each
+    /// FORMAT field to `on_fmt` as the check walks past it (on an error,
+    /// some may have been handed on already).
+    #[inline]
+    fn parse_with(
+        raw: &'a [u8],
+        hdr: &BcfHeader,
+        on_info: impl FnMut(RawField),
+        on_fmt: impl FnMut(RawField),
+    ) -> Result<BcfRecord<'a>> {
+        let mut r = BcfRecord::fixed(raw)?;
+        r.check(hdr, on_info, on_fmt)?;
+        r.fix_rlen(hdr);
         Ok(r)
     }
 
@@ -667,6 +720,13 @@ impl<'a> BcfRecord<'a> {
         BcfRecord::parse(raw, hdr)
     }
 
+    /// GT's dictionary number if records read with `hdr` get htslib's
+    /// phasing update (a header before VCFv4.4), for
+    /// [`BcfRecord::parse_fields`].
+    pub(crate) fn phasing_gt(hdr: &BcfHeader) -> Option<usize> {
+        if hdr.version() < VCF44 { hdr.tag_id(b"GT") } else { None }
+    }
+
     /// [`BcfRecord::parse_mut`] in one walk over the record instead of two,
     /// for the reader, which also gets where each INFO and FORMAT field is
     /// (`infos` and `fmts`, cleared first; FORMAT fields only if the record
@@ -752,10 +812,23 @@ fn err_at(hdr: &BcfHeader, rid: i32, pos: i64, what: &str) -> anyhow::Error {
 }
 
 /// Diploid GT values `W` bytes wide: each sample's first is phased if its
-/// second is.
+/// second is. Eight bytes at a time (one to four samples): the low bit of
+/// each second value, shifted onto its first.
 #[inline]
 fn phase2<const W: usize>(d: &mut [u8]) {
-    for s in d.chunks_exact_mut(2 * W) {
+    const fn mask(w: usize) -> u64 {
+        match w {
+            1 => 0x0001_0001_0001_0001,
+            2 => 0x0000_0001_0000_0001,
+            _ => 1,
+        }
+    }
+    let (words, rest) = d.as_chunks_mut::<8>();
+    for c in words {
+        let w = u64::from_le_bytes(*c);
+        *c = (w | ((w >> (8 * W)) & mask(W))).to_le_bytes();
+    }
+    for s in rest.chunks_exact_mut(2 * W) {
         s[0] |= s[W] & 1;
     }
 }
@@ -911,8 +984,15 @@ pub(crate) fn get_rlen(
     shared: &[u8],
     indiv: &[u8],
 ) -> i64 {
-    let endid = hdr.tag_id(b"END").map(|x| x as i32);
-    let mut svlenals = vec![0u8; 2 + n_allele / 8];
+    let endid = hdr.end_id().map(|x| x as i32);
+    // one bit an allele; on the stack for up to 112 alleles
+    let (mut small, mut big) = ([0u8; 16], Vec::new());
+    let svlenals: &mut [u8] = if 2 + n_allele / 8 <= small.len() {
+        &mut small
+    } else {
+        big.resize(2 + n_allele / 8, 0);
+        &mut big
+    };
     let (mut len_ref, mut use_svlen, mut gvcf) = (0i64, false, false);
     let mut f = 0;
     let walk = (|| -> Option<usize> {
@@ -936,7 +1016,7 @@ pub(crate) fn get_rlen(
         let (n, t, q) = dec_size(shared, f)?;
         Some(q + (n << shift(t)))
     })();
-    let svlenid = if use_svlen { hdr.tag_id(b"SVLEN").map(|x| x as i32) } else { None };
+    let svlenid = if use_svlen { hdr.svlen_id().map(|x| x as i32) } else { None };
     // (type, count, values) of END and SVLEN
     // (type, length, values) of END and SVLEN
     type Entry<'b> = Option<(u8, usize, &'b [u8])>;
@@ -1028,6 +1108,38 @@ pub(crate) fn get_rlen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Eight bytes at a time, the phasing update gives what one sample at a
+    /// time gives, at every width and length.
+    #[test]
+    fn diploid_phasing_by_words_matches_by_samples() {
+        fn by_samples<const W: usize>(d: &mut [u8]) {
+            for s in d.chunks_exact_mut(2 * W) {
+                s[0] |= s[W] & 1;
+            }
+        }
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for len in 0..80 {
+            let d: Vec<u8> = (0..len)
+                .map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    seed as u8
+                })
+                .collect();
+            for w in [1, 2, 4] {
+                let n = len / (2 * w) * (2 * w);
+                let (mut a, mut b) = (d[..n].to_vec(), d[..n].to_vec());
+                match w {
+                    1 => (phase2::<1>(&mut a), by_samples::<1>(&mut b)),
+                    2 => (phase2::<2>(&mut a), by_samples::<2>(&mut b)),
+                    _ => (phase2::<4>(&mut a), by_samples::<4>(&mut b)),
+                };
+                assert_eq!(a, b, "width {w}, {n} bytes");
+            }
+        }
+    }
 
     /// `updatephasing` as htslib writes it: sample by sample, index by index.
     fn update_phasing_plain(d: &mut [u8], at: usize, samples: usize, ploidy: usize, t: u8) {

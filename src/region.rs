@@ -1032,6 +1032,7 @@ impl IndexedFile {
                 path: self.path.clone(),
             },
             src,
+            spare: Vec::new(),
             chunk: chunk.max(1 << 12),
             done: false,
             failed: Arc::new(Mutex::new(None)),
@@ -1098,7 +1099,12 @@ struct Loaded {
 }
 
 fn load(rr: &mut RandomReader, job: Job) -> Result<Loaded> {
-    let mut data = Vec::new();
+    load_into(rr, job, Vec::new())
+}
+
+/// [`load`] into `data`'s room (a buffer used before).
+fn load_into(rr: &mut RandomReader, job: Job, mut data: Vec<u8>) -> Result<Loaded> {
+    data.clear();
     if let Job::Data { vbeg, vend, .. } = job {
         rr.read_virtual(vbeg, vend, &mut data).context("cannot read the chunk the index gives (stale index?)")?;
     }
@@ -1204,10 +1210,11 @@ enum Jobs {
 }
 
 impl Jobs {
-    fn next(&mut self) -> Result<Option<Loaded>> {
+    /// The next job's bytes (read into `spare` on one thread).
+    fn next(&mut self, spare: Vec<u8>) -> Result<Option<Loaded>> {
         match self {
             Jobs::Inline(p, rr) => match p.next_job()? {
-                Some(j) => load(rr, j).map(Some),
+                Some(j) => load_into(rr, j, spare).map(Some),
                 None => Ok(None),
             },
             Jobs::Threaded(rx, _) => match rx.as_ref().map(|r| r.recv()) {
@@ -1615,6 +1622,8 @@ pub(crate) fn vcf_pos(s: &[u8]) -> Option<i64> {
 pub(crate) struct Stream {
     filter: Filter,
     src: Jobs,
+    /// the last job's bytes, to read the next into
+    spare: Vec<u8>,
     chunk: usize,
     done: bool,
     failed: Arc<Mutex<Option<String>>>,
@@ -1624,9 +1633,18 @@ impl Stream {
     /// The next chunk; None at the end, or where a seek failed (see
     /// [`Stream::failure`]).
     pub(crate) fn next_chunk(&mut self) -> Result<Option<Vec<u8>>> {
+        self.next_chunk_in(Vec::new())
+    }
+
+    /// [`Stream::next_chunk`], handing back a chunk done with (`spare`)
+    /// for its room.
+    pub(crate) fn next_chunk_in(&mut self, mut spare: Vec<u8>) -> Result<Option<Vec<u8>>> {
         while !self.done && self.filter.out.len() < self.chunk {
-            match self.src.next()? {
-                Some(Loaded { job: Job::Data { step, last, .. }, data }) => self.filter.feed(step, &data, last)?,
+            match self.src.next(std::mem::take(&mut self.spare))? {
+                Some(Loaded { job: Job::Data { step, last, .. }, data }) => {
+                    self.filter.feed(step, &data, last)?;
+                    self.spare = data;
+                }
                 Some(Loaded { job: Job::Fail(msg), .. }) => {
                     *self.failed.lock().unwrap() = Some(format!("failed to seek to next location: {msg}"));
                     self.done = true;
@@ -1637,7 +1655,9 @@ impl Stream {
         if self.filter.out.is_empty() {
             return Ok(None);
         }
-        Ok(Some(std::mem::take(&mut self.filter.out)))
+        spare.clear();
+        std::mem::swap(&mut self.filter.out, &mut spare);
+        Ok(Some(spare))
     }
 
     /// Why the records stopped early, if they did (shared, to look at
@@ -1669,7 +1689,7 @@ impl Read for StreamRead {
                 self.at += n;
                 return Ok(n);
             }
-            match self.stream.next_chunk() {
+            match self.stream.next_chunk_in(std::mem::take(&mut self.buf)) {
                 Ok(Some(c)) => {
                     self.buf = c;
                     self.at = 0;

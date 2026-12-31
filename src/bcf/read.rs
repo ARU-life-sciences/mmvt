@@ -103,41 +103,54 @@ impl BcfReader {
     /// (about the chunk size, or one record if that is larger); None at the
     /// end. A record cut short at the end of the input is an error.
     pub fn next_chunk(&mut self) -> Result<Option<Vec<u8>>> {
-        let mut buf = std::mem::take(&mut self.carry);
+        self.next_chunk_in(Vec::new())
+    }
+
+    /// [`BcfReader::next_chunk`] into `buf`, a buffer handed back from an
+    /// earlier chunk (its bytes are overwritten): its memory is used again,
+    /// so a steady stream of chunks allocates nothing and touches no fresh
+    /// pages. The chunks are the same whatever buffer is given.
+    pub fn next_chunk_in(&mut self, mut buf: Vec<u8>) -> Result<Option<Vec<u8>>> {
+        // `buf` is kept at its full length and `n` bytes of it are filled,
+        // so only bytes past an earlier chunk's end are ever zeroed
+        let carried = self.carry.len();
+        buf.resize(self.chunk.max(carried), 0);
+        buf[..carried].copy_from_slice(&self.carry);
+        self.carry.clear();
+        let mut n = carried;
         let mut whole = 0usize;
         let mut n_rec = 0u64;
         loop {
             // whole records from `whole`
-            while let Some(len) = record_len(&buf[whole..]) {
-                if whole as u64 + len > buf.len() as u64 {
+            while let Some(len) = record_len(&buf[whole..n]) {
+                if whole as u64 + len > n as u64 {
                     break;
                 }
                 whole += len as usize;
                 n_rec += 1;
             }
-            if whole > 0 && (buf.len() >= self.chunk || self.eof) {
-                self.carry.extend_from_slice(&buf[whole..]);
+            if whole > 0 && (n >= self.chunk || self.eof) {
+                self.carry.extend_from_slice(&buf[whole..n]);
                 buf.truncate(whole);
                 self.records += n_rec;
                 return Ok(Some(buf));
             }
             if self.eof {
-                if buf.is_empty() {
+                if n == 0 {
                     return Ok(None);
                 }
                 bail!(
                     "the BCF is cut short: record {} is incomplete ({} bytes at the end)",
                     self.records + n_rec + 1,
-                    buf.len() - whole
+                    n - whole
                 );
             }
             // read on: to the chunk size, then (a record longer than that)
             // a chunk at a time, so an absurd record length costs no more
-            // memory than the input holds. (Buffers of one size are reused
-            // by the allocator; ones a little over it were mapped afresh.)
-            let have = buf.len();
-            buf.resize(if have < self.chunk { self.chunk } else { have + self.chunk }, 0);
-            let mut n = have;
+            // memory than the input holds
+            if n >= self.chunk {
+                buf.resize(n + self.chunk, 0);
+            }
             while n < buf.len() {
                 let k = read_some(&mut self.src, &mut buf[n..])?;
                 if k == 0 {
@@ -146,7 +159,6 @@ impl BcfReader {
                 }
                 n += k;
             }
-            buf.truncate(n);
         }
     }
 }

@@ -1,0 +1,23 @@
+# job 909523, node-13-19 (8 cores), 2026-12-30; bcftools 1.25 (release tarball); dev/region/bench.sh run twice in one job, with mmvt 0.2.0 (05b8d8b) and then this branch (5852d3b), each pass with its own bcftools runs, on node-local disk
+# input: examples/bench_vcf --records 10000000 --seed 1 on Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1): 10,014,197 records, 2 samples; BGZF VCF (243,395,677 bytes, tabix -p vcf) and BCF (244 MiB, bcftools view -Ob, bcftools index CSI), on node-local disk
+# r1000: 1,000 random regions of 1 to 50 kb as one -r list; R1000: the same as an unsorted -R TSV; both give 455,738 records. large: -r OZ319744.1,OZ319745.1:1-20000000,OZ319771.1:5000001-25000000 (a whole contig and 20 Mb of two others), 1,285,773 records
+# medians of 5 runs in each pass; every output of both builds had the same bytes as bcftools' (12 of 12 comparisons in each pass)
+run	wall_s_0.2.0_pass	wall_s_5852d3b_pass	cpu_s_0.2.0_pass	cpu_s_5852d3b_pass	peak_rss_mb_0.2.0_pass	peak_rss_mb_5852d3b_pass
+bcftools, in.vcf.gz, r1000	1.03	1.04	1.02	1.01	9	9
+mmvt -j 1, in.vcf.gz, r1000	1.00	0.77	0.99	0.76	14	14
+mmvt -j 8, in.vcf.gz, r1000	0.36	0.31	1.61	1.24	52	41
+bcftools, in.vcf.gz, R1000	1.03	1.02	1.01	1.00	9	9
+mmvt -j 1, in.vcf.gz, R1000	0.99	0.78	0.99	0.78	14	14
+mmvt -j 8, in.vcf.gz, R1000	0.36	0.29	1.58	1.25	50	43
+bcftools, in.vcf.gz, large	2.45	2.41	2.41	2.38	9	9
+mmvt -j 1, in.vcf.gz, large	2.25	1.64	2.22	1.63	20	17
+mmvt -j 8, in.vcf.gz, large	0.63	0.54	3.76	2.68	145	138
+bcftools, in.bcf, r1000	0.58	0.57	0.56	0.56	6	6
+mmvt -j 1, in.bcf, r1000	0.53	0.45	0.52	0.44	15	14
+mmvt -j 8, in.bcf, r1000	0.22	0.18	0.82	0.65	45	39
+bcftools, in.bcf, R1000	0.58	0.58	0.56	0.56	6	6
+mmvt -j 1, in.bcf, R1000	0.53	0.45	0.52	0.45	14	14
+mmvt -j 8, in.bcf, R1000	0.21	0.19	0.80	0.71	51	41
+bcftools, in.bcf, large	1.15	1.16	1.12	1.12	6	6
+mmvt -j 1, in.bcf, large	1.06	0.89	1.04	0.87	19	16
+mmvt -j 8, in.bcf, large	0.40	0.38	1.73	1.55	137	131

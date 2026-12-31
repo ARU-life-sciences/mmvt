@@ -1,0 +1,89 @@
+# job 920261, node-14-17 (8 cores), 2026-12-31; bcftools 1.25 (htslib 1.25); dev/bench/view.sh and dev/region/bench.sh, each run six times in one job with mmvt 0.2.0, main 71b3e1b (the -i/-e merge) and this branch at af95ebc (main merged in), in the order 0.2.0, main, af95ebc, af95ebc, main, 0.2.0, each pass with its own bcftools runs, on node-local disk
+# view.sh input: examples/bench_vcf on Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1), 999,882 records with 100 samples, BGZF VCF and BCF; region/bench.sh input: 10,014,197 records with 2 samples (r1000 = -r 1,000 regions, R1000 = -R file of them, large = a few large regions)
+# view.sh: 3 runs per pass (bcftools 18, each build 6); region/bench.sh: 5 runs per pass (bcftools 30, each build 10); every output of every build had the same bytes as bcftools' (72 view.sh and 72 region comparisons)
+# view.sh runs were steady (wall close to CPU, spread under 10%); region runs of every program fell into two modes about twofold apart (bcftools on BCF large: 1.15 to 1.34 s in one, 1.96 to 2.37 s in the other), so compare their minimums as well as their medians
+bench	task	program	runs	wall_s_median	wall_s_min	cpu_s_median	peak_mb_median
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	bcftools	18	10.44	10.20	10.23	1
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt 0.2.0 -j 1	6	10.64	10.16	11.97	8
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt 0.2.0 -j 8	6	2.67	2.58	18.62	70
+view.sh	-s (10 of 100), BCF in, -Ou out	bcftools	18	2.99	2.89	2.84	2
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt 0.2.0 -j 1	6	1.52	1.22	2.79	18
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt 0.2.0 -j 8	6	0.71	0.54	3.44	95
+view.sh	-v, BGZF VCF in, VCF out	bcftools	18	13.19	12.92	12.88	1
+view.sh	-v, BGZF VCF in, VCF out	mmvt 0.2.0 -j 1	6	15.04	14.01	16.63	8
+view.sh	-v, BGZF VCF in, VCF out	mmvt 0.2.0 -j 8	6	3.42	3.30	23.30	78
+view.sh	-v, BCF in, -Ou out	bcftools	18	2.38	2.22	2.10	1
+view.sh	-v, BCF in, -Ou out	mmvt 0.2.0 -j 1	6	1.08	1.00	2.06	21
+view.sh	-v, BCF in, -Ou out	mmvt 0.2.0 -j 8	6	0.78	0.66	2.92	192
+view.sh	-c, BGZF VCF in, VCF out	bcftools	18	15.44	15.29	14.99	1
+view.sh	-c, BGZF VCF in, VCF out	mmvt 0.2.0 -j 1	6	16.91	16.64	18.45	8
+view.sh	-c, BGZF VCF in, VCF out	mmvt 0.2.0 -j 8	6	3.97	3.81	27.42	98
+view.sh	-c, BCF in, -Ou out	bcftools	18	3.23	3.15	3.04	1
+view.sh	-c, BCF in, -Ou out	mmvt 0.2.0 -j 1	6	1.40	1.14	3.14	22
+view.sh	-c, BCF in, -Ou out	mmvt 0.2.0 -j 8	6	0.93	0.87	4.04	204
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt main 71b3e1b -j 1	6	10.92	10.16	12.46	8
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt main 71b3e1b -j 8	6	2.66	2.58	18.44	70
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt main 71b3e1b -j 1	6	1.39	1.17	2.46	19
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt main 71b3e1b -j 8	6	0.73	0.69	3.60	106
+view.sh	-v, BGZF VCF in, VCF out	mmvt main 71b3e1b -j 1	6	14.38	14.12	16.02	8
+view.sh	-v, BGZF VCF in, VCF out	mmvt main 71b3e1b -j 8	6	3.36	3.26	23.09	82
+view.sh	-v, BCF in, -Ou out	mmvt main 71b3e1b -j 1	6	1.12	1.00	2.25	23
+view.sh	-v, BCF in, -Ou out	mmvt main 71b3e1b -j 8	6	0.82	0.70	2.95	228
+view.sh	-c, BGZF VCF in, VCF out	mmvt main 71b3e1b -j 1	6	16.95	16.47	18.40	8
+view.sh	-c, BGZF VCF in, VCF out	mmvt main 71b3e1b -j 8	6	3.89	3.85	27.24	93
+view.sh	-c, BCF in, -Ou out	mmvt main 71b3e1b -j 1	6	1.39	1.27	3.21	22
+view.sh	-c, BCF in, -Ou out	mmvt main 71b3e1b -j 8	6	1.18	1.04	4.20	279
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt af95ebc -j 1	6	6.06	5.82	7.57	8
+view.sh	-s (10 of 100), BGZF VCF in, VCF out	mmvt af95ebc -j 8	6	1.67	1.60	11.14	78
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt af95ebc -j 1	6	1.25	1.09	2.33	19
+view.sh	-s (10 of 100), BCF in, -Ou out	mmvt af95ebc -j 8	6	0.67	0.56	3.25	116
+view.sh	-v, BGZF VCF in, VCF out	mmvt af95ebc -j 1	6	6.62	6.38	8.28	9
+view.sh	-v, BGZF VCF in, VCF out	mmvt af95ebc -j 8	6	1.79	1.77	11.54	100
+view.sh	-v, BCF in, -Ou out	mmvt af95ebc -j 1	6	1.14	1.07	1.96	18
+view.sh	-v, BCF in, -Ou out	mmvt af95ebc -j 8	6	0.83	0.67	2.58	240
+view.sh	-c, BGZF VCF in, VCF out	mmvt af95ebc -j 1	6	8.94	8.05	10.50	9
+view.sh	-c, BGZF VCF in, VCF out	mmvt af95ebc -j 8	6	2.18	2.13	13.89	108
+view.sh	-c, BCF in, -Ou out	mmvt af95ebc -j 1	6	1.34	1.20	3.09	21
+view.sh	-c, BCF in, -Ou out	mmvt af95ebc -j 8	6	1.05	0.94	3.71	294
+region/bench.sh	in.vcf.gz r1000	bcftools	30	1.04	1.02	1.03	9
+region/bench.sh	in.vcf.gz r1000	mmvt 0.2.0 -j 1	10	1.74	1.00	1.73	14
+region/bench.sh	in.vcf.gz r1000	mmvt 0.2.0 -j 8	10	0.36	0.30	1.66	53
+region/bench.sh	in.vcf.gz R1000	bcftools	30	1.06	1.01	1.04	9
+region/bench.sh	in.vcf.gz R1000	mmvt 0.2.0 -j 1	10	1.50	0.96	1.32	14
+region/bench.sh	in.vcf.gz R1000	mmvt 0.2.0 -j 8	10	0.38	0.31	1.61	54
+region/bench.sh	in.vcf.gz large	bcftools	30	2.47	2.40	2.44	9
+region/bench.sh	in.vcf.gz large	mmvt 0.2.0 -j 1	10	2.25	2.11	2.24	22
+region/bench.sh	in.vcf.gz large	mmvt 0.2.0 -j 8	10	0.60	0.59	3.88	151
+region/bench.sh	in.bcf r1000	bcftools	30	0.60	0.58	0.59	6
+region/bench.sh	in.bcf r1000	mmvt 0.2.0 -j 1	10	0.52	0.51	0.51	15
+region/bench.sh	in.bcf r1000	mmvt 0.2.0 -j 8	10	0.19	0.17	0.81	48
+region/bench.sh	in.bcf R1000	bcftools	30	0.68	0.58	0.66	6
+region/bench.sh	in.bcf R1000	mmvt 0.2.0 -j 1	10	0.66	0.51	0.57	14
+region/bench.sh	in.bcf R1000	mmvt 0.2.0 -j 8	10	0.30	0.18	0.87	50
+region/bench.sh	in.bcf large	bcftools	30	1.65	1.15	1.58	6
+region/bench.sh	in.bcf large	mmvt 0.2.0 -j 1	10	1.08	1.01	1.07	19
+region/bench.sh	in.bcf large	mmvt 0.2.0 -j 8	10	0.41	0.35	1.78	140
+region/bench.sh	in.vcf.gz r1000	mmvt main 71b3e1b -j 1	10	1.38	1.03	1.36	15
+region/bench.sh	in.vcf.gz r1000	mmvt main 71b3e1b -j 8	10	0.34	0.31	1.65	58
+region/bench.sh	in.vcf.gz R1000	mmvt main 71b3e1b -j 1	10	1.04	1.01	1.04	15
+region/bench.sh	in.vcf.gz R1000	mmvt main 71b3e1b -j 8	10	0.34	0.32	1.62	58
+region/bench.sh	in.vcf.gz large	mmvt main 71b3e1b -j 1	10	2.27	2.25	2.25	22
+region/bench.sh	in.vcf.gz large	mmvt main 71b3e1b -j 8	10	0.67	0.62	3.87	160
+region/bench.sh	in.bcf r1000	mmvt main 71b3e1b -j 1	10	0.54	0.52	0.54	15
+region/bench.sh	in.bcf r1000	mmvt main 71b3e1b -j 8	10	0.19	0.18	0.83	49
+region/bench.sh	in.bcf R1000	mmvt main 71b3e1b -j 1	10	0.67	0.52	0.67	15
+region/bench.sh	in.bcf R1000	mmvt main 71b3e1b -j 8	10	0.21	0.18	0.84	50
+region/bench.sh	in.bcf large	mmvt main 71b3e1b -j 1	10	1.10	1.09	1.09	19
+region/bench.sh	in.bcf large	mmvt main 71b3e1b -j 8	10	0.39	0.36	1.80	148
+region/bench.sh	in.vcf.gz r1000	mmvt af95ebc -j 1	10	0.80	0.76	0.79	14
+region/bench.sh	in.vcf.gz r1000	mmvt af95ebc -j 8	10	0.27	0.26	1.19	49
+region/bench.sh	in.vcf.gz R1000	mmvt af95ebc -j 1	10	0.79	0.76	0.78	14
+region/bench.sh	in.vcf.gz R1000	mmvt af95ebc -j 8	10	0.26	0.25	1.23	49
+region/bench.sh	in.vcf.gz large	mmvt af95ebc -j 1	10	2.96	1.65	2.93	17
+region/bench.sh	in.vcf.gz large	mmvt af95ebc -j 8	10	0.54	0.49	2.92	154
+region/bench.sh	in.bcf r1000	mmvt af95ebc -j 1	10	0.81	0.44	0.80	15
+region/bench.sh	in.bcf r1000	mmvt af95ebc -j 8	10	0.17	0.16	0.72	46
+region/bench.sh	in.bcf R1000	mmvt af95ebc -j 1	10	0.45	0.45	0.45	14
+region/bench.sh	in.bcf R1000	mmvt af95ebc -j 8	10	0.22	0.16	0.73	44
+region/bench.sh	in.bcf large	mmvt af95ebc -j 1	10	0.90	0.87	0.88	16
+region/bench.sh	in.bcf large	mmvt af95ebc -j 8	10	0.33	0.30	1.43	133

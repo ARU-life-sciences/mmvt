@@ -108,6 +108,23 @@
 - A bcftools 1.25 bug found on the way is in notes/bcftools_repros.md: BCF-85 (`--write-index` on
   BGZF VCF lists a sequence that comes back after others twice, so `-r` misses its later records;
   copied, with a warning).
+- `mmvt view` is faster, with the same output byte for byte. On 160 combinations of input (VCF,
+  BGZF VCF, BCF), output (`-O v`, `z`, `b`, `u`) and filter (none, `-s`, `-G`, `-a`, `-v`, `-c`,
+  `-r`) it took 0.20 to 1.60 times bcftools 1.25's wall time at one thread (median 0.55; medians
+  of 3 runs on shared nodes); 0.2.0 was slower than bcftools in 58 of them (33 of the 40 with
+  plain VCF output). Rerun 9 or 21 times, every combination that looked close was faster than
+  bcftools except a `-r` query from BCF to `-O u` that takes 0.04 s (bcftools 0.03 s), which is
+  start-up. `dev/bench/view.sh` (999,882 records, 100 samples, BGZF VCF to VCF, one thread, with
+  the rest of this release merged in): `-s` 10.64 s to 6.06 s (bcftools 10.44), `-v snps -m2 -M2`
+  15.04 s to 6.62 s (bcftools 13.19) and `-c 1` 16.91 s to 8.94 s (bcftools 15.44). On 56
+  combinations of real 1000 Genomes and gnomAD files, single runs took 0.29 to 1.22 times
+  bcftools' time (median 0.56), and the two above 1 were faster than bcftools when run again.
+  docs/view.md has the tables.
+- Unchanged records go to BCF output as the bytes they came in and `-G` writes the site fields as
+  they are; VCF input reads a line's sample columns in one pass, a diploid GT such as `0|1` or
+  `./.` in one step, and numbers with a faster `strtod`; VCF output writes diploid GT and one-value
+  8-bit fields from tables; buffers are reused and the VCF writer allocates nothing per record. At
+  8 threads `view` holds a little more memory than 0.2.0 (294 MB against 204 MB for `-c 1` on BCF).
 
 ## 0.2.0 (Microchloa)
 

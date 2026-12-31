@@ -1,0 +1,52 @@
+# mmvt against bcftools 1.25 (htslib 1.25) on real data after the view speed work: dev/reader/real_check.sh BIN NAME.vcf.gz chr22.fa OUT checks, binaries of 9b0f275 (mmvt, examples/reader_check); jobs 912676 (kg_phased, node-14-19), 912677 (gnomad_head, node-13-27), 912678 (kg_raw_head, node-14-08), 4 cores each, 2026-12-30; 'same' = the same md5 and byte count of the whole output, both exit 0; seconds are one run each with the job's 4 threads, not a benchmark
+# data: the same three files as 2026-12-29-real-checks.tsv (sources and cuts there; downloaded again 2026-12-30, the same byte counts: kg_phased.vcf.gz 519,930,289, gnomad_head.vcf.gz 525,336,524, kg_raw_head.vcf.gz 970,735,450), deleted afterwards; NAME.bcf = bcftools 1.25 view --no-version -Ob of the VCF.gz
+# 48 checks: 47 the same; 'VCF mmvt norm' on gnomad_head differs by design (mmvt norm copies records it leaves alone; gnomAD writes floats with trailing zeros, docs/divergences.md), as on 2026-12-29; the same checks on 5852d3b (jobs 909561-909563) gave the same verdicts
+file	check	same	bytes_bcftools	bytes_mmvt	exit	sec_bcftools	sec_mmvt
+kg_phased	VCF reader_check view	yes	15000177101	15000177101	0/0	322.8	496.4
+kg_phased	VCF reader_check view -j 4	yes	15000177101	15000177101	0/0	322.8	176.5
+kg_phased	VCF reader_check query	yes	14119898061	14119898061	0/0	384.3	153.7
+kg_phased	VCF mmvt view	yes	15000177101	15000177101	0/0	322.8	60.7
+kg_phased	VCF mmvt view -O u	yes	7404033648	7404033648	0/0	180.2	26.9
+kg_phased	VCF mmvt norm	yes	15000177101	15000177101	0/0	317.4	45.3
+kg_phased	VCF mmvt norm -O u	yes	7404033648	7404033648	0/0	186.7	27.0
+kg_phased	VCF mmvt norm, of bcftools view's VCF	yes	15000177101	15000177101	0/0	615.1	329.9
+kg_phased	BCF reader_check view	yes	15000177101	15000177101	0/0	196.1	487.0
+kg_phased	BCF reader_check view -j 4	yes	15000177101	15000177101	0/0	196.1	163.5
+kg_phased	BCF reader_check view --bcf-text	yes	15000177101	15000177101	0/0	196.1	193.6
+kg_phased	BCF reader_check query	yes	14119898061	14119898061	0/0	256.4	194.5
+kg_phased	BCF reader_check raw	yes	48356965191	48356965191	0/0	197.0	171.6
+kg_phased	BCF mmvt view	yes	15000177101	15000177101	0/0	196.1	47.1
+kg_phased	BCF mmvt view -O u	yes	7404033648	7404033648	0/0	32.5	20.7
+kg_phased	BCF mmvt norm	yes	15000177101	15000177101	0/0	182.6	47.8
+gnomad_head	VCF reader_check view	yes	3751542195	3751542195	0/0	59.9	68.4
+gnomad_head	VCF reader_check view -j 4	yes	3751542195	3751542195	0/0	59.9	35.6
+gnomad_head	VCF reader_check query	yes	1501558718	1501558718	0/0	79.4	38.7
+gnomad_head	VCF mmvt view	yes	3751542195	3751542195	0/0	59.9	45.9
+gnomad_head	VCF mmvt view -O u	yes	1872749685	1872749685	0/0	39.3	10.5
+gnomad_head	VCF mmvt norm	no	3751542195	4027630646	0/0	98.1	15.4
+gnomad_head	VCF mmvt norm -O u	yes	1872749685	1872749685	0/0	73.6	12.1
+gnomad_head	VCF mmvt norm, of bcftools view's VCF	yes	3751542195	3751542195	0/0	117.0	51.7
+gnomad_head	BCF reader_check view	yes	3751542195	3751542195	0/0	33.0	78.8
+gnomad_head	BCF reader_check view -j 4	yes	3751542195	3751542195	0/0	33.0	30.7
+gnomad_head	BCF reader_check view --bcf-text	yes	3751542195	3751542195	0/0	33.0	30.5
+gnomad_head	BCF reader_check query	yes	1501558718	1501558718	0/0	61.9	28.1
+gnomad_head	BCF reader_check raw	yes	11198791386	11198791386	0/0	40.0	46.3
+gnomad_head	BCF mmvt view	yes	3751542195	3751542195	0/0	33.0	13.5
+gnomad_head	BCF mmvt view -O u	yes	1872749685	1872749685	0/0	14.0	6.8
+gnomad_head	BCF mmvt norm	yes	3751542195	3751542195	0/0	66.3	15.2
+kg_raw_head	VCF reader_check view	yes	6757285364	6757285364	0/0	121.2	255.3
+kg_raw_head	VCF reader_check view -j 4	yes	6757285364	6757285364	0/0	121.2	77.9
+kg_raw_head	VCF reader_check query	yes	8766868700	8766868700	0/0	203.9	91.8
+kg_raw_head	VCF mmvt view	yes	6757285364	6757285364	0/0	121.2	32.5
+kg_raw_head	VCF mmvt view -O u	yes	7020034955	7020034955	0/0	90.7	29.7
+kg_raw_head	VCF mmvt norm	yes	6757285364	6757285364	0/0	123.3	23.7
+kg_raw_head	VCF mmvt norm -O u	yes	7020034955	7020034955	0/0	99.1	23.8
+kg_raw_head	VCF mmvt norm, of bcftools view's VCF	yes	6757285364	6757285364	0/0	198.7	111.9
+kg_raw_head	BCF reader_check view	yes	6757285364	6757285364	0/0	73.9	281.6
+kg_raw_head	BCF reader_check view -j 4	yes	6757285364	6757285364	0/0	73.9	90.8
+kg_raw_head	BCF reader_check view --bcf-text	yes	6757285364	6757285364	0/0	73.9	94.2
+kg_raw_head	BCF reader_check query	yes	8766868700	8766868700	0/0	144.9	99.3
+kg_raw_head	BCF reader_check raw	yes	20468968761	20468968761	0/0	70.7	70.6
+kg_raw_head	BCF mmvt view	yes	6757285364	6757285364	0/0	73.9	27.3
+kg_raw_head	BCF mmvt view -O u	yes	7020034955	7020034955	0/0	36.3	21.8
+kg_raw_head	BCF mmvt norm	yes	6757285364	6757285364	0/0	72.6	25.4

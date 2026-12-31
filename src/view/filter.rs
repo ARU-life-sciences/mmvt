@@ -130,6 +130,45 @@ pub(crate) fn int_at(ty: u8, d: &[u8], i: usize) -> i32 {
     }
 }
 
+/// `bcf_calc_ac`'s count over GT values of `w` bytes (`n` a sample, read by
+/// `get`) into `ac`; the first allele number past `na`, and its sample, if
+/// there is one (counted up to it).
+#[inline(always)]
+fn count_alleles(
+    d: &[u8],
+    w: usize,
+    n: usize,
+    n_sample: usize,
+    na: usize,
+    ac: &mut [i32],
+    get: impl Fn(&[u8]) -> i32,
+) -> Option<(i32, usize)> {
+    let end = match w {
+        1 => -127,
+        2 => -32767,
+        _ => i32::MIN + 1,
+    };
+    if n == 0 {
+        return None;
+    }
+    for (s, smp) in d.chunks_exact(n * w).take(n_sample).enumerate() {
+        for b in smp.chunks_exact(w) {
+            let v = get(b);
+            if v == end {
+                break;
+            }
+            if v >> 1 == 0 {
+                continue;
+            }
+            if (v as u32 >> 1) as usize > na {
+                return Some((v, s));
+            }
+            ac[((v >> 1) - 1) as usize] += 1;
+        }
+    }
+    None
+}
+
 /// The vector-end value of an integer type, sign-extended.
 #[inline]
 fn int_end(ty: u8) -> i32 {
@@ -195,6 +234,9 @@ pub(crate) enum Kept {
     Same,
     /// the record edited, in the scratch's [`EditRec`]
     Edited,
+    /// the record's sites alone, without samples or FORMAT (`-G` with
+    /// nothing else to do: what [`EditRec`] would write, made directly)
+    Sites,
 }
 
 /// A thread's buffers.
@@ -244,6 +286,8 @@ pub(crate) struct Plan {
     pub filter: Option<(crate::expr::Filter, bool)>,
     /// whether anything past the allele, ID and type checks is needed
     deep: bool,
+    /// whether that is only dropping the samples ([`Kept::Sites`])
+    sites_alone: bool,
 }
 
 /// Dictionary numbers htslib looks up by name for each record, in the
@@ -257,6 +301,13 @@ pub(crate) struct Ids {
     gt_any: Option<i32>,
     /// GT defined as FORMAT (bcf_get_fmt's lookup)
     gt_fmt: Option<i32>,
+    /// AC and AN as INFO tags
+    ac_info: Option<usize>,
+    an_info: Option<usize>,
+    /// GT, and GT as a FORMAT tag, in the header the steps after
+    /// subsetting use ([`Plan::cur_hdr`])
+    cur_gt_any: Option<i32>,
+    cur_gt_fmt: Option<i32>,
 }
 
 impl Plan {
@@ -269,16 +320,34 @@ impl Plan {
             || self.phased.is_some()
             || self.trim_alts
             || self.trim_unseen > 0;
+        self.sites_alone = self.sites_only
+            && !self.calc_ac
+            && self.imap.is_empty()
+            && self.genotype.is_none()
+            && self.phased.is_none()
+            && !self.trim_alts
+            && self.trim_unseen == 0
+            && self.private.is_none()
+            && self.uncalled.is_none()
+            && self.min_ac.is_none()
+            && self.max_ac.is_none()
+            && self.min_af.is_none()
+            && self.max_af.is_none();
     }
 
     /// The numbers [`Plan::keep`] needs, in `h` (the header records are
     /// read with).
     pub fn ids(&self, h: &BcfHeader) -> Ids {
+        let c = self.cur_hdr(h);
         Ids {
             ac: h.tag_id(b"AC").map(|x| x as i32),
             an: h.tag_id(b"AN").map(|x| x as i32),
             gt_any: h.tag_id(b"GT").map(|x| x as i32),
             gt_fmt: h.tag_id(b"GT").filter(|&g| h.format(g).is_some()).map(|x| x as i32),
+            ac_info: h.tag_id(b"AC").filter(|&i| h.info(i).is_some()),
+            an_info: h.tag_id(b"AN").filter(|&i| h.info(i).is_some()),
+            cur_gt_any: c.tag_id(b"GT").map(|x| x as i32),
+            cur_gt_fmt: c.tag_id(b"GT").filter(|&g| c.format(g).is_some()).map(|x| x as i32),
         }
     }
 
@@ -317,6 +386,7 @@ impl Plan {
             filter_ids: None,
             targets: None,
             deep: false,
+            sites_alone: false,
             filter: None,
         }
     }
@@ -407,6 +477,9 @@ impl Plan {
         if !self.deep {
             return Ok(Kept::Same);
         }
+        if self.sites_alone {
+            return Ok(Kept::Sites);
+        }
         s.er.load(rec);
         if self.deep_keep(h, ids, s)? { Ok(Kept::Edited) } else { Ok(Kept::Drop) }
     }
@@ -435,7 +508,7 @@ impl Plan {
             if update_ac {
                 s.ac_sub.clear();
                 s.ac_sub.resize(na.max(1), 0);
-                self.count_gt(h, er, &mut s.ac_sub)?;
+                self.count_gt(h, ids, er, &mut s.ac_sub)?;
                 an = 0;
                 let mut non_ref_sub = 0i32;
                 for i in 0..na {
@@ -577,11 +650,17 @@ impl Plan {
             _ => {}
         }
         if update_ac && self.update_info {
-            er.update_info_int(h, b"AC", &s.ac[1..na.max(1)])?;
-            er.update_info_int(h, b"AN", &[an])?;
+            match ids.ac_info {
+                Some(id) => er.update_info_int_id(h, id, b"AC", &s.ac[1..na.max(1)]),
+                None => er.update_info_int(h, b"AC", &s.ac[1..na.max(1)])?,
+            }
+            match ids.an_info {
+                Some(id) => er.update_info_int_id(h, id, b"AN", &[an]),
+                None => er.update_info_int(h, b"AN", &[an])?,
+            }
         }
         if self.trim_alts {
-            self.trim_alleles(er, self.cur_hdr(h))?;
+            self.trim_alleles(self.cur_hdr(h), ids, er)?;
         }
         if self.trim_unseen > 0
             && (er.n_allele() > 2 || self.trim_unseen > 1)
@@ -658,9 +737,9 @@ impl Plan {
     }
 
     /// `bcf_calc_ac(.., BCF_UN_FMT)`: allele counts from GT.
-    fn count_gt(&self, h: &BcfHeader, er: &EditRec, ac: &mut [i32]) -> Result<()> {
-        let Some(gt) = self.cur_hdr(h).tag_id(b"GT") else { return Ok(()) };
-        self.count_gt_key(h, er, gt as i32, ac)
+    fn count_gt(&self, h: &BcfHeader, ids: &Ids, er: &EditRec, ac: &mut [i32]) -> Result<()> {
+        let Some(gt) = ids.cur_gt_any else { return Ok(()) };
+        self.count_gt_key(h, er, gt, ac)
     }
 
     fn count_gt_key(&self, h: &BcfHeader, er: &EditRec, gt: i32, ac: &mut [i32]) -> Result<()> {
@@ -670,36 +749,39 @@ impl Plan {
             bail!("unexpected type {} of FORMAT/GT at {}", e.ty, self.at(h, er));
         }
         let d = er.fmt_bytes(&e);
-        let end = int_end(e.ty);
         let na = er.n_allele();
-        for s in 0..er.n_sample {
-            for j in 0..e.n {
-                let v = int_at(e.ty, d, s * e.n + j);
-                if v == end {
-                    break;
-                }
-                if v >> 1 == 0 {
-                    continue;
-                }
-                if (v as u32 >> 1) as usize > na {
-                    bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(h, er));
-                }
-                ac[((v >> 1) - 1) as usize] += 1;
-            }
+        // the loop made for each width
+        let bad = match e.ty {
+            BT_INT8 => count_alleles(d, 1, e.n, er.n_sample, na, ac, |b| b[0] as i8 as i32),
+            BT_INT16 => count_alleles(d, 2, e.n, er.n_sample, na, ac, |b| i16::from_le_bytes([b[0], b[1]]) as i32),
+            _ => count_alleles(d, 4, e.n, er.n_sample, na, ac, |b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+        };
+        if let Some((v, s)) = bad {
+            bail!("incorrect allele (\"{}\") in sample {} at {}", (v >> 1) - 1, s + 1, self.at(h, er));
         }
         Ok(())
     }
 
     /// `bcf_trim_alleles`: removes the ALTs no genotype has.
-    fn trim_alleles(&self, er: &mut EditRec, h: &BcfHeader) -> Result<()> {
-        let Some(gt) = h.tag_id(b"GT").filter(|&g| h.format(g).is_some()) else { return Ok(()) };
-        let Some(i) = er.fmt_index(gt as i32) else { return Ok(()) };
+    /// `h` is the header in use ([`Plan::cur_hdr`]).
+    fn trim_alleles(&self, h: &BcfHeader, ids: &Ids, er: &mut EditRec) -> Result<()> {
+        let Some(gt) = ids.cur_gt_fmt else { return Ok(()) };
+        let Some(i) = er.fmt_index(gt) else { return Ok(()) };
         let e = er.fmt[i];
         if !matches!(e.ty, BT_INT8 | BT_INT16 | BT_INT32) {
             bail!("unexpected GT type {} at {}", e.ty, self.at(h, er));
         }
         let na = er.n_allele();
-        let mut ac = vec![0u32; na];
+        // counts and the alleles to remove, on the stack for up to 16 alleles
+        let (mut small_ac, mut small_rm) = ([0u32; 16], [false; 16]);
+        let (mut big_ac, mut big_rm) = (Vec::new(), Vec::new());
+        let (ac, rm): (&mut [u32], &mut [bool]) = if na <= 16 {
+            (&mut small_ac[..na], &mut small_rm[..na])
+        } else {
+            big_ac.resize(na, 0);
+            big_rm.resize(na, false);
+            (&mut big_ac, &mut big_rm)
+        };
         {
             let d = er.fmt_bytes(&e);
             let end = int_end(e.ty);
@@ -721,9 +803,11 @@ impl Plan {
                 }
             }
         }
-        let rm: Vec<bool> = (0..na).map(|i| i > 0 && ac[i] == 0).collect();
+        for i in 1..na {
+            rm[i] = ac[i] == 0;
+        }
         if rm.iter().any(|&x| x) {
-            er.remove_alleles(h, &rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(h, er))))?;
+            er.remove_alleles(h, rm).map_err(|e| e.context(format!("could not trim alleles at {}", self.at(h, er))))?;
         }
         Ok(())
     }

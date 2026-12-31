@@ -129,12 +129,12 @@ pub(crate) fn strtod(s: &[u8]) -> (f64, usize) {
     };
     let sign = |x: f64| if neg { -x } else { x };
     let rest = &s[i..];
-    let lower = |k: usize| rest.get(..k).map(|r| r.to_ascii_lowercase());
-    if lower(3).as_deref() == Some(b"inf") {
-        let n = if lower(8).as_deref() == Some(b"infinity") { 8 } else { 3 };
+    let word = |w: &[u8]| rest.get(..w.len()).is_some_and(|r| r.eq_ignore_ascii_case(w));
+    if word(b"inf") {
+        let n = if word(b"infinity") { 8 } else { 3 };
         return (sign(f64::INFINITY), i + n);
     }
-    if lower(3).as_deref() == Some(b"nan") {
+    if word(b"nan") {
         let mut n = 3;
         if rest.get(3) == Some(&b'(') {
             let mut k = 4;
@@ -154,40 +154,78 @@ pub(crate) fn strtod(s: &[u8]) -> (f64, usize) {
         // "0x" with no hex digits: just the 0
         return (sign(0.0), i + 1);
     }
-    // decimal: digits [. digits] [e [sign] digits]
-    let mut k = 0;
-    let mut digits = 0;
-    while rest.get(k).is_some_and(u8::is_ascii_digit) {
+    // decimal: digits [. digits] [e [sign] digits]; the significant digits
+    // summed as they go (`m`, `sig` of them, `frac` after the point)
+    let (mut k, mut digits, mut m, mut sig, mut frac) = (0, 0, 0u64, 0u32, 0i64);
+    let add = |c: u8, m: &mut u64, sig: &mut u32| {
+        if *m != 0 || c != b'0' {
+            if *sig < 19 {
+                *m = *m * 10 + (c - b'0') as u64;
+            }
+            *sig += 1;
+        }
+    };
+    while let Some(&c) = rest.get(k).filter(|c| c.is_ascii_digit()) {
+        add(c, &mut m, &mut sig);
         k += 1;
         digits += 1;
     }
     if rest.get(k) == Some(&b'.') {
         k += 1;
-        while rest.get(k).is_some_and(u8::is_ascii_digit) {
+        while let Some(&c) = rest.get(k).filter(|c| c.is_ascii_digit()) {
+            add(c, &mut m, &mut sig);
             k += 1;
             digits += 1;
+            frac += 1;
         }
     }
     if digits == 0 {
         return (0.0, 0);
     }
+    let mut exp = 0i64;
     if rest.get(k).is_some_and(|c| c | 0x20 == b'e') {
         let mut e = k + 1;
-        if matches!(rest.get(e), Some(b'+' | b'-')) {
-            e += 1;
-        }
-        if rest.get(e).is_some_and(u8::is_ascii_digit) {
-            while rest.get(e).is_some_and(u8::is_ascii_digit) {
+        let eneg = match rest.get(e) {
+            Some(b'-') => {
                 e += 1;
+                true
+            }
+            Some(b'+') => {
+                e += 1;
+                false
+            }
+            _ => false,
+        };
+        if rest.get(e).is_some_and(u8::is_ascii_digit) {
+            while let Some(&c) = rest.get(e).filter(|c| c.is_ascii_digit()) {
+                exp = (exp * 10 + (c - b'0') as i64).min(1 << 20);
+                e += 1;
+            }
+            if eneg {
+                exp = -exp;
             }
             k = e;
         }
+    }
+    // Clinger's fast path: with the digits and the power of ten both exact
+    // doubles, one correctly rounded operation gives the correctly rounded
+    // value, which is what glibc's strtod and Rust's parser give
+    let p = exp - frac;
+    if sig <= 19 && m <= 1 << 53 && (-22..=22).contains(&p) {
+        let v = if p >= 0 { m as f64 * POW10[p as usize] } else { m as f64 / POW10[(-p) as usize] };
+        return (sign(v), i + k);
     }
     // Rust's parser rounds correctly, as glibc's strtod does; the scan
     // above made sure there is a digit, which is all it needs
     let text = std::str::from_utf8(&s[start..i + k]).expect("digits, signs, '.' and 'e' are ASCII");
     (text.parse().unwrap_or(0.0), i + k)
 }
+
+/// The powers of ten a double holds exactly.
+const POW10: [f64; 23] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20,
+    1e21, 1e22,
+];
 
 /// A hexadecimal float after its `0x`: the value and the bytes read, or
 /// None without a hex digit. Rounded from 64 significant bits (digits past
@@ -309,5 +347,43 @@ mod tests {
         assert!(n.is_nan() && k == 7);
         assert_eq!(to_f32(-f64::NAN).to_bits(), 0xffc0_0000);
         assert_eq!(to_f32(0.1), 0.1f32);
+    }
+
+    /// The fast path for short decimals gives the correctly rounded double
+    /// Rust's parser gives, on random decimals of every shape.
+    #[test]
+    fn short_decimals_round_as_the_parser_does() {
+        let mut seed = 0x853c_49e6_748f_ea9bu64;
+        let mut rnd = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        for _ in 0..200_000 {
+            let mut t = String::new();
+            if rnd(4) == 0 {
+                t.push('-');
+            }
+            for _ in 0..rnd(12) {
+                t.push((b'0' + rnd(10) as u8) as char);
+            }
+            if rnd(2) == 0 {
+                t.push('.');
+                for _ in 0..rnd(14) {
+                    t.push((b'0' + rnd(10) as u8) as char);
+                }
+            }
+            if rnd(4) == 0 {
+                t.push('e');
+                if rnd(2) == 0 {
+                    t.push('-');
+                }
+                t += &rnd(40).to_string();
+            }
+            let (v, used) = strtod(t.as_bytes());
+            let want = if used == 0 { 0.0 } else { t[..used].parse::<f64>().unwrap() };
+            assert_eq!(v.to_bits(), want.to_bits(), "{t}");
+        }
     }
 }

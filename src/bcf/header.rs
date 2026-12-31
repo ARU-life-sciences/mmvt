@@ -227,6 +227,9 @@ pub struct BcfHeader {
     version: u32,
     /// what htslib would have warned about
     warnings: Vec<String>,
+    /// END's and SVLEN's numbers, looked up for every record's length
+    end_id: Option<usize>,
+    svlen_id: Option<usize>,
 }
 
 impl BcfHeader {
@@ -242,6 +245,8 @@ impl BcfHeader {
             sample_set: HashSet::new(),
             version: 0,
             warnings: Vec::new(),
+            end_id: None,
+            svlen_id: None,
         }
     }
 
@@ -502,6 +507,11 @@ impl BcfHeader {
         let mut info = [15; 3];
         info[hl] = word;
         self.ids[i] = Some(Box::new(IdEntry { name: name.clone(), info }));
+        match name.as_slice() {
+            b"END" => self.end_id = Some(i),
+            b"SVLEN" => self.svlen_id = Some(i),
+            _ => {}
+        }
         self.id_map.insert(name, i);
         if idx.is_none() {
             h.add_idx(i);
@@ -609,6 +619,16 @@ impl BcfHeader {
     /// The number of a FILTER, INFO or FORMAT name.
     pub fn tag_id(&self, name: &[u8]) -> Option<usize> {
         self.id_map.get(name).copied()
+    }
+
+    /// `tag_id(b"END")`, kept at hand.
+    pub(crate) fn end_id(&self) -> Option<usize> {
+        self.end_id
+    }
+
+    /// `tag_id(b"SVLEN")`, kept at hand.
+    pub(crate) fn svlen_id(&self) -> Option<usize> {
+        self.svlen_id
     }
 
     /// The FILTER, INFO or FORMAT name numbered `id`.

@@ -41,9 +41,10 @@ pub(crate) use filter::record_type;
 pub(crate) use targets::variant_bounds;
 
 use crate::bcf::{
-    BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, Snapshot, Undeclared, bcf_sink, format_record, raw_at, records,
-    rewrite_header,
+    BcfHeader, BcfReader, BcfRecord, Encoder, LiveHeader, RawField, Snapshot, Undeclared, bcf_sink, format_record,
+    format_sites, raw_at, record_len, records, rewrite_header,
 };
+use crate::par::Pool;
 use crate::region::{IndexedFile, Regions, StreamRead};
 use crate::text::{VcfText, lines, open_sniffed};
 use crate::writer::{Sink, Summary, index_target, open_output};
@@ -638,11 +639,21 @@ struct Worker {
     s: Scratch,
     rec: Vec<u8>,
     edited: Vec<u8>,
+    /// where a BCF record's fields are ([`BcfRecord::parse_fields`])
+    infos: Vec<RawField>,
+    fmts: Vec<RawField>,
 }
 
 impl Worker {
     fn new() -> Worker {
-        Worker { enc: Encoder::new(), s: Scratch::default(), rec: Vec::new(), edited: Vec::new() }
+        Worker {
+            enc: Encoder::new(),
+            s: Scratch::default(),
+            rec: Vec::new(),
+            edited: Vec::new(),
+            infos: Vec::new(),
+            fmts: Vec::new(),
+        }
     }
 }
 
@@ -656,15 +667,48 @@ struct Pending {
 }
 
 struct Done {
+    /// the input chunk (kept records of BCF to BCF are written from it;
+    /// the pending lines are read from it)
+    chunk: Vec<u8>,
     out: Vec<u8>,
+    /// what to write, in order: (from `out`, else from `chunk`; start, end)
+    segs: Vec<(bool, usize, usize)>,
     /// each VCF line's span as htslib indexes it, when indexed
     spans: Vec<(i64, i64)>,
     records: u64,
     written: u64,
     warnings: Vec<String>,
-    /// the chunk read, kept only for the pending lines
-    chunk: Vec<u8>,
+    /// only from VCF, whose records are all in `out` (one segment)
     pending: Vec<Pending>,
+}
+
+/// Adds the bytes `s..e` of `out` (`io`) or of the chunk to `segs`,
+/// joining them to the last segment where they follow it.
+fn push_seg(segs: &mut Vec<(bool, usize, usize)>, io: bool, s: usize, e: usize) {
+    if let Some(last) = segs.last_mut()
+        && last.0 == io
+        && last.2 == s
+    {
+        last.2 = e;
+        return;
+    }
+    segs.push((io, s, e));
+}
+
+/// `rec` without its samples or FORMAT, as [`EditRec`](rec::EditRec)
+/// writes it after dropping every sample ([`Kept::Sites`]).
+fn sites_bcf(rec: &BcfRecord, out: &mut Vec<u8>) {
+    let shared = rec.shared();
+    out.extend_from_slice(&(shared.len() as u32 + 24).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&rec.rid().to_le_bytes());
+    out.extend_from_slice(&(rec.pos() as u32).to_le_bytes());
+    out.extend_from_slice(&(rec.rlen() as u32).to_le_bytes());
+    out.extend_from_slice(&rec.qual_bits().to_le_bytes());
+    out.extend_from_slice(&(rec.n_info() as u16).to_le_bytes());
+    out.extend_from_slice(&(rec.n_allele() as u16).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(shared);
 }
 
 /// Subsets and filters `input` (VCF or BCF, sniffed) into `output` (`-`:
@@ -766,6 +810,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
     };
     let workers: Vec<Worker> = (0..threads).map(|_| Worker::new()).collect();
     let plan = &plan;
+    let gt_phasing = BcfRecord::phasing_gt(&plan.hdr);
     let mut written = 0u64;
     let mut once = HashSet::new();
     let mut read = 0u64;
@@ -776,17 +821,49 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
     // VCF indexed: each line's span from its record (whose rlen bcftools
     // keeps when it drops samples, as the text may not say)
     let spans = out.as_ref().is_some_and(Sink::indexes_vcf);
-    // writes one kept record (read with header `h`): `rec` as it came, or
-    // the scratch's edit; and its span, if `spans`
-    let emit = |w: &mut Worker, h: &BcfHeader, rec: &BcfRecord, kept: Kept, out: &mut Vec<u8>, sp: &mut Vec<(i64, i64)>| -> Result<bool> {
+    // whether a record read with `h` can name a line the header subset
+    // records are written with lacks (none was added since)
+    let grown = |h: &BcfHeader| h.n_contigs() > n_ctg || h.n_tags() > n_tag;
+    // writes one kept record (read with header `h`): `rec` as it came (from
+    // the chunk at `at`, for BCF to BCF), or the scratch's edit; and its
+    // span, if `spans`
+    #[allow(clippy::too_many_arguments)]
+    let emit = |w: &mut Worker,
+                h: &BcfHeader,
+                rec: &BcfRecord,
+                at: Option<(usize, usize)>,
+                kept: Kept,
+                out: &mut Vec<u8>,
+                segs: &mut Vec<(bool, usize, usize)>,
+                sp: &mut Vec<(i64, i64)>|
+     -> Result<bool> {
         // after subsetting bcftools writes with the header it made at the
         // start, else with the one it reads with
         let ho = if subsets { out_hdr } else { h };
+        let start = out.len();
         match kept {
             Kept::Drop => return Ok(false),
-            Kept::Same if to_bcf => out.extend_from_slice(rec.raw()),
+            Kept::Same if to_bcf => match at {
+                Some((s, e)) => {
+                    push_seg(segs, false, s, e);
+                    return Ok(true);
+                }
+                None => out.extend_from_slice(rec.raw()),
+            },
             Kept::Same => {
                 format_record(rec, ho, out)?;
+                if spans {
+                    sp.push((rec.pos(), rec.pos() + rec.rlen()));
+                }
+            }
+            Kept::Sites if to_bcf => sites_bcf(rec, out),
+            Kept::Sites => {
+                if subsets && !is_bcf && grown(h) {
+                    w.edited.clear();
+                    sites_bcf(rec, &mut w.edited);
+                    not_in_subset_header(&w.edited, h, n_ctg, n_tag)?;
+                }
+                format_sites(rec, ho, out)?;
                 if spans {
                     sp.push((rec.pos(), rec.pos() + rec.rlen()));
                 }
@@ -795,10 +872,10 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
             Kept::Edited => {
                 w.edited.clear();
                 w.s.er.write(&mut w.edited);
-                if subsets && !is_bcf {
+                if subsets && !is_bcf && grown(h) {
                     not_in_subset_header(&w.edited, h, n_ctg, n_tag)?;
                 }
-                let r = BcfRecord::parse(&w.edited, ho)?;
+                let r = BcfRecord::parse_made(&w.edited, ho)?;
                 format_record(&r, ho, out)?;
                 if spans {
                     sp.push((r.pos(), r.pos() + r.rlen()));
@@ -808,43 +885,52 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
         if !to_bcf {
             out.push(b'\n');
         }
+        push_seg(segs, true, start, out.len());
         Ok(true)
     };
     let mut sw = Worker::new();
     let mut held: Vec<u8> = Vec::new();
     let mut held_chunks = 0usize;
+    // input chunks and output buffers, used again once written
+    let (chunks, outs) = (Pool::default(), Pool::default());
     crate::par::ordered_map(
         workers,
         || match &mut inp {
-            Input::Vcf(v) => Ok(v.next_chunk()?),
-            Input::Bcf(r) => r.next_chunk(),
+            Input::Vcf(v) => Ok(v.next_chunk_in(chunks.get())?),
+            Input::Bcf(r) => r.next_chunk_in(chunks.get()),
         },
-        |w: &mut Worker, chunk: Vec<u8>| -> Result<Done> {
-            let mut out = Vec::new();
+        |w: &mut Worker, mut chunk: Vec<u8>| -> Result<Done> {
+            let mut out = outs.get_empty();
+            let mut segs = Vec::new();
             let mut sp = Vec::new();
             let (mut n, mut kept_n) = (0u64, 0u64);
             let mut pending = Vec::new();
             let Some(snap) = &snap else {
                 let hdr = &plan.hdr;
                 let ids = plan.ids(hdr);
-                let lens: Vec<usize> = records(&chunk).map(|r| r.len()).collect();
-                let mut chunk = chunk;
                 let mut at = 0;
-                for len in lens {
+                // the chunk holds whole records ([`BcfReader::next_chunk_in`])
+                while let Some(len) = record_len(&chunk[at..]) {
+                    let len = len as usize;
+                    if at + len > chunk.len() {
+                        break;
+                    }
                     n += 1;
                     let raw = &mut chunk[at..at + len];
+                    let span = (at, at + len);
                     at += len;
-                    let rec = BcfRecord::parse_mut(raw, hdr)?;
+                    // checked, and changed in place as htslib changes a record it reads
+                    let rec = BcfRecord::parse_fields(raw, hdr, gt_phasing, &mut w.infos, &mut w.fmts)?;
                     if rec.n_sample() != nsamples {
                         bail!("bad BCF record at {}: it has {} samples, the header {nsamples}", at_bcf(&rec, hdr), rec.n_sample());
                     }
                     let kept = plan.keep(hdr, &ids, &rec, &mut w.s).with_context(|| at_bcf(&rec, hdr))?;
-                    if emit(w, hdr, &rec, kept, &mut out, &mut sp)? {
+                    if emit(w, hdr, &rec, Some(span), kept, &mut out, &mut segs, &mut sp)? {
                         kept_n += 1;
                     }
                 }
                 let warnings = std::mem::take(&mut w.s.warnings);
-                return Ok(Done { out, spans: sp, records: n, written: kept_n, warnings, chunk: Vec::new(), pending });
+                return Ok(Done { chunk, out, segs, spans: sp, records: n, written: kept_n, warnings, pending });
             };
             // the header as the sink had it when this chunk started: every
             // number in it is final
@@ -864,21 +950,20 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     }
                     Err(e) => return Err(e.context(at(line))),
                 }
-                let rec = BcfRecord::parse(&rec_buf, &hdr).with_context(|| at(line))?;
+                let rec = BcfRecord::parse_made(&rec_buf, &hdr).with_context(|| at(line))?;
                 let kept = plan.keep(&hdr, &ids, &rec, &mut w.s).with_context(|| at(line))?;
-                if emit(w, &hdr, &rec, kept, &mut out, &mut sp)? {
+                if emit(w, &hdr, &rec, None, kept, &mut out, &mut segs, &mut sp)? {
                     kept_n += 1;
                 }
             }
             w.rec = rec_buf;
-            let chunk = if pending.is_empty() { Vec::new() } else { chunk };
             let warnings = std::mem::take(&mut w.s.warnings);
-            Ok(Done { out, spans: sp, records: n, written: kept_n, warnings, chunk, pending })
+            Ok(Done { chunk, out, segs, spans: sp, records: n, written: kept_n, warnings, pending })
         },
-        |d: Done| {
+        |mut d: Done| {
             written += d.written;
             read += d.records;
-            for w in d.warnings {
+            for w in std::mem::take(&mut d.warnings) {
                 if crate::expr::once_kind(&w).is_some_and(|k| !once.insert(k)) {
                     continue;
                 }
@@ -886,14 +971,16 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                 all_warnings.push(w);
             }
             progress.add(d.records);
-            let mut bytes = d.out;
-            let mut sp = d.spans;
             if !d.pending.is_empty() {
+                // the worker's output (all in `out`) with the pending lines
+                // put in their places
                 let live = live.as_mut().expect("pending only for VCF in");
-                let worker_out = std::mem::take(&mut bytes);
-                let worker_sp = std::mem::take(&mut sp);
+                let worker_out = std::mem::replace(&mut d.out, outs.get_empty());
+                let worker_sp = std::mem::take(&mut d.spans);
+                let (bytes, sp) = (&mut d.out, &mut d.spans);
                 let (mut prev, mut prev_sp) = (0, 0);
                 let mut rec_buf = std::mem::take(&mut sw.rec);
+                let mut no_segs = Vec::new();
                 for p in &d.pending {
                     bytes.extend_from_slice(&worker_out[prev..p.at]);
                     prev = p.at;
@@ -925,7 +1012,7 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     }
                     let ids = plan.ids(h);
                     let kept = plan.keep(h, &ids, &rec, &mut sw.s).with_context(|| at(line))?;
-                    if emit(&mut sw, h, &rec, kept, &mut bytes, &mut sp)? {
+                    if emit(&mut sw, h, &rec, None, kept, bytes, &mut no_segs, sp)? {
                         written += 1;
                     }
                     for w in sw.s.warnings.drain(..) {
@@ -939,13 +1026,17 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                 sw.rec = rec_buf;
                 bytes.extend_from_slice(&worker_out[prev..]);
                 sp.extend_from_slice(&worker_sp[prev_sp..]);
+                outs.put(worker_out);
+                d.segs.clear();
+                d.segs.push((true, 0, d.out.len()));
             }
+            let seg = |&(io, s, e): &(bool, usize, usize)| &(if io { &d.out } else { &d.chunk })[s..e];
             // the lines the records written use go into the BCF header
             if to_bcf
                 && let Some(live) = &mut live
                 && live.has_unused()
             {
-                for rec in records(&bytes) {
+                for rec in d.segs.iter().flat_map(|g| records(seg(g))) {
                     if let Err(e) = live.note(rec) {
                         return Err(e.context(raw_at(rec, live.header())));
                     }
@@ -953,11 +1044,15 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
             }
             match &mut out {
                 Some(o) => {
-                    o.spans(&sp);
-                    o.write_all(&bytes)?;
+                    o.spans(&d.spans);
+                    for g in &d.segs {
+                        o.write_all(seg(g))?;
+                    }
                 }
                 None => {
-                    held.extend_from_slice(&bytes);
+                    for g in &d.segs {
+                        held.extend_from_slice(seg(g));
+                    }
                     held_chunks += 1;
                     if held_chunks >= crate::run::HOLD_CHUNKS {
                         let live = live.as_mut().expect("held only for VCF in");
@@ -970,6 +1065,8 @@ fn view_on(what: &str, src: Box<dyn Read + Send>, is_bcf: bool, output: &Path, o
                     }
                 }
             }
+            chunks.put(d.chunk);
+            outs.put(d.out);
             Ok(())
         },
     )

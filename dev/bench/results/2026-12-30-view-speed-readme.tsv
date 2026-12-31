@@ -1,0 +1,34 @@
+# job 909523, node-13-19 (8 cores), 2026-12-30; bcftools 1.25 (release tarball); mmvt 0.2.0 (05b8d8b) and this branch (5852d3b); dev/bench/view.sh run three times in one job (0.2.0, 5852d3b, 0.2.0 again), each with its own bcftools runs, on node-local disk
+# input: examples/bench_vcf on Abraxas grossulariata ilAbrGrou1.hap1.1 (GCA_976010855.1): 999,882 records, 100 samples, BGZF VCF and BCF
+# medians over all runs of each program (runs: bcftools 9, mmvt 0.2.0 6, 5852d3b 3); every mmvt output had the same bytes as bcftools' (36 of 36 comparisons, 12 per pass)
+run	runs	wall_s_median	cpu_s_median	peak_anon_mb_median
+bcftools -s (10 of 100), BGZF VCF in, VCF out	9	10.45	10.23	1
+mmvt 0.2.0 -j 1 -s (10 of 100), BGZF VCF in, VCF out	6	10.88	12.46	8
+mmvt 5852d3b -j 1 -s (10 of 100), BGZF VCF in, VCF out	3	7.01	8.55	8
+mmvt 0.2.0 -j 8 -s (10 of 100), BGZF VCF in, VCF out	6	2.92	20.40	68
+mmvt 5852d3b -j 8 -s (10 of 100), BGZF VCF in, VCF out	3	2.18	14.28	75
+bcftools -s (10 of 100), BCF in, -Ou out	9	3.05	2.82	2
+mmvt 0.2.0 -j 1 -s (10 of 100), BCF in, -Ou out	6	1.60	2.85	19
+mmvt 5852d3b -j 1 -s (10 of 100), BCF in, -Ou out	3	1.47	2.74	19
+mmvt 0.2.0 -j 8 -s (10 of 100), BCF in, -Ou out	6	0.78	3.90	94
+mmvt 5852d3b -j 8 -s (10 of 100), BCF in, -Ou out	3	0.77	3.73	108
+bcftools -v, BGZF VCF in, VCF out	9	13.24	13.01	1
+mmvt 0.2.0 -j 1 -v, BGZF VCF in, VCF out	6	14.93	16.54	8
+mmvt 5852d3b -j 1 -v, BGZF VCF in, VCF out	3	7.47	9.05	9
+mmvt 0.2.0 -j 8 -v, BGZF VCF in, VCF out	6	3.60	24.22	90
+mmvt 5852d3b -j 8 -v, BGZF VCF in, VCF out	3	2.34	14.63	100
+bcftools -v, BCF in, -Ou out	9	2.42	2.10	1
+mmvt 0.2.0 -j 1 -v, BCF in, -Ou out	6	1.08	2.16	21
+mmvt 5852d3b -j 1 -v, BCF in, -Ou out	3	1.19	2.03	18
+mmvt 0.2.0 -j 8 -v, BCF in, -Ou out	6	0.76	3.06	164
+mmvt 5852d3b -j 8 -v, BCF in, -Ou out	3	0.71	2.77	232
+bcftools -c, BGZF VCF in, VCF out	9	15.80	15.42	1
+mmvt 0.2.0 -j 1 -c, BGZF VCF in, VCF out	6	17.44	19.13	8
+mmvt 5852d3b -j 1 -c, BGZF VCF in, VCF out	3	8.45	10.17	9
+mmvt 0.2.0 -j 8 -c, BGZF VCF in, VCF out	6	4.27	29.15	100
+mmvt 5852d3b -j 8 -c, BGZF VCF in, VCF out	3	2.60	16.63	107
+bcftools -c, BCF in, -Ou out	9	3.28	3.05	1
+mmvt 0.2.0 -j 1 -c, BCF in, -Ou out	6	1.41	3.21	22
+mmvt 5852d3b -j 1 -c, BCF in, -Ou out	3	1.33	3.24	23
+mmvt 0.2.0 -j 8 -c, BCF in, -Ou out	6	1.06	4.50	204
+mmvt 5852d3b -j 8 -c, BCF in, -Ou out	3	0.98	4.05	288

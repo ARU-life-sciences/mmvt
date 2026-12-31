@@ -132,6 +132,23 @@ pub(crate) struct Ent {
     pub live: bool,
 }
 
+/// Appends the live fields' bytes from `buf`, those next to each other in
+/// one go; returns how many there are.
+fn extend_live(out: &mut Vec<u8>, buf: &[u8], ents: &[Ent]) -> usize {
+    let (mut n, mut run) = (0, (0, 0));
+    for e in ents.iter().filter(|e| e.live) {
+        n += 1;
+        if e.beg == run.1 {
+            run.1 = e.end;
+        } else {
+            out.extend_from_slice(&buf[run.0..run.1]);
+            run = (e.beg, e.end);
+        }
+    }
+    out.extend_from_slice(&buf[run.0..run.1]);
+    n
+}
+
 /// The values of a field as htslib's `bcf_get_*_values` gives them.
 pub(crate) enum Got {
     /// `-1` to `-4`: no such tag in the header, a type mismatch, not in
@@ -204,15 +221,16 @@ impl EditRec {
         self.ibuf.clear();
         self.info.clear();
         let mut p = info0;
+        // the fields are copied in one go, so each starts where it did less info0
         for _ in 0..rec.n_info() {
             let (k, q) = dec_typed_int1(shared, p).expect("checked");
             let (n, t, q) = dec_size(shared, q).expect("checked");
             let e = q + (n << shift(t));
-            let b = self.ibuf.len();
-            self.ibuf.extend_from_slice(&shared[p..e]);
+            let b = p - info0;
             self.info.push(Ent { key: k, beg: b, val: b + (q - p), end: b + (e - p), n, ty: t, live: true });
             p = e;
         }
+        self.ibuf.extend_from_slice(&shared[info0..p]);
         self.info_trail = (p, shared.len());
         self.fbuf.clear();
         self.fmt.clear();
@@ -224,11 +242,10 @@ impl EditRec {
             let (k, q) = dec_typed_int1(indiv, p).expect("checked");
             let (n, t, q) = dec_size(indiv, q).expect("checked");
             let e = q + ((n * ns) << shift(t));
-            let b = self.fbuf.len();
-            self.fbuf.extend_from_slice(&indiv[p..e]);
-            self.fmt.push(Ent { key: k, beg: b, val: b + (q - p), end: b + (e - p), n, ty: t, live: true });
+            self.fmt.push(Ent { key: k, beg: p, val: q, end: e, n, ty: t, live: true });
             p = e;
         }
+        self.fbuf.extend_from_slice(&indiv[..p]);
         self.fmt_trail.extend_from_slice(&indiv[p..]);
         self.info_dirty = false;
         self.als_dirty = false;
@@ -674,11 +691,7 @@ impl EditRec {
         } else {
             shared.extend_from_slice(&s0[self.flt.0..self.flt.1]);
         }
-        let mut n_info = 0;
-        for e in self.info.iter().filter(|e| e.live) {
-            shared.extend_from_slice(&self.ibuf[e.beg..e.end]);
-            n_info += 1;
-        }
+        let n_info = extend_live(shared, &self.ibuf, &self.info);
         if !self.info_dirty {
             shared.extend_from_slice(&s0[self.info_trail.0..self.info_trail.1]);
         }
@@ -686,10 +699,7 @@ impl EditRec {
         let indiv = out;
         let mut n_fmt = 0;
         if self.n_sample > 0 {
-            for e in self.fmt.iter().filter(|e| e.live) {
-                indiv.extend_from_slice(&self.fbuf[e.beg..e.end]);
-                n_fmt += 1;
-            }
+            n_fmt = extend_live(indiv, &self.fbuf, &self.fmt);
             if !self.fmt_dirty {
                 indiv.extend_from_slice(&self.fmt_trail);
             }

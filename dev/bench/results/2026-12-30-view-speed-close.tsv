@@ -1,0 +1,38 @@
+# the combinations of 2026-12-30-view-speed-matrix.tsv where this branch was not faster at -j 1 than bcftools or than mmvt 0.2.0 by the medians of 3, run again: one thread, order rotated each run, output to /dev/null; inputs and options as in the matrix file
+# BCF inputs: job 909844, node-14-18, build 5852d3b, 9 runs (p100 bcf b -G has 8: one timing file was lost)
+# VCF inputs: job 912952, node-13-07, build 9b0f275, 9 runs; the two that stayed close there, and the -r BCF to -O u query, again in job 913382, node-13-14, build 9b0f275, 21 runs
+build	job	node	file	in	out	opt	runs	bcftools_wall_median	mmvt_0.2.0_wall_median	mmvt_now_wall_median	bcftools_wall_min	mmvt_0.2.0_wall_min	mmvt_now_wall_min	bcftools_cpu_median	mmvt_0.2.0_cpu_median	mmvt_now_cpu_median	now_vs_bcftools_median
+5852d3b	909844	node-14-18	p100	bcf	v	-s (10)	9	0.31	0.26	0.20	0.31	0.25	0.19	0.31	0.37	0.32	0.65
+5852d3b	909844	node-14-18	p100	bcf	z	-s (10)	9	0.72	0.40	0.36	0.72	0.32	0.33	0.72	0.81	0.63	0.50
+5852d3b	909844	node-14-18	p100	bcf	z	-a	9	3.83	2.06	1.79	3.79	1.73	1.69	3.82	3.33	2.35	0.47
+5852d3b	909844	node-14-18	p100	bcf	b	none	9	1.50	0.99	0.99	1.48	0.93	0.96	1.48	1.23	1.14	0.66
+5852d3b	909844	node-14-18	p100	bcf	b	-s (10)	9	0.57	0.33	0.32	0.56	0.26	0.24	0.56	0.59	0.55	0.56
+5852d3b	909844	node-14-18	p100	bcf	b	-G	9	0.26	0.19	0.17	0.26	0.17	0.17	0.26	0.31	0.26	0.65
+5852d3b	909844	node-14-18	p100	bcf	b	-a	9	1.60	1.06	1.04	1.60	0.98	0.94	1.59	1.40	1.35	0.65
+5852d3b	909844	node-14-18	p100	bcf	b	-v snps	9	1.19	0.77	0.77	1.17	0.71	0.72	1.18	0.96	0.94	0.65
+5852d3b	909844	node-14-18	p100	bcf	b	-c 1	9	1.57	1.04	1.03	1.56	1.01	0.97	1.56	1.29	1.26	0.66
+5852d3b	909844	node-14-18	p100	bcf	b	-r (3 contigs)	9	0.24	0.18	0.18	0.24	0.18	0.17	0.24	0.20	0.19	0.75
+5852d3b	909844	node-14-18	p100	bcf	u	none	9	0.16	0.12	0.11	0.16	0.12	0.10	0.16	0.19	0.16	0.69
+5852d3b	909844	node-14-18	p100	bcf	u	-v snps	9	0.16	0.12	0.11	0.16	0.12	0.11	0.15	0.18	0.16	0.69
+5852d3b	909844	node-14-18	p100	bcf	u	-r (3 contigs)	9	0.03	0.05	0.04	0.03	0.05	0.04	0.03	0.04	0.04	1.33
+5852d3b	909844	node-14-18	p2	bcf	v	-v snps	9	0.59	0.58	0.42	0.59	0.56	0.36	0.59	0.70	0.54	0.71
+5852d3b	909844	node-14-18	p2	bcf	v	-r (3 contigs)	9	0.12	0.12	0.10	0.12	0.12	0.10	0.11	0.11	0.09	0.83
+5852d3b	909844	node-14-18	p2	bcf	z	-s (1)	9	2.72	1.23	1.39	2.63	0.97	1.10	2.68	2.33	2.37	0.51
+5852d3b	909844	node-14-18	p2	bcf	b	none	9	2.19	1.35	1.30	2.15	1.32	1.25	2.16	1.78	1.57	0.59
+5852d3b	909844	node-14-18	p2	bcf	b	-G	8	1.60	1.11	0.97	1.58	0.98	0.87	1.58	1.74	1.29	0.61
+5852d3b	909844	node-14-18	p2	bcf	b	-c 1	9	2.55	1.54	1.46	2.52	1.39	1.25	2.54	2.37	2.00	0.57
+5852d3b	909844	node-14-18	p2	bcf	b	-r (3 contigs)	9	0.35	0.24	0.23	0.35	0.22	0.23	0.34	0.30	0.27	0.66
+9b0f275	912952	node-13-07	p100	vcf	v	none	9	1.04	1.38	0.56	1.03	1.37	0.56	1.03	1.37	0.56	0.54
+9b0f275	912952	node-13-07	p100	vcf	z	-a	9	4.34	2.71	2.04	4.30	2.68	1.74	4.33	5.07	3.19	0.47
+9b0f275	912952	node-13-07	p100	vcf	b	-s (10)	9	1.62	1.02	0.65	1.05	0.95	0.63	1.54	1.29	0.90	0.40
+9b0f275	912952	node-13-07	p100	vcf	b	-G	9	0.75	0.89	0.48	0.75	0.87	0.44	0.75	0.98	0.58	0.64
+9b0f275	912952	node-13-07	p100	vcf.gz	z	-a	9	7.54	2.74	2.45	4.50	2.32	1.88	7.53	5.19	3.48	0.32
+9b0f275	912952	node-13-07	p100	vcf.gz	z	-c 1	9	5.74	2.61	2.92	4.46	2.45	2.05	5.74	5.17	4.04	0.51
+9b0f275	912952	node-13-07	p100	vcf.gz	u	-r (3 contigs)	9	0.17	0.26	0.25	0.16	0.19	0.13	0.16	0.26	0.25	1.47
+9b0f275	912952	node-13-07	p2	vcf	b	-v snps	9	3.99	1.74	1.33	2.22	1.26	1.30	3.99	2.92	2.38	0.33
+9b0f275	912952	node-13-07	p2	vcf	b	-c 1	9	7.07	2.81	2.59	3.17	2.55	2.13	5.71	4.02	3.75	0.37
+9b0f275	912952	node-13-07	p2	vcf.gz	b	-G	9	4.22	2.12	1.72	2.27	1.61	1.34	4.18	3.19	2.63	0.41
+9b0f275	912952	node-13-07	p2	vcf.gz	b	-a	9	6.01	3.31	2.22	3.83	2.36	1.76	5.36	4.43	3.69	0.37
+9b0f275	913382	node-13-14	p100	vcf.gz	z	-c 1	21	4.48	1.71	1.68	4.43	1.63	1.61	4.48	3.31	2.53	0.37
+9b0f275	913382	node-13-14	p100	vcf.gz	u	-r (3 contigs)	21	0.16	0.18	0.12	0.16	0.18	0.12	0.16	0.18	0.12	0.75
+9b0f275	913382	node-13-14	p100	bcf	u	-r (3 contigs)	21	0.03	0.04	0.04	0.03	0.04	0.04	0.03	0.04	0.04	1.33
